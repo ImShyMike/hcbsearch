@@ -191,16 +191,35 @@ export async function crawlOrgRecent(org: OrgRef, since: string, maxPages = 50) 
 // ---------------------------------------------------------------- objects
 
 /**
- * Every per-org endpoint (cards, transfers, invoices...), all pages. Like
- * transactions, records we didn't see are marked deleted, but only for an
- * endpoint whose x-total matches what we got.
+ * Which per-org endpoints can have anything, judging by the org's transactions.
+ * An org with no transactions can still have issued cards or unpaid invoices,
+ * and invoices, transfers, ACH, wire, Wise and checks can exist without a
+ * transaction (canceled, unpaid...). Donations, fees and reimbursements never
+ * showed up without a matching transaction, so those are skipped then.
+ */
+export async function objectEndpointsFor(orgId: string) {
+	const rows = await sql<{ type: string | null }[]>`select distinct type from transactions where org_id = ${orgId}`;
+	if (!rows.length) return ['cards', 'invoices'];
+	const types = new Set(rows.map((r) => r.type));
+	const needsType: Record<string, string> = {
+		donations: 'donation',
+		hcb_fees: 'hcb_fee',
+		reimbursed_expenses: 'reimbursed_expense'
+	};
+	return OBJECT_ENDPOINTS.filter((e) => !needsType[e] || types.has(needsType[e]));
+}
+
+/**
+ * Every per-org endpoint that can have records (see objectEndpointsFor), all
+ * pages. Like transactions, records we didn't see are marked deleted, but only
+ * for an endpoint whose x-total matches what we got.
  */
 export async function crawlOrgObjects(org: OrgRef) {
 	const started = new Date();
 	let records = 0;
 	let requests = 0;
 	let deleted = 0;
-	await pool([...OBJECT_ENDPOINTS], 2, async (endpoint) => {
+	await pool(await objectEndpointsFor(org.id), 2, async (endpoint) => {
 		const ids = new Set<string>();
 		const fetchPage = async (page: number) => {
 			const res = await getPage<ApiObject>(`/organizations/${org.id}/${endpoint}`, { page, per_page: PER_PAGE });
