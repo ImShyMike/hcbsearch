@@ -177,14 +177,14 @@ export async function upsertObjects(items: ApiObject[], orgId: string, endpoint:
 			last_seen_at = now(),
 			deleted_at = null
 	`);
-	const others = [...new Set(rows.map((r) => r.other_org_id).filter((id): id is string => Boolean(id)))];
+	const others = [...new Set(rows.map((r) => r.other_org_id).filter((id): id is string => Boolean(id)))].sort();
 	if (others.length) {
-		await sql`
+		await retryDeadlock(() => sql`
 			insert into org_refs (id, source)
 			select r.id, 'objects' from unnest(${others}::text[]) as r (id)
 			where not exists (select 1 from orgs o where o.id = r.id)
 			on conflict do nothing
-		`;
+		`);
 	}
 	return rows.length;
 }

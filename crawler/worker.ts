@@ -242,16 +242,17 @@ const schedules: Schedule[] = [
 		name: 'objects',
 		every: 10 * MIN,
 		async run() {
-			// A few at a time, so the queue stays readable and new orgs get in early.
+			// In batches, so new orgs get in early. 150 per 10 minutes is more than
+			// the rate limit lets these jobs get through.
 			const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from jobs where kind = 'objects'`;
-			if (n >= 20) return `${n} still queued`;
+			if (n >= 50) return `${n} still queued`;
 			const res = await sql`
 				insert into jobs (kind, org_id, priority)
 				select 'objects', id, 5 from orgs
 				where not stale and (objects_crawled_at is null or objects_crawled_at < now() - interval '7 days')
 					and not exists (select 1 from jobs j where j.kind = 'objects' and j.org_id = orgs.id)
 				order by objects_crawled_at nulls first, (coalesce(txn_total, 0) > 0) desc
-				limit ${40 - n}
+				limit ${150 - n}
 				on conflict (kind, org_id) do nothing
 			`;
 			return `${res.count} orgs queued`;
