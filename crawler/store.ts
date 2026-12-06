@@ -1,14 +1,28 @@
 import { sql } from '../src/lib/server/db';
 import { orgRow, userRow, transactionRow, transactionUsers, type ApiOrg, type ApiTransaction, type ApiUser } from './normalize';
 
+// Sorted by id so concurrent upserts lock shared rows (users, mostly) in the
+// same order, which keeps Postgres from deadlocking.
 function dedupe<T extends { id: string }>(items: T[]): T[] {
-	return [...new Map(items.map((i) => [i.id, i])).values()];
+	return [...new Map(items.map((i) => [i.id, i])).values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** Retries a statement that lost a deadlock (40P01) a few times. */
+async function retryDeadlock<T>(fn: () => Promise<T>): Promise<T> {
+	for (let attempt = 0; ; attempt++) {
+		try {
+			return await fn();
+		} catch (err) {
+			if ((err as { code?: string }).code !== '40P01' || attempt >= 4) throw err;
+			await new Promise((r) => setTimeout(r, 100 + Math.random() * 400));
+		}
+	}
 }
 
 export async function upsertUsers(users: ApiUser[]) {
 	const rows = dedupe(users.filter((u) => u?.id)).map(userRow);
 	if (!rows.length) return;
-	await sql`
+	await retryDeadlock(() => sql`
 		insert into users ${sql(rows)}
 		on conflict (id) do update set
 			full_name = excluded.full_name,
@@ -16,13 +30,13 @@ export async function upsertUsers(users: ApiUser[]) {
 			admin = excluded.admin,
 			auditor = excluded.auditor,
 			last_seen_at = now()
-	`;
+	`);
 }
 
 export async function upsertOrgs(orgs: ApiOrg[], listed = true) {
 	const rows = dedupe(orgs).map((o) => orgRow(o, listed));
 	if (!rows.length) return;
-	await sql`
+	await retryDeadlock(() => sql`
 		insert into orgs ${sql(rows)}
 		on conflict (id) do update set
 			slug = excluded.slug,
@@ -42,15 +56,16 @@ export async function upsertOrgs(orgs: ApiOrg[], listed = true) {
 			listed = excluded.listed,
 			last_seen_at = now(),
 			stale = false
-	`;
+	`);
 
 	await upsertUsers(orgs.flatMap((o) => o.users ?? []));
-	const members = orgs.flatMap((o) => (o.users ?? []).map((u) => ({ org_id: o.id, user_id: u.id })));
+	const members = orgs.flatMap((o) => (o.users ?? []).map((u) => ({ org_id: o.id, user_id: u.id })))
+		.sort((a, b) => (a.org_id + a.user_id < b.org_id + b.user_id ? -1 : 1));
 	if (members.length) {
-		await sql`
+		await retryDeadlock(() => sql`
 			insert into org_members ${sql(members)}
 			on conflict (org_id, user_id) do update set last_seen_at = now()
-		`;
+		`);
 	}
 }
 
@@ -58,7 +73,7 @@ export async function upsertTransactions(txns: ApiTransaction[], ledgerOrgId: st
 	if (!txns.length) return;
 	await upsertUsers(txns.flatMap(transactionUsers));
 	const rows = dedupe(txns.map((t) => transactionRow(t, ledgerOrgId)));
-	await sql`
+	await retryDeadlock(() => sql`
 		insert into transactions ${sql(rows)}
 		on conflict (id) do update set
 			org_id = excluded.org_id,
@@ -88,7 +103,7 @@ export async function upsertTransactions(txns: ApiTransaction[], ledgerOrgId: st
 			local_amount_cents = excluded.local_amount_cents,
 			raw = excluded.raw,
 			last_seen_at = now()
-	`;
+	`);
 }
 
 /**
