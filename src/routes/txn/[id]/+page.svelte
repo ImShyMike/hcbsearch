@@ -85,6 +85,11 @@
 		<dd><a href="/txn/{data.other.id}">{data.other.memo || data.other.id}</a> in {data.other.org_name}</dd>
 	{/if}
 
+	{#if t.category_label}
+		<dt>Category</dt>
+		<dd><a href="/?q={encodeURIComponent(`category:${t.category_slug}`)}">{t.category_label}</a></dd>
+	{/if}
+
 	{#if t.tags.length}
 		<dt>Tags</dt>
 		<dd>{t.tags.join(', ')}</dd>

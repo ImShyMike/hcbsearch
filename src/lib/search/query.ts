@@ -13,6 +13,7 @@ export const FILTER_KEYS = [
 	'is',
 	'has',
 	'tag',
+	'category',
 	'after',
 	'before',
 	'on'

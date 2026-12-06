@@ -43,6 +43,10 @@ describe('parseQuery', () => {
 		expect(parseQuery('is:deleted').filters).toEqual([{ key: 'is', value: 'deleted', neg: false }]);
 		expect(parseQuery('-is:feed').filters).toEqual([{ key: 'is', value: 'feed', neg: true }]);
 	});
+	test('category takes a slug or a quoted label', () => {
+		expect(parseQuery('category:shipping-postage').filters).toEqual([{ key: 'category', value: 'shipping-postage', neg: false }]);
+		expect(parseQuery('category:"Bank fees"').filters).toEqual([{ key: 'category', value: 'Bank fees', neg: false }]);
+	});
 	test('a quoted phrase is one term', () => {
 		expect(parseQuery('"grant to"').terms).toEqual([{ text: 'grant to', neg: false }]);
 	});

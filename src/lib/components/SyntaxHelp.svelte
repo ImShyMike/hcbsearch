@@ -12,11 +12,11 @@
 			<tr><td><code>amount:50</code> <code>amount:&gt;50</code> <code>amount:10..100</code></td><td>Dollars, ignoring sign</td></tr>
 			<tr><td><code>after:2026-11-01</code> <code>before:2026</code> <code>on:2026-11</code></td><td>Date, inclusive</td></tr>
 			<tr><td><code>is:pending</code> <code>is:income</code> <code>is:expense</code> <code>is:anonymous</code> <code>is:deleted</code> <code>is:feed</code></td><td>Status, direction, anonymous donations, rows HCB removed (hidden otherwise), or spending seen only in HCB's activity feed, mostly card grants (<code>-is:feed</code> for ledgers only)</td></tr>
-			<tr><td><code>has:receipt</code> <code>has:comments</code> <code>tag:food</code></td><td>Receipts, comments, tags</td></tr>
+			<tr><td><code>has:receipt</code> <code>has:comments</code> <code>tag:food</code> <code>category:shipping-postage</code></td><td>Receipts, comments, tags, categories (from HCB's CSV export, small orgs only)</td></tr>
 			<tr><td><code>-type:transfer</code></td><td>Leaves out matches</td></tr>
 		</tbody>
 	</table>
-	<p>Repeating <code>org:</code>, <code>user:</code>, <code>type:</code>, <code>to:</code>, <code>from:</code>, <code>memo:</code> or <code>tag:</code> matches any of the values. Everything else must all match.</p>
+	<p>Repeating <code>org:</code>, <code>user:</code>, <code>type:</code>, <code>to:</code>, <code>from:</code>, <code>memo:</code>, <code>tag:</code> or <code>category:</code> matches any of the values. Everything else must all match.</p>
 </details>
 
 <style>

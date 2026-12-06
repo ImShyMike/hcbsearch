@@ -20,6 +20,8 @@ export const load: PageServerLoad = async ({ params }) => {
 			anonymous: boolean;
 			card_id: string | null;
 			tags: string[];
+			category_slug: string | null;
+			category_label: string | null;
 			receipt_count: number;
 			receipts_missing: boolean;
 			comment_count: number;
@@ -41,7 +43,7 @@ export const load: PageServerLoad = async ({ params }) => {
 		}[]
 	>`
 		select t.id, t.date::text, t.amount_cents::float8 as amount_cents, t.memo, t.type, t.pending, t.status,
-			t.user_id, t.user_name, t.beneficiary, t.donor, t.anonymous, t.card_id, t.tags,
+			t.user_id, t.user_name, t.beneficiary, t.donor, t.anonymous, t.card_id, t.tags, t.category_slug, t.category_label,
 			t.receipt_count, t.receipts_missing, t.comment_count, t.local_currency,
 			t.local_amount_cents::float8 as local_amount_cents, t.linked_id, t.first_seen_at, t.last_seen_at, t.deleted_at, t.occurred_at, t.time_source, t.source, t.ledger_dup,
 			o.slug as org_slug, o.name as org_name, o.listed as org_listed,

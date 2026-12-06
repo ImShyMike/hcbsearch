@@ -16,7 +16,7 @@ export const isSortKey = (s: string | null): s is SortKey => s !== null && s in 
 
 // Positive filters with these keys are OR'd together (`type:donation type:invoice`).
 // Everything else is AND'd.
-const OR_KEYS: FilterKey[] = ['org', 'user', 'type', 'to', 'from', 'tag', 'memo'];
+const OR_KEYS: FilterKey[] = ['org', 'user', 'type', 'to', 'from', 'tag', 'category', 'memo'];
 
 const like = (s: string) => `%${s.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 
@@ -43,6 +43,8 @@ function filterCondition(f: Filter): Fragment {
 				: sql`t.type = ${v.toLowerCase()}`;
 		case 'tag':
 			return sql`exists (select 1 from unnest(t.tags) tag where tag ilike ${like(v)})`;
+		case 'category':
+			return sql`(t.category_slug = ${v.toLowerCase()} or t.category_label ilike ${like(v)})`;
 		case 'amount': {
 			const r = parseAmount(v)!;
 			const parts: Fragment[] = [];
