@@ -102,6 +102,8 @@ Quotes group words: `user:"zach latta"`. Results show totals for the current que
 
 Tabs above the box switch to other modes (`?mode=orgs|users|cards|grants`), which match plain text on names: organizations (name, slug, description; biggest balance first), users (busiest first, with their orgs and spending), cards (owner or name, newest first; spending counts feed swipes too, so grant cards add up) and card grants (recipient, purpose or status word, newest first). The text carries over when switching tabs.
 
+Ctrl/Cmd+K (or the Search button in the header) opens a quick search from any page: up to 5 organizations, users, cards, card grants and transactions (memos, from 3 letters) via `/api/quick`, each group linking to its full tab, plus the site's pages. An HCB id or slug gets a "Go to" row first, using the same lookup as `/<id>` URLs.
+
 ## Worker
 
 `bun run start` (or `bun run dev`) runs migrations, the web app and the worker. The worker holds a Postgres advisory lock so only one runs, and keeps its work in a `jobs` table (one queued job per kind and org, highest priority first), so a restart resumes where it stopped.

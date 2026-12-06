@@ -1,0 +1,274 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import type { QuickGroup, QuickItem } from '../../routes/api/quick/+server.ts';
+
+	const PAGES: QuickItem[] = [
+		{ label: 'Search transactions', detail: '', href: '/' },
+		{ label: 'Feed', detail: '', href: '/feed' },
+		{ label: 'Money between orgs', detail: '', href: '/graph' },
+		{ label: 'Stats', detail: '', href: '/stats' },
+		{ label: 'Status', detail: '', href: '/status' }
+	];
+
+	let dialog: HTMLDialogElement;
+	let input = $state<HTMLInputElement>();
+	let q = $state('');
+	let found = $state<QuickGroup[]>([]);
+	let loading = $state(false);
+	let active = $state(0);
+	let shortcut = $state('Ctrl K');
+
+	const groups = $derived.by(() => {
+		const text = q.trim().toLowerCase();
+		const pages = PAGES.filter((p) => !text || p.label.toLowerCase().includes(text));
+		const out = [...found];
+		if (text) out.push({ title: 'Search', items: [{ label: `Transactions matching “${q.trim()}”`, detail: '', href: `/?q=${encodeURIComponent(q.trim())}` }] });
+		if (pages.length) out.push({ title: 'Pages', items: pages });
+		return out;
+	});
+	const items = $derived(groups.flatMap((g) => g.items));
+
+	export function open() {
+		if (dialog.open) return;
+		dialog.showModal();
+		input?.select();
+	}
+
+	function close() {
+		dialog.close();
+	}
+
+	function go(item: QuickItem | undefined) {
+		if (!item) return;
+		close();
+		// Bare HCB ids redirect on the server, which goto can't follow.
+		goto(item.href).catch(() => location.assign(item.href));
+	}
+
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let controller: AbortController | undefined;
+	function search() {
+		active = 0;
+		clearTimeout(timer);
+		controller?.abort();
+		const text = q.trim();
+		if (text.length < 2) {
+			found = [];
+			loading = false;
+			return;
+		}
+		loading = true;
+		timer = setTimeout(async () => {
+			controller = new AbortController();
+			try {
+				const res = await fetch(`/api/quick?q=${encodeURIComponent(text)}`, { signal: controller.signal });
+				found = (await res.json()).groups;
+				active = 0;
+			} catch (e) {
+				if ((e as Error).name === 'AbortError') return;
+				found = [];
+			}
+			loading = false;
+		}, 150);
+	}
+
+	function onkeydown(e: KeyboardEvent) {
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			e.preventDefault();
+			if (!items.length) return;
+			active = (active + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
+			dialog.querySelector(`#qp-${active}`)?.scrollIntoView({ block: 'nearest' });
+		} else if (e.key === 'Enter') {
+			e.preventDefault();
+			go(items[active]);
+		}
+	}
+
+	onMount(() => {
+		if (/Mac|iPhone|iPad/.test(navigator.platform)) shortcut = '⌘K';
+		const onKey = (e: KeyboardEvent) => {
+			if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+				e.preventDefault();
+				if (dialog.open) close();
+				else open();
+			}
+		};
+		window.addEventListener('keydown', onKey);
+		return () => window.removeEventListener('keydown', onKey);
+	});
+
+	// Index of each item across all groups, for the highlight and arrow keys.
+	const start = (gi: number) => groups.slice(0, gi).reduce((n, g) => n + g.items.length, 0);
+</script>
+
+<button type="button" class="open" onclick={open}>Search <kbd>{shortcut}</kbd></button>
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<dialog bind:this={dialog} aria-label="Quick search" onclick={(e) => e.target === dialog && close()}>
+	<div class="panel">
+		<input
+			bind:this={input}
+			bind:value={q}
+			oninput={search}
+			{onkeydown}
+			type="text"
+			placeholder="Organizations, people, cards, grants or an HCB id"
+			aria-label="Quick search"
+			role="combobox"
+			aria-expanded="true"
+			aria-controls="qp-list"
+			aria-activedescendant={items.length ? `qp-${active}` : undefined}
+			autocomplete="off"
+			spellcheck="false"
+		/>
+		<div class="results" id="qp-list" role="listbox">
+			{#if loading && !found.length}<p class="hint">Searching…</p>{/if}
+			{#if !loading && q.trim().length >= 2 && !found.length}<p class="hint">No matches. Enter searches transactions.</p>{/if}
+			{#each groups as g, gi (g.title)}
+				<section>
+					<h2>
+						{g.title}
+						{#if g.all}<a href={g.all} onclick={close}>See all</a>{/if}
+					</h2>
+					{#each g.items as item, ii (item.href)}
+						{@const i = start(gi) + ii}
+						<a
+							id="qp-{i}"
+							class="item"
+							class:active={i === active}
+							href={item.href}
+							role="option"
+							aria-selected={i === active}
+							onclick={close}
+							onmousemove={() => (active = i)}
+						>
+							<span class="label">{item.label}</span>
+							{#if item.detail}<span class="detail">{item.detail}</span>{/if}
+						</a>
+					{/each}
+				</section>
+			{/each}
+		</div>
+		<p class="keys"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open <kbd>Esc</kbd> close</p>
+	</div>
+</dialog>
+
+<style>
+	.open {
+		margin-left: auto;
+		align-self: center;
+		font: inherit;
+		font-size: 0.85rem;
+		color: var(--muted);
+		padding: 0.25rem 0.4rem 0.25rem 0.6rem;
+		border: 1px solid var(--border-strong);
+		border-radius: 6px;
+		background: white;
+		cursor: pointer;
+	}
+	.open:hover {
+		border-color: var(--accent-ink);
+	}
+	kbd {
+		font: inherit;
+		font-size: 0.75rem;
+		padding: 0 0.3rem;
+		border: 1px solid var(--border-strong);
+		border-radius: 4px;
+		background: #fbfbfc;
+		color: var(--muted);
+	}
+	.open kbd {
+		margin-left: 0.3rem;
+	}
+	dialog {
+		width: min(640px, calc(100vw - 2rem));
+		max-height: calc(100vh - 8rem);
+		margin: 5rem auto auto;
+		padding: 0;
+		border: 1px solid var(--border-strong);
+		border-radius: 8px;
+		box-shadow: 0 12px 40px rgb(0 0 0 / 0.18);
+	}
+	dialog::backdrop {
+		background: rgb(31 35 40 / 0.35);
+	}
+	.panel {
+		display: flex;
+		flex-direction: column;
+		max-height: calc(100vh - 8rem);
+	}
+	input {
+		font: inherit;
+		font-size: 1.05rem;
+		padding: 0.85rem 1rem;
+		border: 0;
+		border-bottom: 1px solid var(--border);
+		outline: none;
+	}
+	.results {
+		overflow-y: auto;
+		padding: 0.25rem 0 0.5rem;
+	}
+	.hint {
+		margin: 0.6rem 1rem;
+		color: var(--muted);
+	}
+	h2 {
+		display: flex;
+		justify-content: space-between;
+		margin: 0.6rem 1rem 0.2rem;
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: var(--muted);
+	}
+	h2 a {
+		font-weight: 400;
+		color: var(--muted);
+	}
+	.item {
+		display: flex;
+		gap: 0.75rem;
+		align-items: baseline;
+		padding: 0.4rem 1rem;
+		color: var(--text);
+		text-decoration: none;
+	}
+	.item.active {
+		background: var(--accent);
+		color: var(--accent-ink);
+	}
+	.label {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.detail {
+		flex-shrink: 0;
+		max-width: 45%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.85rem;
+		color: var(--muted);
+	}
+	.item.active .detail {
+		color: var(--accent-ink);
+	}
+	.keys {
+		margin: 0;
+		padding: 0.45rem 1rem;
+		border-top: 1px solid var(--border);
+		font-size: 0.8rem;
+		color: var(--muted);
+	}
+	.keys kbd {
+		margin-right: 0.15rem;
+	}
+	.keys kbd + kbd {
+		margin-left: 0;
+	}
+</style>
