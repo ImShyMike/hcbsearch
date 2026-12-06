@@ -101,10 +101,46 @@ export async function upsertTransactions(txns: ApiTransaction[], ledgerOrgId: st
 			comment_count = excluded.comment_count,
 			local_currency = excluded.local_currency,
 			local_amount_cents = excluded.local_amount_cents,
+			-- A linked timestamp wins; otherwise keep an activity time we already had.
+			occurred_at = coalesce(excluded.occurred_at, transactions.occurred_at),
+			time_source = case when excluded.occurred_at is not null then excluded.time_source
+				else transactions.time_source end,
 			raw = excluded.raw,
 			deleted_at = null,
 			last_seen_at = now()
 	`);
+	await applyActivityTimes(rows.map((r) => r.id));
+}
+
+/** Fills in times from the activity feed for rows that have no better one. */
+export async function applyActivityTimes(ids?: string[]) {
+	const res = await sql`
+		update transactions t set occurred_at = a.at, time_source = 'activity'
+		from activity_times a
+		where a.txn_id = t.id and t.occurred_at is null
+			${ids ? sql`and t.id = any(${ids})` : sql``}
+	`;
+	return res.count;
+}
+
+/** Records activity feed timestamps, keeping the earliest per transaction. */
+export async function recordActivityTimes(items: { created_at: string; key?: string; transaction?: { id?: string } | null }[]) {
+	const byTxn = new Map<string, { txn_id: string; at: string; key: string | null }>();
+	for (const a of items) {
+		const id = a.transaction?.id;
+		if (!id || !a.created_at) continue;
+		const prev = byTxn.get(id);
+		if (!prev || a.created_at < prev.at) byTxn.set(id, { txn_id: id, at: a.created_at, key: a.key ?? null });
+	}
+	const rows = [...byTxn.values()].sort((a, b) => (a.txn_id < b.txn_id ? -1 : 1));
+	if (!rows.length) return 0;
+	await retryDeadlock(() => sql`
+		insert into activity_times ${sql(rows)}
+		on conflict (txn_id) do update set
+			at = least(activity_times.at, excluded.at),
+			key = case when excluded.at < activity_times.at then excluded.key else activity_times.key end
+	`);
+	return rows.length;
 }
 
 /**

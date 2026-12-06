@@ -68,6 +68,8 @@ export interface TransactionRow {
 	comment_count: number;
 	local_currency: string | null;
 	local_amount_cents: number | null;
+	occurred_at: string | null;
+	time_source: string | null;
 	raw: ApiTransaction;
 }
 
@@ -151,6 +153,10 @@ export function transactionRow(input: ApiTransaction, ledgerOrgId?: string): Tra
 			break;
 	}
 
+	// The linked object's date is a full timestamp for most types (it's when that
+	// transfer, donation... was created); for others it's a day only.
+	const linkedAt = typeof linked?.date === 'string' && linked.date.includes('T') ? linked.date : null;
+
 	const local = t.type === 'wise_transfer' || t.type === 'wire_transfer' ? linked : null;
 
 	return {
@@ -176,6 +182,8 @@ export function transactionRow(input: ApiTransaction, ledgerOrgId?: string): Tra
 		comment_count: t.comments?.count ?? 0,
 		local_currency: typeof local?.local_currency === 'string' ? local.local_currency : null,
 		local_amount_cents: typeof local?.local_amount_cents === 'number' ? local.local_amount_cents : null,
+		occurred_at: linkedAt,
+		time_source: linkedAt ? 'linked' : null,
 		raw: t
 	};
 }

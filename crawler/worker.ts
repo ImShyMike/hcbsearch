@@ -9,6 +9,8 @@
 //   rescan        daily      last 30 days for orgs with recent activity, to catch settled
 //                            amounts and edited memos
 //   discover      every 10m  find transparent orgs that aren't listed
+//   activity      every 10m  walk the activity feed's history once, for exact transaction times;
+//   history                  paused while the queue is busy
 //   link          every 2m   pair both sides of transfers, when something changed
 //
 // Only one worker runs at a time (Postgres advisory lock), so `start` and `dev`
@@ -16,6 +18,7 @@
 
 import { sql } from '../src/lib/server/db';
 import { getPage, limiter, sleep } from './hcb';
+import { applyActivityTimes, recordActivityTimes } from './store';
 import {
 	crawlOrgFull,
 	crawlOrgList,
@@ -81,11 +84,11 @@ const schedules: Schedule[] = [
 			const cursor = state?.cursor ?? null;
 			let newest = cursor;
 			const orgs = new Map<string, string>();
+			const txnIds: string[] = [];
 			for (let page = 1; page <= 3; page++) {
-				const res = await getPage<{ created_at: string; organization?: { id?: string } }>('/activities', {
-					page,
-					per_page: 50
-				});
+				const res = await getPage<Activity>('/activities', { page, per_page: 50 });
+				await recordActivityTimes(res.items);
+				for (const a of res.items) if (a.transaction?.id) txnIds.push(a.transaction.id);
 				const fresh = res.items.filter((a) => !cursor || a.created_at > cursor);
 				for (const a of fresh) {
 					if (!newest || a.created_at > newest) newest = a.created_at;
@@ -96,6 +99,7 @@ const schedules: Schedule[] = [
 				if (!cursor || fresh.length < res.items.length) break;
 			}
 			if (newest !== cursor) await sql`update scheduler_state set cursor = ${newest} where name = 'hot'`;
+			await applyActivityTimes(txnIds);
 			if (!cursor) return 'cursor set';
 
 			let queued = 0;
@@ -174,6 +178,33 @@ const schedules: Schedule[] = [
 		}
 	},
 	{
+		name: 'activity-history',
+		every: 10 * MIN,
+		async run() {
+			const [state] = await sql<{ cursor: string | null }[]>`
+				select cursor from scheduler_state where name = 'activity-history'
+			`;
+			if (state?.cursor === 'done') return 'done';
+			const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from jobs`;
+			if (n > BUSY_QUEUE) return `waiting, ${n} jobs queued`;
+			// Newest first. New activity pushes rows to later pages, so walking
+			// forward can only see a row twice, never skip one.
+			let page = Number(state?.cursor ?? 1);
+			const last = page + Number(process.env.ACTIVITY_PAGES ?? 100);
+			let totalPages = Infinity;
+			let recorded = 0;
+			for (; page < last && page <= totalPages; page++) {
+				const res = await getPage<Activity>('/activities', { page, per_page: 100 });
+				totalPages = res.totalPages ?? 0;
+				recorded += await recordActivityTimes(res.items);
+			}
+			const done = page > totalPages;
+			await sql`update scheduler_state set cursor = ${done ? 'done' : String(page)} where name = 'activity-history'`;
+			const applied = await applyActivityTimes();
+			return `${done ? 'finished' : `up to page ${page - 1} of ${totalPages}`}, ${recorded} times recorded, ${applied} applied`;
+		}
+	},
+	{
 		name: 'link',
 		every: 2 * MIN,
 		async run() {
@@ -183,6 +214,13 @@ const schedules: Schedule[] = [
 		}
 	}
 ];
+
+interface Activity {
+	created_at: string;
+	key?: string;
+	organization?: { id?: string };
+	transaction?: { id?: string } | null;
+}
 
 const runningSchedules = new Set<string>();
 
