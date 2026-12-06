@@ -1,0 +1,115 @@
+import { sql } from '../src/lib/server/db';
+import { orgRow, userRow, transactionRow, transactionUsers, type ApiOrg, type ApiTransaction, type ApiUser } from './normalize';
+
+function dedupe<T extends { id: string }>(items: T[]): T[] {
+	return [...new Map(items.map((i) => [i.id, i])).values()];
+}
+
+export async function upsertUsers(users: ApiUser[]) {
+	const rows = dedupe(users.filter((u) => u?.id)).map(userRow);
+	if (!rows.length) return;
+	await sql`
+		insert into users ${sql(rows)}
+		on conflict (id) do update set
+			full_name = excluded.full_name,
+			photo = excluded.photo,
+			admin = excluded.admin,
+			auditor = excluded.auditor,
+			last_seen_at = now()
+	`;
+}
+
+export async function upsertOrgs(orgs: ApiOrg[]) {
+	const rows = dedupe(orgs).map(orgRow);
+	if (!rows.length) return;
+	await sql`
+		insert into orgs ${sql(rows)}
+		on conflict (id) do update set
+			slug = excluded.slug,
+			name = excluded.name,
+			category = excluded.category,
+			website = excluded.website,
+			logo = excluded.logo,
+			transparent = excluded.transparent,
+			demo_mode = excluded.demo_mode,
+			frozen = excluded.frozen,
+			balance_cents = excluded.balance_cents,
+			fee_balance_cents = excluded.fee_balance_cents,
+			incoming_balance_cents = excluded.incoming_balance_cents,
+			total_raised_cents = excluded.total_raised_cents,
+			created_at = excluded.created_at,
+			raw = excluded.raw,
+			last_seen_at = now(),
+			stale = false
+	`;
+
+	await upsertUsers(orgs.flatMap((o) => o.users ?? []));
+	const members = orgs.flatMap((o) => (o.users ?? []).map((u) => ({ org_id: o.id, user_id: u.id })));
+	if (members.length) {
+		await sql`
+			insert into org_members ${sql(members)}
+			on conflict (org_id, user_id) do update set last_seen_at = now()
+		`;
+	}
+}
+
+export async function upsertTransactions(txns: ApiTransaction[], ledgerOrgId: string) {
+	if (!txns.length) return;
+	await upsertUsers(txns.flatMap(transactionUsers));
+	const rows = dedupe(txns.map((t) => transactionRow(t, ledgerOrgId)));
+	await sql`
+		insert into transactions ${sql(rows)}
+		on conflict (id) do update set
+			org_id = excluded.org_id,
+			date = excluded.date,
+			amount_cents = excluded.amount_cents,
+			memo = excluded.memo,
+			type = excluded.type,
+			pending = excluded.pending,
+			user_id = excluded.user_id,
+			user_name = excluded.user_name,
+			-- Transfer counterparties come from linkTransfers(), not the API, so keep them.
+			beneficiary = case when excluded.type = 'transfer'
+				then coalesce(excluded.beneficiary, transactions.beneficiary) else excluded.beneficiary end,
+			donor = case when excluded.type = 'transfer'
+				then coalesce(excluded.donor, transactions.donor) else excluded.donor end,
+			counterparty_org_id = case when excluded.type = 'transfer'
+				then coalesce(excluded.counterparty_org_id, transactions.counterparty_org_id) else excluded.counterparty_org_id end,
+			linked_id = excluded.linked_id,
+			card_id = excluded.card_id,
+			status = excluded.status,
+			tags = excluded.tags,
+			receipt_count = excluded.receipt_count,
+			receipts_missing = excluded.receipts_missing,
+			comment_count = excluded.comment_count,
+			local_currency = excluded.local_currency,
+			local_amount_cents = excluded.local_amount_cents,
+			raw = excluded.raw,
+			last_seen_at = now()
+	`;
+}
+
+/**
+ * Pairs the two sides of each transfer (same linked id, opposite signs,
+ * different orgs) and fills in the other org: donor on the incoming side,
+ * beneficiary on the outgoing side. Only orgs we've crawled can be paired.
+ */
+export async function linkTransfers() {
+	const res = await sql`
+		update transactions t
+		set counterparty_org_id = other.org_id,
+			donor = case when t.amount_cents > 0 then o.name else t.donor end,
+			beneficiary = case when t.amount_cents < 0 then o.name else t.beneficiary end
+		from transactions other
+		join orgs o on o.id = other.org_id
+		where t.type = 'transfer'
+			and other.type = 'transfer'
+			and other.linked_id = t.linked_id
+			and other.org_id <> t.org_id
+			and sign(other.amount_cents) = -sign(t.amount_cents)
+			and (t.counterparty_org_id is distinct from other.org_id
+				or (t.amount_cents > 0 and t.donor is distinct from o.name)
+				or (t.amount_cents < 0 and t.beneficiary is distinct from o.name))
+	`;
+	return res.count;
+}
