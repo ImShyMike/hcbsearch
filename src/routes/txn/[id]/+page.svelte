@@ -19,6 +19,11 @@
 		This is HCB's pending copy of a card swipe. The card is on {t.org_name}'s public ledger, so the swipe is listed there too,
 		under a different ID.
 	</p>
+{:else if t.source === 'feed' && data.grant}
+	<p class="removed">
+		This is card grant spending, so it isn't on {t.org_name}'s public ledger. It comes from HCB's activity feed and shows the
+		swipe as it was then, so it may have settled for a different amount since.
+	</p>
 {:else if t.source === 'feed'}
 	<p class="removed">
 		This isn't on {t.org_name}'s public ledger. It comes from HCB's activity feed and shows the transaction as it was then,
@@ -83,6 +88,26 @@
 	{#if data.other}
 		<dt>Other side</dt>
 		<dd><a href="/txn/{data.other.id}">{data.other.memo || data.other.id}</a> in {data.other.org_name}</dd>
+	{/if}
+
+	{#if data.grant}
+		{@const g = data.grant}
+		<dt>Card grant</dt>
+		<dd>
+			<a href="https://hcb.hackclub.com/grants/{g.id}/spending">{g.purpose || 'Card grant'}</a>
+			{#if g.recipient && !g.purpose?.includes(g.recipient)}to {g.recipient}{/if}:
+			{money(g.amount_cents)}, {money(g.balance_cents)} left{#if g.status}, {g.status.toLowerCase()}{/if}.
+			<a href="/?q={encodeURIComponent(`grant:${g.id}`)}">All its spending</a>
+		</dd>
+	{/if}
+
+	{#if data.payment}
+		{@const p = data.payment}
+		<dt>Payment</dt>
+		<dd>
+			{[p.purpose && `For ${p.purpose}`, p.status?.toLowerCase()].filter(Boolean).join(', ')}
+			<span class="muted">(created <LocalTime at={p.created_at} withDate />)</span>
+		</dd>
 	{/if}
 
 	{#if t.category_label}

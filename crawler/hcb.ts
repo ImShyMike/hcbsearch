@@ -190,7 +190,21 @@ export async function getText(url: string, type: string): Promise<string | null>
 	return res.text();
 }
 
-async function request(path: string, params: Record<string, string | number>, accept = 'application/json'): Promise<Response> {
+export type HtmlPage = { html: string; redirect?: undefined } | { html?: undefined; redirect: string };
+
+/** An HCB HTML page. Redirects aren't followed: the caller decides where they lead. */
+export async function getHtml(url: string, headers: Record<string, string> = {}): Promise<HtmlPage> {
+	const res = await request(url, {}, 'text/html', headers);
+	if (res.status >= 300 && res.status < 400) return { redirect: new URL(res.headers.get('location') ?? '/', url).toString() };
+	return { html: await res.text() };
+}
+
+async function request(
+	path: string,
+	params: Record<string, string | number>,
+	accept = 'application/json',
+	headers: Record<string, string> = {}
+): Promise<Response> {
 	const url = new URL(path.startsWith('https://') ? path : API + path);
 	for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
 
@@ -198,7 +212,7 @@ async function request(path: string, params: Record<string, string | number>, ac
 		try {
 			const res = await limiter.run(() =>
 				fetch(url, {
-					headers: { 'User-Agent': USER_AGENT, Accept: accept },
+					headers: { ...headers, 'User-Agent': USER_AGENT, Accept: accept },
 					// Non-API pages redirect to a form or login page when there's nothing to fetch.
 					redirect: accept === 'application/json' ? 'follow' : 'manual',
 					signal: AbortSignal.timeout(60_000)
@@ -210,7 +224,8 @@ async function request(path: string, params: Record<string, string | number>, ac
 				limiter.pause(wait);
 				continue;
 			}
-			if (!res.ok) throw new HttpError(res.status, url.toString());
+			const redirected = res.status >= 300 && res.status < 400 && accept !== 'application/json';
+			if (!res.ok && !redirected) throw new HttpError(res.status, url.toString());
 			return res;
 		} catch (err) {
 			const retryable = !(err instanceof HttpError) || err.status >= 500;

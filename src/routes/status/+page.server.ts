@@ -2,7 +2,7 @@ import { sql } from '#lib/server/db.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async () => {
-	const [[orgs], [txns], [extra], jobs, running, failing, schedules, runs, refs] = await Promise.all([
+	const [[orgs], [txns], [extra], jobs, running, failing, schedules, runs, refs, htmlErrors] = await Promise.all([
 		sql<{ total: number; crawled: number; unlisted: number; stale: number }[]>`
 			select count(*) filter (where not stale)::int as total,
 				count(*) filter (where not stale and txn_crawled_at is not null)::int as crawled,
@@ -16,12 +16,28 @@ export const load: PageServerLoad = async () => {
 				(select count(*)::int from transactions where deleted_at is not null) as deleted,
 				(select coalesce(sum(txn_total), 0)::int from orgs where not stale) as expected
 		`,
-		sql<{ activities: number; feed_total: number | null; records: number; cards: number; objects_crawled: number }[]>`
+		sql<
+			{
+				activities: number;
+				feed_total: number | null;
+				records: number;
+				cards: number;
+				objects_crawled: number;
+				payments: number;
+				grants: number;
+				grants_linked: number;
+				grant_swipes: number;
+			}[]
+		>`
 			select (select count(*)::int from activities) as activities,
 				(select total from scheduler_state where name = 'activity-history') as feed_total,
 				(select count(*)::int from objects where deleted_at is null) as records,
 				(select count(*)::int from objects where deleted_at is null and kind = 'card') as cards,
-				(select count(*)::int from orgs where not stale and objects_crawled_at is not null) as objects_crawled
+				(select count(*)::int from orgs where not stale and objects_crawled_at is not null) as objects_crawled,
+				(select count(*)::int from payments) as payments,
+				(select count(*)::int from card_grants) as grants,
+				(select count(*)::int from card_grants g where exists (select 1 from transactions t where t.card_grant_id = g.id)) as grants_linked,
+				(select count(*)::int from transactions where card_grant_id is not null) as grant_swipes
 		`,
 		sql<{ kind: string; priority: number; count: number }[]>`
 			select kind, priority, count(*)::int as count from jobs where started_at is null
@@ -42,7 +58,16 @@ export const load: PageServerLoad = async () => {
 			select o.slug, r.finished_at, r.distinct_ids, r.pages, r.error from crawl_runs r join orgs o on o.id = r.org_id
 			where r.finished_at is not null order by r.finished_at desc limit 12
 		`,
-		sql<{ status: string; count: number }[]>`select status, count(*)::int as count from org_refs group by status`
+		sql<{ status: string; count: number }[]>`select status, count(*)::int as count from org_refs group by status`,
+		// HTML pages that failed to parse in the last day; 5 in 6 hours pauses that page type.
+		sql<{ page: string; count: number; recent: number; url: string; message: string; at: Date }[]>`
+			select distinct on (page) page,
+				count(*) over (partition by page)::int as count,
+				count(*) filter (where at > now() - interval '6 hours') over (partition by page)::int as recent,
+				url, message, at
+			from html_errors where at > now() - interval '1 day'
+			order by page, at desc
+		`
 	]);
 	return {
 		orgs,
@@ -54,6 +79,7 @@ export const load: PageServerLoad = async () => {
 		schedules: [...schedules],
 		runs: [...runs],
 		refs: [...refs],
+		htmlErrors: [...htmlErrors],
 		now: new Date()
 	};
 };

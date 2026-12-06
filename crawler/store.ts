@@ -1,5 +1,7 @@
 import type { TransactionSql } from 'postgres';
 import { sql } from '../src/lib/server/db';
+import type { CardGrantRow, GrantItemRow, PaymentRow } from './html';
+import { pairByTime } from './match';
 import {
 	activityRow,
 	exportRows,
@@ -100,7 +102,8 @@ export async function upsertTransactions(txns: ApiTransaction[], ledgerOrgId: st
 			user_id = excluded.user_id,
 			user_name = excluded.user_name,
 			-- Transfer counterparties come from linkTransfers(), not the API, so keep them.
-			beneficiary = case when excluded.type = 'transfer'
+			-- So do check and PayPal recipients, which come from storePayments().
+			beneficiary = case when excluded.type in ('transfer', 'check', 'paypal_transfer')
 				then coalesce(excluded.beneficiary, transactions.beneficiary) else excluded.beneficiary end,
 			donor = case when excluded.type = 'transfer'
 				then coalesce(excluded.donor, transactions.donor) else excluded.donor end,
@@ -336,4 +339,164 @@ export async function matchExportRows(tx: TransactionSql, orgId: string) {
 		select count(txn_id)::int as matched from export_rows where org_id = ${orgId}
 	`;
 	return { matched: m.matched, categorized: res.count };
+}
+
+// ---------------------------------------------------------------- payments and card grants
+
+const DAY = 86_400_000;
+
+/** Ledger types each payments-page kind can show up as. */
+const PAYMENT_TYPES: [string, string[]][] = [
+	['check', ['check']],
+	['paypal', ['paypal_transfer']],
+	['ach', ['ach_transfer']],
+	['wire', ['wire_transfer']],
+	['wise', ['wise_transfer']],
+	// The newer payments flow sends money by one of the others.
+	['payment', ['check', 'ach_transfer', 'wire_transfer', 'wise_transfer']]
+];
+export const PAYMENT_TXN_TYPES = ['check', 'paypal_transfer', 'ach_transfer', 'wire_transfer', 'wise_transfer'];
+
+/**
+ * Replaces an org's payments with a fresh copy of its payments page, pairs them
+ * with ledger rows (same amount, ledger date up to 30 days after the payment was
+ * made) and fills in recipients the API leaves out (checks, PayPal).
+ */
+export async function storePayments(orgId: string, rows: PaymentRow[]) {
+	const seen = new Map<string, number>();
+	const out = rows
+		.filter((r) => r.kind !== 'hcb_transfer')
+		.map((r) => {
+			const key = `${r.kind}|${r.created_at}`;
+			const n = seen.get(key) ?? 0;
+			seen.set(key, n + 1);
+			return { org_id: orgId, ...r, n, txn_id: null as string | null };
+		});
+	const txns = await sql<{ id: string; type: string; date: Date; amount_cents: string; memo: string | null; beneficiary: string | null }[]>`
+		select id, type, date, amount_cents, memo, beneficiary from transactions
+		where org_id = ${orgId} and source = 'ledger' and deleted_at is null and amount_cents < 0
+			and type in ${sql(PAYMENT_TXN_TYPES)}
+	`;
+	const used = new Set<string>();
+	for (const [kind, types] of PAYMENT_TYPES) {
+		const items = out.filter((p) => p.kind === kind);
+		if (!items.length) continue;
+		const candidates = txns
+			.filter((t) => types.includes(t.type) && !used.has(t.id))
+			.map((t) => ({ id: t.id, at: t.date.getTime(), amount: -Number(t.amount_cents), text: `${t.memo ?? ''} ${t.beneficiary ?? ''}` }));
+		const pairs = pairByTime(
+			items.map((p) => ({ at: Date.parse(p.created_at), amount: p.amount_cents, name: p.name })),
+			candidates,
+			{ before: 2 * DAY, after: 30 * DAY }
+		);
+		for (const [i, id] of pairs) {
+			items[i].txn_id = id;
+			used.add(id);
+		}
+	}
+	return sql.begin(async (tx) => {
+		await tx`delete from payments where org_id = ${orgId}`;
+		for (let i = 0; i < out.length; i += 1000) await tx`insert into payments ${tx(out.slice(i, i + 1000))}`;
+		const named = await tx`
+			update transactions t set beneficiary = p.name
+			from payments p
+			where p.org_id = ${orgId} and p.txn_id = t.id and p.name is not null
+				and t.type in ('check', 'paypal_transfer') and t.beneficiary is null
+		`;
+		return { rows: out.length, matched: used.size, named: named.count };
+	});
+}
+
+/** Upserts one org's card grant list, then pairs new grants with their funding rows on the ledger. */
+export async function storeCardGrants(orgId: string, rows: CardGrantRow[]) {
+	const unique = [...new Map(rows.map((r) => [r.id, { org_id: orgId, ...r }])).values()];
+	for (let i = 0; i < unique.length; i += 1000) {
+		await sql`
+			insert into card_grants ${sql(unique.slice(i, i + 1000))}
+			on conflict (id) do update set
+				org_id = excluded.org_id,
+				status = excluded.status,
+				recipient = excluded.recipient,
+				purpose = excluded.purpose,
+				amount_cents = excluded.amount_cents,
+				balance_cents = excluded.balance_cents,
+				last_seen_at = now()
+		`;
+	}
+	// Funding rows read "Grant to <name>" for the grant's first amount (top-ups
+	// raise amount_cents later, so those grants may stay unpaired).
+	const grants = await sql<{ id: string; created_at: Date; amount_cents: string; recipient: string | null }[]>`
+		select id, created_at, amount_cents, recipient from card_grants where org_id = ${orgId} and funding_txn_id is null
+	`;
+	const txns = await sql<{ id: string; date: Date; amount_cents: string; memo: string | null }[]>`
+		select t.id, t.date, t.amount_cents, t.memo from transactions t
+		where t.org_id = ${orgId} and t.source = 'ledger' and t.deleted_at is null and t.type = 'card_grant' and t.amount_cents < 0
+			and not exists (select 1 from card_grants g where g.funding_txn_id = t.id)
+	`;
+	const pairs = pairByTime(
+		grants.map((g) => ({ at: g.created_at.getTime(), amount: Number(g.amount_cents), name: g.recipient })),
+		txns.map((t) => ({ id: t.id, at: t.date.getTime(), amount: -Number(t.amount_cents), text: t.memo ?? '' })),
+		{ before: DAY, after: 3 * DAY }
+	);
+	for (const [i, id] of pairs) await sql`update card_grants set funding_txn_id = ${id} where id = ${grants[i].id}`;
+	return { grants: unique.length, funded: pairs.size };
+}
+
+/**
+ * Replaces a grant's spending rows and pairs its card charges with the feed
+ * swipes we already have (same amount and merchant, within 5 days: the feed
+ * shows when a charge was authorized, the grant page when it settled).
+ */
+export async function storeGrantItems(grant: { id: string; org_id: string; balance_cents: number }, items: GrantItemRow[]) {
+	const rows = items.map((it, n) => ({ grant_id: grant.id, n, ...it, txn_id: null as string | null }));
+	// $0 rows are card verification holds, which never show up as swipes.
+	const charges = rows.filter((r) => r.kind !== 'Card grant' && r.amount_cents !== 0);
+	const txns = charges.length
+		? await sql<{ id: string; at: Date; amount_cents: string; memo: string | null }[]>`
+				select id, coalesce(occurred_at, date) as at, amount_cents, memo from transactions
+				where org_id = ${grant.org_id} and source = 'feed' and not ledger_dup and deleted_at is null
+					and (card_grant_id is null or card_grant_id = ${grant.id})
+					and coalesce(occurred_at, date) between ${new Date(Math.min(...charges.map((c) => Date.parse(c.at))) - 6 * DAY)}
+						and ${new Date(Math.max(...charges.map((c) => Date.parse(c.at))) + 2 * DAY)}
+			`
+		: [];
+	const pairs = pairByTime(
+		charges.map((c) => ({ at: Date.parse(c.at), amount: c.amount_cents, name: c.memo })),
+		txns.map((t) => ({ id: t.id, at: t.at.getTime(), amount: Number(t.amount_cents), text: t.memo ?? '' })),
+		{ before: 5 * DAY, after: DAY, requireName: true }
+	);
+	for (const [i, id] of pairs) charges[i].txn_id = id;
+	return sql.begin(async (tx) => {
+		await tx`delete from card_grant_items where grant_id = ${grant.id}`;
+		for (let i = 0; i < rows.length; i += 1000) await tx`insert into card_grant_items ${tx(rows.slice(i, i + 1000))}`;
+		const ids = [...pairs.values()];
+		if (ids.length) await tx`update transactions set card_grant_id = ${grant.id} where id in ${tx(ids)}`;
+		await tx`
+			update card_grants set spending_fetched_at = now(), spending_balance_cents = ${grant.balance_cents}
+			where id = ${grant.id}
+		`;
+		return { items: rows.length, charges: charges.length, matched: pairs.size };
+	});
+}
+
+/**
+ * Each grant has its own card. Once one of a grant's swipes has its card looked
+ * up, the grant gets that card, and every other swipe on it joins the grant.
+ */
+export async function linkGrantCards() {
+	const cards = await sql`
+		update card_grants g set card_id = s.card_id, user_id = coalesce(g.user_id, s.user_id)
+		from (
+			select distinct on (card_grant_id) card_grant_id, card_id, user_id from transactions
+			where card_grant_id is not null and card_id is not null
+			order by card_grant_id, date desc
+		) s
+		where s.card_grant_id = g.id and g.card_id is null
+	`;
+	const swipes = await sql`
+		update transactions t set card_grant_id = g.id
+		from card_grants g
+		where t.card_id = g.card_id and t.org_id = g.org_id and t.source = 'feed' and t.card_grant_id is null
+	`;
+	return { cards: cards.count, swipes: swipes.count };
 }

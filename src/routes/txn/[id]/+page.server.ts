@@ -63,7 +63,20 @@ export const load: PageServerLoad = async ({ params }) => {
 			`
 		: [];
 
-	const [records, activity] = await Promise.all([txnRecords(txn.id, txn.linked_id), activityFor({ txn: txn.id })]);
+	const [records, activity, grants, payments] = await Promise.all([
+		txnRecords(txn.id, txn.linked_id),
+		activityFor({ txn: txn.id }),
+		// The grant this swipe was spent from, or the grant this ledger row funded.
+		sql<{ id: string; status: string | null; recipient: string | null; purpose: string | null; amount_cents: number; balance_cents: number }[]>`
+			select g.id, g.status, g.recipient, g.purpose, g.amount_cents::float8 as amount_cents, g.balance_cents::float8 as balance_cents
+			from card_grants g
+			where g.id = (select card_grant_id from transactions where id = ${txn.id}) or g.funding_txn_id = ${txn.id}
+			limit 1
+		`,
+		sql<{ status: string | null; name: string | null; purpose: string | null; created_at: Date }[]>`
+			select status, name, purpose, created_at from payments where txn_id = ${txn.id} limit 1
+		`
+	]);
 
-	return { txn, other: other[0] ?? null, records, activity };
+	return { txn, other: other[0] ?? null, records, activity, grant: grants[0] ?? null, payment: payments[0] ?? null };
 };

@@ -104,6 +104,25 @@
 	<div style="width: {recordsPct}%"></div>
 </div>
 
+{#if data.htmlErrors.length}
+	<div class="warn">
+		<p><strong>Some HCB pages didn't parse in the last day.</strong> HCB may have changed a template.</p>
+		<ul>
+			{#each data.htmlErrors as e}
+				<li>
+					{e.page}: {e.count} {e.count === 1 ? 'page' : 'pages'}{#if e.recent >= 5}, <strong>paused</strong> until fewer than 5 in 6 hours{/if}.
+					Latest <Ago at={e.at} serverNow={data.now} />: <a href={e.url}>{e.url}</a>, {e.message}
+				</li>
+			{/each}
+		</ul>
+	</div>
+{/if}
+
+<p>
+	{count(data.extra.payments)} payments from orgs' payments pages. {count(data.extra.grants)} card grants, {count(data.extra.grants_linked)}
+	of them tied to their spending ({count(data.extra.grant_swipes)} swipes).
+</p>
+
 <h2>Queue</h2>
 {#if queued || data.running.length}
 	<table>
@@ -160,6 +179,17 @@
 {/if}
 
 <style>
+	.warn {
+		margin: 1rem 0;
+		padding: 0.5rem 0.75rem;
+		background: #fff8e1;
+		border: 1px solid #ecd58a;
+		border-radius: 6px;
+	}
+	.warn p,
+	.warn ul {
+		margin: 0.25rem 0;
+	}
 	h1 {
 		margin: 0 0 0.5rem;
 		font-size: 1.5rem;

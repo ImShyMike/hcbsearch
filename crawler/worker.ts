@@ -21,6 +21,12 @@
 //   feed cards    every 2m   look up which card each of those card charges used; waits for the
 //                            first passes, then fills in about 120 a minute
 //   link          every 2m   pair both sides of transfers, when something changed
+//   payments      every 5m   20 orgs' payments pages (HTML): check and PayPal recipients, "For"
+//                            text and statuses; refetched when the ledger shows a new payment
+//   card grants   every 5m   10 orgs' card grant lists (HTML); refetched on new grants, weekly
+//                            while grants are active
+//   grant         every 2m   spending pages (HTML) of grants that spent money, to find each
+//   spending                 grant's card; then every swipe on that card joins the grant
 //
 // Only one worker runs at a time (Postgres advisory lock), so `start` and `dev`
 // can't both crawl.
@@ -34,11 +40,15 @@ import {
 	crawlOrgList,
 	crawlOrgObjects,
 	crawlOrgRecent,
+	crawlCardGrants,
 	crawlDirectory,
 	crawlExports,
+	crawlGrantSpending,
+	crawlPayments,
 	crawlSubOrgs,
 	discover,
 	enqueue,
+	linkGrantCards,
 	linkTransfers,
 	pool,
 	refreshUnlistedOrgs,
@@ -331,7 +341,10 @@ const schedules: Schedule[] = [
 				select f.id, f.raw -> 'card_charge' ->> 'id' as charge from transactions f
 				where f.source = 'feed' and f.type = 'card_charge' and f.card_checked_at is null
 					and (${all} or ${unclear})
-				order by ${unclear} desc, f.date desc nulls last
+				-- A grant's first looked-up swipe gives every other swipe on its card the grant.
+				order by (f.card_grant_id is not null and not exists (
+					select 1 from card_grants g where g.id = f.card_grant_id and g.card_id is not null
+				)) desc, ${unclear} desc, f.date desc nulls last
 				limit ${early ? (all ? 260 : 40) : Number(process.env.FEED_CARD_LOOKUPS ?? 240)}
 			`;
 			let found = 0;
@@ -349,7 +362,10 @@ const schedules: Schedule[] = [
 				await sql`update transactions set card_id = coalesce(${card}, card_id), card_checked_at = now() where id = ${r.id}`;
 			});
 			if (rows.length) await markLedgerDups();
-			if (rows.length) return `${rows.length} card charges looked up, ${found} cards found`;
+			if (rows.length) {
+				const g = await linkGrantCards();
+				return `${rows.length} card charges looked up, ${found} cards found, ${g.swipes} swipes joined their grant`;
+			}
 			return all ? 'all looked up' : 'unclear ones done, the rest wait for a quiet queue';
 		}
 	},
@@ -371,6 +387,36 @@ const schedules: Schedule[] = [
 			const r = await crawlExports((await queuedJobs()) < 50 ? 60 : 30);
 			if (!r.orgs) return 'all fetched';
 			return `${r.orgs} orgs, ${r.rows} rows, ${r.matched} matched, ${r.categorized} categorized, ${r.skipped} too big`;
+		}
+	},
+	{
+		name: 'payments',
+		every: 5 * MIN,
+		async run() {
+			const r = await crawlPayments(20);
+			if (r.paused) return 'paused: too many pages failed to parse, see /status';
+			if (!r.orgs) return 'all fetched';
+			return `${r.orgs} orgs, ${r.rows} payments, ${r.matched} matched, ${r.named} recipients filled in, ${r.denied} need a login${r.failed ? `, ${r.failed} failed to parse` : ''}`;
+		}
+	},
+	{
+		name: 'card-grants',
+		every: 5 * MIN,
+		async run() {
+			const r = await crawlCardGrants(10);
+			if (r.paused) return 'paused: too many pages failed to parse, see /status';
+			if (!r.orgs) return 'all fetched';
+			return `${r.orgs} orgs, ${r.grants} grants, ${r.funded} paired with funding rows, ${r.denied} need a login${r.failed ? `, ${r.failed} failed to parse` : ''}`;
+		}
+	},
+	{
+		name: 'grant-spending',
+		every: 2 * MIN,
+		async run() {
+			const r = await crawlGrantSpending((await queuedJobs()) < 50 ? 60 : 20);
+			if (r.paused) return 'paused: too many pages failed to parse, see /status';
+			if (!r.grants) return 'nothing to fetch';
+			return `${r.grants} grants, ${r.matched} of ${r.charges} charges matched, ${r.cards} grant cards found, ${r.swipes} swipes joined their grant${r.failed ? `, ${r.failed} failed to parse` : ''}`;
 		}
 	},
 	{

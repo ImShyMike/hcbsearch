@@ -1,7 +1,8 @@
 // Every crawl operation, used by both the worker and the CLI.
 
 import { sql } from '../src/lib/server/db';
-import { EXPAND, HttpError, getPage, getOne, getText, limiter } from './hcb';
+import { EXPAND, HttpError, getHtml, getPage, getOne, getText, limiter } from './hcb';
+import { TemplateError, cardGrantRows, grantItemRows, paymentRows, type CardGrantRow, type GrantItemRow, type PaymentRow } from './html';
 import {
 	OBJECT_ENDPOINTS,
 	directoryRow,
@@ -13,7 +14,19 @@ import {
 	type ApiOrg,
 	type ApiTransaction
 } from './normalize';
-import { linkTransfers, retryDeadlock, storeExportRows, upsertObjects, upsertOrgs, upsertTransactions } from './store';
+import {
+	PAYMENT_TXN_TYPES,
+	linkGrantCards,
+	linkTransfers,
+	retryDeadlock,
+	storeCardGrants,
+	storeExportRows,
+	storeGrantItems,
+	storePayments,
+	upsertObjects,
+	upsertOrgs,
+	upsertTransactions
+} from './store';
 
 const PER_PAGE = 100;
 
@@ -442,6 +455,236 @@ export async function crawlExports(limit = 30) {
 	return totals;
 }
 
+// ---------------------------------------------------------------- HTML pages
+
+const HCB = 'https://hcb.hackclub.com';
+
+/** Pages through an HTML list until a page comes back short. Null when HCB redirects away (not public). */
+async function htmlPages<T>(
+	url: (page: number) => string,
+	parse: (html: string) => T[],
+	per: number,
+	opts: { headers?: Record<string, string>; follow?: (redirect: URL) => string | null } = {}
+): Promise<T[] | null> {
+	const out: T[] = [];
+	for (let page = 1; page <= 500; page++) {
+		let res = await getHtml(url(page), opts.headers);
+		// One hop is allowed when the caller recognizes where it leads.
+		const next = res.redirect ? opts.follow?.(new URL(res.redirect)) : null;
+		if (next) res = await getHtml(next, opts.headers);
+		if (res.redirect !== undefined) return page === 1 ? null : out;
+		let rows: T[];
+		try {
+			rows = parse(res.html);
+		} catch (err) {
+			if (err instanceof TemplateError) err.url ??= url(page);
+			throw err;
+		}
+		out.push(...rows);
+		if (rows.length < per) return out;
+	}
+	throw new Error(`${url(1)}: more than 500 pages`);
+}
+
+type HtmlPageKind = 'payments' | 'card-grants' | 'grant-spending';
+
+/** After this many parse failures in 6 hours, a page type pauses (likely a template change). */
+const HTML_ERROR_LIMIT = 5;
+
+async function htmlPaused(page: HtmlPageKind) {
+	const [r] = await sql<{ n: number }[]>`
+		select count(*)::int as n from html_errors where page = ${page} and at > now() - interval '6 hours'
+	`;
+	return r.n >= HTML_ERROR_LIMIT;
+}
+
+/** Records a page that didn't parse. Anything else is rethrown. */
+async function htmlFailed(page: HtmlPageKind, err: unknown) {
+	if (!(err instanceof TemplateError)) throw err;
+	const url = err.url ?? '?';
+	console.warn(`html scrape failed: ${page} ${url}: ${err.message}`);
+	await sql`insert into html_errors (page, url, message) values (${page}, ${url}, ${err.message})`;
+}
+
+const PAYMENTS_PER = 100;
+
+/** /:slug/transfers, or /:slug/payments for orgs on HCB's newer payments page. */
+export async function fetchPayments(slug: string): Promise<PaymentRow[] | null> {
+	let base = `${HCB}/${slug}/transfers`;
+	return htmlPages((page) => `${base}?per=${PAYMENTS_PER}&page=${page}`, paymentRows, PAYMENTS_PER, {
+		follow: (to) => {
+			if (to.pathname !== `/${slug}/payments` || base.endsWith('/payments')) return null;
+			// The redirect drops the query, so keep asking for /payments directly.
+			base = `${HCB}/${slug}/payments`;
+			return `${base}?per=${PAYMENTS_PER}&page=1`;
+		}
+	});
+}
+
+/**
+ * Payments pages for orgs that send money out by check, ACH, wire, Wise or PayPal.
+ * Refetched when a new outgoing payment shows up on the ledger; orgs whose page
+ * needs a login are tried again after 30 days.
+ */
+export async function crawlPayments(limit = 20) {
+	if (await htmlPaused('payments')) return { paused: true, orgs: 0, rows: 0, matched: 0, named: 0, denied: 0, failed: 0 };
+	const orgs = await sql<{ id: string; slug: string }[]>`
+		select o.id, o.slug from orgs o
+		where not o.stale and o.txn_crawled_at is not null
+			and exists (
+				select 1 from transactions t where t.org_id = o.id and t.source = 'ledger' and t.deleted_at is null
+					and t.amount_cents < 0 and t.type in ${sql(PAYMENT_TXN_TYPES)}
+			)
+			and (
+				o.payments_fetched_at is null
+				or (o.payments_state = 'denied' and o.payments_fetched_at < now() - interval '30 days')
+				or (o.payments_state = 'ok' and exists (
+					select 1 from transactions t where t.org_id = o.id and t.source = 'ledger'
+						and t.type in ${sql(PAYMENT_TXN_TYPES)} and t.first_seen_at > o.payments_fetched_at
+				))
+			)
+		order by o.payments_fetched_at nulls first, o.txn_total desc nulls last
+		limit ${limit}
+	`;
+	const totals = { paused: false, orgs: orgs.length, rows: 0, matched: 0, named: 0, denied: 0, failed: 0 };
+	await pool(orgs, 2, async (o) => {
+		let rows: PaymentRow[] | null = null;
+		try {
+			rows = await fetchPayments(o.slug);
+		} catch (err) {
+			if (notPublic(err)) rows = null;
+			else {
+				await htmlFailed('payments', err);
+				totals.failed++;
+				// Marked as fetched anyway, so one odd page doesn't hold up the rest.
+				await sql`update orgs set payments_fetched_at = now() where id = ${o.id}`;
+				return;
+			}
+		}
+		if (rows === null) totals.denied++;
+		else {
+			const r = await storePayments(o.id, rows);
+			totals.rows += r.rows;
+			totals.matched += r.matched;
+			totals.named += r.named;
+		}
+		await sql`update orgs set payments_fetched_at = now(), payments_state = ${rows === null ? 'denied' : 'ok'} where id = ${o.id}`;
+	});
+	return totals;
+}
+
+const GRANTS_PER = 200;
+
+export async function fetchCardGrants(slug: string): Promise<CardGrantRow[] | null> {
+	// The list only renders inside its turbo frame; without the header HCB redirects to the overview.
+	return htmlPages(
+		(page) => `${HCB}/${slug}/card_grants/card_overview?per=${GRANTS_PER}&page=${page}`,
+		cardGrantRows,
+		GRANTS_PER,
+		{ headers: { 'Turbo-Frame': 'card_grant_card_overview' } }
+	);
+}
+
+/**
+ * Card grant lists for orgs that give out grants. Refetched when a new grant
+ * shows up on the ledger, and weekly while the org has active grants (to catch
+ * spending, expiry and cancellations).
+ */
+export async function crawlCardGrants(limit = 10) {
+	if (await htmlPaused('card-grants')) return { paused: true, orgs: 0, grants: 0, funded: 0, denied: 0, failed: 0 };
+	const orgs = await sql<{ id: string; slug: string }[]>`
+		select o.id, o.slug from orgs o
+		where not o.stale and o.txn_crawled_at is not null
+			and exists (select 1 from transactions t where t.org_id = o.id and t.source = 'ledger' and t.type = 'card_grant')
+			and (
+				o.card_grants_fetched_at is null
+				or exists (
+					select 1 from transactions t where t.org_id = o.id and t.source = 'ledger' and t.type = 'card_grant'
+						and t.first_seen_at > o.card_grants_fetched_at
+				)
+				or (o.card_grants_fetched_at < now() - interval '7 days'
+					and exists (select 1 from card_grants g where g.org_id = o.id and g.status = 'Active'))
+			)
+		order by o.card_grants_fetched_at nulls first, o.txn_total desc nulls last
+		limit ${limit}
+	`;
+	const totals = { paused: false, orgs: orgs.length, grants: 0, funded: 0, denied: 0, failed: 0 };
+	await pool(orgs, 2, async (o) => {
+		let rows: CardGrantRow[] | null = null;
+		try {
+			rows = await fetchCardGrants(o.slug);
+		} catch (err) {
+			if (notPublic(err)) rows = null;
+			else {
+				await htmlFailed('card-grants', err);
+				totals.failed++;
+				await sql`update orgs set card_grants_fetched_at = now() where id = ${o.id}`;
+				return;
+			}
+		}
+		if (rows === null) totals.denied++;
+		else {
+			const r = await storeCardGrants(o.id, rows);
+			totals.grants += r.grants;
+			totals.funded += r.funded;
+		}
+		await sql`update orgs set card_grants_fetched_at = now() where id = ${o.id}`;
+	});
+	return totals;
+}
+
+const SPENDING_PER = 200;
+
+/**
+ * Spending pages for grants that have spent money but whose card we don't know
+ * yet. Matching one swipe is enough: linkGrantCards() does the rest once that
+ * swipe's card is looked up. Refetched only when the grant's balance moves.
+ */
+export async function crawlGrantSpending(limit = 60) {
+	if (await htmlPaused('grant-spending'))
+		return { paused: true, grants: 0, charges: 0, matched: 0, denied: 0, failed: 0, cards: 0, swipes: 0 };
+	const grants = await sql<{ id: string; org_id: string; balance_cents: number }[]>`
+		select g.id, g.org_id, g.balance_cents::float8 as balance_cents from card_grants g
+		where g.card_id is null and g.balance_cents < g.amount_cents
+			and (g.spending_fetched_at is null or g.spending_balance_cents is distinct from g.balance_cents)
+			and not exists (select 1 from transactions t where t.card_grant_id = g.id)
+		order by g.spending_fetched_at nulls first, g.created_at desc
+		limit ${limit}
+	`;
+	const totals = { paused: false, grants: grants.length, charges: 0, matched: 0, denied: 0, failed: 0 };
+	await pool(grants, 3, async (g) => {
+		let rows: GrantItemRow[] | null = null;
+		try {
+			rows = await htmlPages(
+				(page) => `${HCB}/grants/${g.id}/spending?frame=1&per=${SPENDING_PER}&page=${page}`,
+				grantItemRows,
+				SPENDING_PER
+			);
+		} catch (err) {
+			if (!notPublic(err)) {
+				await htmlFailed('grant-spending', err);
+				totals.failed++;
+				await sql`
+					update card_grants set spending_fetched_at = now(), spending_balance_cents = balance_cents where id = ${g.id}
+				`;
+				return;
+			}
+		}
+		if (rows === null) {
+			totals.denied++;
+			await sql`
+				update card_grants set spending_fetched_at = now(), spending_balance_cents = balance_cents where id = ${g.id}
+			`;
+			return;
+		}
+		const r = await storeGrantItems(g, rows);
+		totals.charges += r.charges;
+		totals.matched += r.matched;
+	});
+	const linked = await linkGrantCards();
+	return { ...totals, ...linked };
+}
+
 // ---------------------------------------------------------------- jobs
 
 export type JobKind = 'full' | 'recent' | 'objects';
@@ -458,7 +701,7 @@ export async function enqueue(kind: JobKind, orgId: string, priority: number, si
 	`;
 }
 
-export { linkTransfers, limiter };
+export { linkGrantCards, linkTransfers, limiter };
 
 // ---------------------------------------------------------------- gate 1
 
