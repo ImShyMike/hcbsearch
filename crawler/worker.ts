@@ -352,7 +352,10 @@ const schedules: Schedule[] = [
 			)`;
 			const needed = sql`(
 				(f.card_grant_id is null and f.org_id not in ${pending})
+				-- Learning grant cards waits until every grant's spending page is in,
+				-- since those pages explain the same swipes.
 				or (f.card_grant_id is not null
+					and not exists (select 1 from card_grants where spending_fetched_at is null and balance_cents < amount_cents)
 					and not exists (select 1 from card_grants g where g.id = f.card_grant_id and g.card_id is not null)
 					and f.id = (
 						select min(x.id) from transactions x where x.card_grant_id = f.card_grant_id and x.card_checked_at is null
