@@ -651,7 +651,7 @@ export async function crawlGrantSpending(limit = 60) {
 		limit ${limit}
 	`;
 	const totals = { paused: false, grants: grants.length, charges: 0, matched: 0, denied: 0, failed: 0 };
-	await pool(grants, 3, async (g) => {
+	await pool(grants, 4, async (g) => {
 		let rows: GrantItemRow[] | null = null;
 		try {
 			rows = await htmlPages(

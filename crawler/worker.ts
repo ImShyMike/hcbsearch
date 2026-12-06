@@ -25,8 +25,8 @@
 //                            text and statuses; refetched when the ledger shows a new payment
 //   card grants   every 5m   10 orgs' card grant lists (HTML); refetched on new grants, weekly
 //                            while grants are active
-//   grant         every 2m   spending pages (HTML) of grants that spent money, to find each
-//   spending                 grant's card; then every swipe on that card joins the grant
+//   grant         every 2m   spending pages (HTML) of grants that spent money, up to 150 a round;
+//   spending                 their swipes join the grant and skip the card lookup
 //
 // Only one worker runs at a time (Postgres advisory lock), so `start` and `dev`
 // can't both crawl.
@@ -337,10 +337,18 @@ const schedules: Schedule[] = [
 				select 1 from transactions l
 				where l.org_id = f.org_id and l.source = 'ledger' and l.user_id = f.user_id and l.type = 'card_charge'
 			)`;
+			// Swipes matched to a grant's spending page are known grant swipes, so
+			// only the first one per grant gets looked up, to learn the grant's card.
+			const needed = sql`(f.card_grant_id is null or (
+				not exists (select 1 from card_grants g where g.id = f.card_grant_id and g.card_id is not null)
+				and f.id = (
+					select min(x.id) from transactions x where x.card_grant_id = f.card_grant_id and x.card_checked_at is null
+				)
+			))`;
 			const rows = await sql<{ id: string; charge: string | null }[]>`
 				select f.id, f.raw -> 'card_charge' ->> 'id' as charge from transactions f
 				where f.source = 'feed' and f.type = 'card_charge' and f.card_checked_at is null
-					and (${all} or ${unclear})
+					and ${needed} and (${all} or ${unclear})
 				-- A grant's first looked-up swipe gives every other swipe on its card the grant.
 				order by (f.card_grant_id is not null and not exists (
 					select 1 from card_grants g where g.id = f.card_grant_id and g.card_id is not null
@@ -413,7 +421,8 @@ const schedules: Schedule[] = [
 		name: 'grant-spending',
 		every: 2 * MIN,
 		async run() {
-			const r = await crawlGrantSpending((await queuedJobs()) < 50 ? 60 : 20);
+			// Most of the budget left over from card lookups (which skip swipes these pages already explain).
+			const r = await crawlGrantSpending((await queuedJobs()) < 50 ? 150 : 40);
 			if (r.paused) return 'paused: too many pages failed to parse, see /status';
 			if (!r.grants) return 'nothing to fetch';
 			return `${r.grants} grants, ${r.matched} of ${r.charges} charges matched, ${r.cards} grant cards found, ${r.swipes} swipes joined their grant${r.failed ? `, ${r.failed} failed to parse` : ''}`;

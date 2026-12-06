@@ -114,7 +114,7 @@ Quotes group words: `user:"zach latta"`. Results show totals for the current que
 | link | 2 minutes | 0 | Pair transfers when a crawl finished |
 | payments | 5 minutes | 1+ per org | 20 orgs' payments pages (HTML, 100 per page), see `payments` above. 854 orgs send money out this way, so the first pass is ~900 requests. |
 | card grants | 5 minutes | 1+ per org | 10 orgs' card grant lists (HTML, 200 per page). ~330 orgs, ~33k grants, so a few hundred requests in all. |
-| grant spending | 2 minutes | 20 to 60 | Spending pages of grants that spent money, again when the balance moves. Nearly every grant has spent something, so the first pass is ~30k requests (~17 hours at 60 every 2 minutes). |
+| grant spending | 2 minutes | 40 to 150 | Spending pages of grants that spent money, again when the balance moves. Nearly every grant has spent something, so the first pass is ~30k requests. Swipes these pages match are known grant swipes, so feed cards only looks up one per grant (to learn its card) and never marks them as ledger copies. |
 
 A full crawl skips its trailing `x-total` check on single-page orgs, and marks the org's rows it didn't see as deleted (`deleted_at`; they stay searchable with `is:deleted` and get unmarked if HCB lists them again), but only when distinct ids plus repeats equal an `x-total` that held still during the crawl.
 

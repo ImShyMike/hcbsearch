@@ -204,6 +204,8 @@ export async function markLedgerDups() {
 		update transactions f set ledger_dup = d.dup
 		from (
 			select f.id, case
+				-- Matched to a grant's spending page: a grant card, which never shows up on the org's ledger.
+				when f.card_grant_id is not null then false
 				when f.card_id is not null then exists (
 					select 1 from transactions l
 					where l.org_id = f.org_id and l.source = 'ledger' and l.card_id = f.card_id
