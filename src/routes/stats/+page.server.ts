@@ -1,0 +1,90 @@
+import { sql } from '#lib/server/db.ts';
+import type { PageServerLoad } from './$types';
+
+// Types counted as money coming in or going out. Bank account rows and HCB
+// transfers are left out: many are moves between accounts or between orgs
+// (HCB Sweeps alone moves tens of millions back and forth).
+const IN_TYPES = ['donation', 'invoice'];
+const OUT_TYPES = [
+	'card_charge',
+	'reimbursed_expense',
+	'ach_transfer',
+	'card_grant',
+	'check',
+	'wire_transfer',
+	'wise_transfer',
+	'paypal_transfer',
+	'hcb_fee'
+];
+
+async function compute() {
+	const live = sql`t.source = 'ledger' and t.deleted_at is null and not o.stale`;
+	const [[totals], types, years, top, categories, countries, grants] = await Promise.all([
+		sql<{ orgs: number; balance: number; txns: number; first: string | null }[]>`
+			select (select count(*)::int from orgs where not stale and not coalesce(demo_mode, false)) as orgs,
+				(select coalesce(sum(balance_cents), 0)::float8 from orgs where not stale) as balance,
+				(select count(*)::int from transactions t join orgs o on o.id = t.org_id where ${live}) as txns,
+				(select min(t.date)::text from transactions t join orgs o on o.id = t.org_id where ${live}) as first
+		`,
+		sql<{ type: string; n: number; total: number }[]>`
+			select t.type, count(*)::int as n, sum(t.amount_cents)::float8 as total
+			from transactions t join orgs o on o.id = t.org_id
+			where ${live} and t.type in ${sql([...IN_TYPES, ...OUT_TYPES])}
+			group by t.type
+		`,
+		sql<{ year: number; inflow: number; outflow: number; n: number }[]>`
+			select extract(year from t.date)::int as year,
+				coalesce(sum(t.amount_cents) filter (where t.type in ${sql(IN_TYPES)}), 0)::float8 as inflow,
+				coalesce(-sum(t.amount_cents) filter (where t.type in ${sql(OUT_TYPES)}), 0)::float8 as outflow,
+				count(*)::int as n
+			from transactions t join orgs o on o.id = t.org_id
+			where ${live} and t.date is not null
+			group by 1 order by 1
+		`,
+		sql<{ slug: string; name: string; balance: number }[]>`
+			select slug, name, balance_cents::float8 as balance from orgs
+			where not stale and balance_cents is not null order by balance_cents desc limit 10
+		`,
+		sql<{ category: string | null; n: number; balance: number }[]>`
+			select category, count(*)::int as n, coalesce(sum(balance_cents), 0)::float8 as balance from orgs
+			where not stale and not coalesce(demo_mode, false) group by 1 order by 3 desc
+		`,
+		sql<{ country: string; n: number }[]>`
+			select country, count(*)::int as n from orgs
+			where not stale and country is not null group by 1 order by 2 desc, 1 limit 10
+		`,
+		sql<{ status: string | null; n: number; given: number; balance: number }[]>`
+			select status, count(*)::int as n, sum(amount_cents)::float8 as given, sum(balance_cents)::float8 as balance
+			from card_grants group by 1 order by 2 desc
+		`
+	]);
+	const byType = new Map(types.map((t) => [t.type, t]));
+	const pick = (list: string[], sign: number) =>
+		list
+			.map((type) => ({ type, n: byType.get(type)?.n ?? 0, total: sign * (byType.get(type)?.total ?? 0) }))
+			.filter((t) => t.n > 0)
+			.sort((a, b) => b.total - a.total);
+	return {
+		totals,
+		incoming: pick(IN_TYPES, 1),
+		outgoing: pick(OUT_TYPES, -1),
+		years: [...years],
+		top: [...top],
+		categories: [...categories],
+		countries: [...countries],
+		grants: [...grants],
+		at: new Date()
+	};
+}
+
+// The sums scan every transaction, and nothing here needs to be up to the second.
+let cached: { at: number; data: Promise<Awaited<ReturnType<typeof compute>>> } | null = null;
+
+export const load: PageServerLoad = async () => {
+	if (!cached || Date.now() - cached.at > 5 * 60_000) {
+		const data = compute();
+		cached = { at: Date.now(), data };
+		data.catch(() => (cached = null));
+	}
+	return cached.data;
+};

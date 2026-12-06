@@ -7,6 +7,7 @@
 	<a href="/" class="name">HCB Search</a>
 	<span class="note">Public Hack Club organizations on HCB</span>
 	<a href="/graph" class="status">Money between orgs</a>
+	<a href="/stats" class="status">Stats</a>
 	<a href="/status" class="status">Status</a>
 </header>
 {#if data.stale.length}

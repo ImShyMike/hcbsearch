@@ -128,6 +128,15 @@ HCB's `date` is a day only, and stays the date used for filters and sorting. `oc
 
 Results only show a time under the date when it falls within about a day of it; the transaction page always shows it, with its source.
 
+## Stats
+
+`/stats` sums public orgs only, cached for 5 minutes. Traps to keep out of any total:
+
+- `total_raised_cents` counts money moving between orgs: summed across orgs it's far above what came in from outside.
+- Bank account rows are often moves between accounts: HCB Sweeps sweeps tens of millions in and out, and HQ moves funds between banks. Transfers paired with another public org (`counterparty_org_id`) net to zero, but unpaired ones may come from private orgs. So there's no clean "money in" total; the page shows donations and invoices, and spending by type, instead.
+- `linked_id` is the nested object's id on every typed row, not a transfer marker.
+- A grant's `amount - balance` isn't what it spent: returned and expired grants drop to a zero balance. Spending comes from `card_grant_items`.
+
 ## Status (2026-12-06)
 
 - Activity events and per-org records are stored. Org pages show cards, records that aren't on the ledger and recent activity; user pages show cards and activity; transaction pages show the matching records and the activity timeline. Records aren't in search yet.
