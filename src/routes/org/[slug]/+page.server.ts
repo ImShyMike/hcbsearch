@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.ts';
+import { activityFor, orgRecords } from '#lib/server/records.ts';
 import { readParams, search } from '#lib/server/search.ts';
 import type { PageServerLoad } from './$types';
 
@@ -19,23 +20,26 @@ export const load: PageServerLoad = async ({ params, url }) => {
 			total_raised_cents: number | null;
 			txn_total: number | null;
 			txn_crawled_at: Date | null;
+			objects_crawled_at: Date | null;
 			created_at: Date | null;
 		}[]
 	>`
 		select id, slug, name, category, website, logo, frozen, stale, listed,
 			balance_cents::float8 as balance_cents, total_raised_cents::float8 as total_raised_cents,
-			txn_total, txn_crawled_at, created_at
+			txn_total, txn_crawled_at, objects_crawled_at, created_at
 		from orgs where slug = ${params.slug} or id = ${params.slug}
 	`;
 	if (!org) error(404, 'Organization not found');
 
-	const [members, result] = await Promise.all([
+	const [members, result, records, activity] = await Promise.all([
 		sql<{ id: string; full_name: string | null }[]>`
 			select u.id, u.full_name from org_members m join users u on u.id = m.user_id
 			where m.org_id = ${org.id} order by u.full_name
 		`,
-		search(readParams(url), [sql`t.org_id = ${org.id}`])
+		search(readParams(url), [sql`t.org_id = ${org.id}`]),
+		orgRecords(org.id),
+		activityFor({ org: org.id }, 30)
 	]);
 
-	return { org, members: [...members], result };
+	return { org, members: [...members], result, ...records, activity };
 };

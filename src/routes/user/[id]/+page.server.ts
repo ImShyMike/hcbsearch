@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.ts';
+import { activityFor, userCards } from '#lib/server/records.ts';
 import { readParams, search } from '#lib/server/search.ts';
 import type { PageServerLoad } from './$types';
 
@@ -9,13 +10,15 @@ export const load: PageServerLoad = async ({ params, url }) => {
 	`;
 	if (!user) error(404, 'User not found');
 
-	const [orgs, result] = await Promise.all([
+	const [orgs, result, cards, activity] = await Promise.all([
 		sql<{ slug: string; name: string }[]>`
 			select o.slug, o.name from org_members m join orgs o on o.id = m.org_id
 			where m.user_id = ${user.id} order by o.name
 		`,
-		search(readParams(url), [sql`t.user_id = ${user.id}`])
+		search(readParams(url), [sql`t.user_id = ${user.id}`]),
+		userCards(user.id),
+		activityFor({ user: user.id }, 30)
 	]);
 
-	return { user, orgs: [...orgs], result };
+	return { user, orgs: [...orgs], result, cards, activity };
 };

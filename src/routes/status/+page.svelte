@@ -22,6 +22,11 @@
 	{count(data.txns.total)} transactions stored{#if data.txns.deleted}, plus {count(data.txns.deleted)} HCB has removed{/if}.
 	{count(data.orgs.unlisted)} unlisted organizations found, {count(data.orgs.stale)} gone private.
 </p>
+<p>
+	{count(data.extra.activities)} activity feed events stored.
+	{count(data.extra.records)} HCB records ({count(data.extra.cards)} of them cards) from
+	{count(data.extra.objects_crawled)} organizations.
+</p>
 <div class="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
 	<div style="width: {pct}%"></div>
 </div>

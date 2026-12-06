@@ -1,5 +1,7 @@
 <script lang="ts">
 	import LocalTime from '#lib/components/LocalTime.svelte';
+	import RecordTable from '#lib/components/RecordTable.svelte';
+	import ActivityList from '#lib/components/ActivityList.svelte';
 	import { date, hcbOrgUrl, hcbTxnUrl, money, signedMoney, typeLabel } from '#lib/format.ts';
 	let { data } = $props();
 	const t = $derived(data.txn);
@@ -89,6 +91,16 @@
 	<dd>first {when(t.first_seen_at)}, last {when(t.last_seen_at)}</dd>
 </dl>
 
+{#if data.records.length}
+	<h2>HCB records</h2>
+	<RecordTable rows={data.records} showOrg />
+{/if}
+
+{#if data.activity.length}
+	<h2>Activity</h2>
+	<ActivityList rows={data.activity} show={['user']} />
+{/if}
+
 <p class="links">
 	<a href={hcbOrgUrl(t.org_slug)} rel="noopener" target="_blank">{t.org_name} on HCB</a>
 	· <a href={hcbTxnUrl(t.id)} rel="noopener" target="_blank">This transaction on HCB</a>
@@ -141,5 +153,9 @@
 	}
 	.links {
 		margin-top: 1.5rem;
+	}
+	h2 {
+		font-size: 1rem;
+		margin: 1.5rem 0 0;
 	}
 </style>

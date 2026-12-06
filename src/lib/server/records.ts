@@ -1,0 +1,102 @@
+// Records from HCB's per-org endpoints (objects) and the activity feed.
+import { sql } from './db.ts';
+
+export interface RecordRow {
+	id: string;
+	kind: string;
+	status: string | null;
+	amount_cents: number | null;
+	happened_at: Date | null;
+	name: string | null;
+	card_type: string | null;
+	user_id: string | null;
+	user_name: string | null;
+	org_slug: string;
+	org_name: string;
+	other_slug: string | null;
+	other_name: string | null;
+	txn_id: string | null;
+	deleted: boolean;
+}
+
+export interface ActivityRow {
+	id: string;
+	key: string;
+	created_at: Date;
+	org_slug: string | null;
+	org_name: string | null;
+	user_id: string | null;
+	user_name: string | null;
+	txn_id: string | null;
+	txn_memo: string | null;
+	has_txn: boolean;
+}
+
+const LIMIT = 200;
+
+/**
+ * The matching transaction, when we have it. HCB sometimes gives a record a
+ * different transaction id than the org's ledger uses for the same row, so the
+ * record's own id (a transaction's linked_id) is tried too.
+ */
+const recordSelect = sql`
+	select r.id, r.kind, r.status, r.amount_cents::float8 as amount_cents, r.happened_at, r.name,
+		r.raw ->> 'type' as card_type, r.user_id, r.user_name,
+		o.slug as org_slug, o.name as org_name, x.slug as other_slug, x.name as other_name,
+		t.id as txn_id, r.deleted_at is not null as deleted
+	from objects r
+	join orgs o on o.id = r.org_id
+	left join orgs x on x.id = r.other_org_id
+	left join lateral (
+		select t.id from transactions t
+		where t.id = r.txn_id or (t.linked_id = r.id and t.org_id = r.org_id)
+		order by t.id = r.txn_id desc limit 1
+	) t on true
+`;
+
+export async function orgRecords(orgId: string) {
+	const [cards, offLedger] = await Promise.all([
+		sql<RecordRow[]>`${recordSelect}
+			where r.org_id = ${orgId} and r.kind = 'card' and r.deleted_at is null
+			order by r.happened_at desc nulls last limit ${LIMIT}`,
+		// Records that never became a transaction here: canceled transfers, unpaid invoices...
+		sql<RecordRow[]>`${recordSelect}
+			where r.org_id = ${orgId} and r.kind <> 'card' and r.deleted_at is null and t.id is null
+			order by r.happened_at desc nulls last limit ${LIMIT}`
+	]);
+	return { cards: [...cards], offLedger: [...offLedger] };
+}
+
+export async function userCards(userId: string) {
+	return [
+		...(await sql<RecordRow[]>`${recordSelect}
+			where r.user_id = ${userId} and r.kind = 'card' and r.deleted_at is null
+			order by r.happened_at desc nulls last limit ${LIMIT}`)
+	];
+}
+
+export async function txnRecords(txnId: string, linkedId: string | null) {
+	return [
+		...(await sql<RecordRow[]>`${recordSelect}
+			where r.txn_id = ${txnId} or r.id = ${linkedId ?? ''} order by r.org_id`)
+	];
+}
+
+const activitySelect = sql`
+	select a.id, a.key, a.created_at, o.slug as org_slug, o.name as org_name,
+		a.user_id, u.full_name as user_name, a.txn_id, t.memo as txn_memo, t.id is not null as has_txn
+	from activities a
+	left join orgs o on o.id = a.org_id
+	left join users u on u.id = a.user_id
+	left join transactions t on t.id = a.txn_id
+`;
+
+export async function activityFor(filter: { org?: string; user?: string; txn?: string }, limit = 50) {
+	const where = filter.txn
+		? sql`a.txn_id = ${filter.txn}`
+		: filter.user
+			? sql`a.user_id = ${filter.user}`
+			: sql`a.org_id = ${filter.org ?? ''}`;
+	const order = filter.txn ? sql`a.created_at asc` : sql`a.created_at desc`;
+	return [...(await sql<ActivityRow[]>`${activitySelect} where ${where} order by ${order} limit ${limit}`)];
+}

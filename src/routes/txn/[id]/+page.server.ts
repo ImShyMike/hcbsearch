@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.ts';
+import { activityFor, txnRecords } from '#lib/server/records.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params }) => {
@@ -58,5 +59,7 @@ export const load: PageServerLoad = async ({ params }) => {
 			`
 		: [];
 
-	return { txn, other: other[0] ?? null };
+	const [records, activity] = await Promise.all([txnRecords(txn.id, txn.linked_id), activityFor({ txn: txn.id })]);
+
+	return { txn, other: other[0] ?? null, records, activity };
 };

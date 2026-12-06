@@ -2,7 +2,7 @@ import { sql } from '#lib/server/db.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async () => {
-	const [[orgs], [txns], jobs, running, failing, schedules, runs, refs] = await Promise.all([
+	const [[orgs], [txns], [extra], jobs, running, failing, schedules, runs, refs] = await Promise.all([
 		sql<{ total: number; crawled: number; unlisted: number; stale: number }[]>`
 			select count(*) filter (where not stale)::int as total,
 				count(*) filter (where not stale and txn_crawled_at is not null)::int as crawled,
@@ -14,6 +14,12 @@ export const load: PageServerLoad = async () => {
 			select (select count(*)::int from transactions where deleted_at is null) as total,
 				(select count(*)::int from transactions where deleted_at is not null) as deleted,
 				(select coalesce(sum(txn_total), 0)::int from orgs where not stale) as expected
+		`,
+		sql<{ activities: number; records: number; cards: number; objects_crawled: number }[]>`
+			select (select count(*)::int from activities) as activities,
+				(select count(*)::int from objects where deleted_at is null) as records,
+				(select count(*)::int from objects where deleted_at is null and kind = 'card') as cards,
+				(select count(*)::int from orgs where not stale and objects_crawled_at is not null) as objects_crawled
 		`,
 		sql<{ kind: string; priority: number; count: number }[]>`
 			select kind, priority, count(*)::int as count from jobs where started_at is null
@@ -39,6 +45,7 @@ export const load: PageServerLoad = async () => {
 	return {
 		orgs,
 		txns,
+		extra,
 		jobs: [...jobs],
 		running: [...running],
 		failing: [...failing],

@@ -1,5 +1,7 @@
 <script lang="ts">
 	import SearchView from '#lib/components/SearchView.svelte';
+	import RecordTable from '#lib/components/RecordTable.svelte';
+	import ActivityList from '#lib/components/ActivityList.svelte';
 	let { data } = $props();
 	const user = $derived(data.user);
 </script>
@@ -19,6 +21,19 @@
 	</div>
 </div>
 
+{#if data.cards.length}
+	<details class="more">
+		<summary>{data.cards.length} {data.cards.length === 1 ? 'card' : 'cards'}</summary>
+		<RecordTable rows={data.cards} showOrg />
+	</details>
+{/if}
+{#if data.activity.length}
+	<details class="more">
+		<summary>Recent activity</summary>
+		<ActivityList rows={data.activity} show={['org', 'txn']} />
+	</details>
+{/if}
+
 <SearchView result={data.result} base="/user/{user.id}" placeholder="Search {user.full_name ?? 'this user'}'s transactions" hide={['user']} />
 
 <style>
@@ -37,6 +52,14 @@
 	}
 	.orgs {
 		margin: 0.15rem 0 0;
+		color: var(--muted);
+	}
+	.more {
+		margin-bottom: 1rem;
+	}
+	.more summary {
+		cursor: pointer;
+		width: fit-content;
 		color: var(--muted);
 	}
 </style>

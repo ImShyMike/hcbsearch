@@ -1,5 +1,7 @@
 <script lang="ts">
 	import SearchView from '#lib/components/SearchView.svelte';
+	import RecordTable from '#lib/components/RecordTable.svelte';
+	import ActivityList from '#lib/components/ActivityList.svelte';
 	import { categoryLabel, count, hcbOrgUrl, money } from '#lib/format.ts';
 	let { data } = $props();
 	const org = $derived(data.org);
@@ -32,6 +34,26 @@
 		<p>
 			{#each data.members as m, i}<a href="/user/{m.id}">{m.full_name ?? m.id}</a>{i < data.members.length - 1 ? ', ' : ''}{/each}
 		</p>
+	</details>
+{/if}
+
+{#if data.cards.length}
+	<details class="members">
+		<summary>{data.cards.length} {data.cards.length === 1 ? 'card' : 'cards'}</summary>
+		<RecordTable rows={data.cards} />
+	</details>
+{/if}
+{#if data.offLedger.length}
+	<details class="members">
+		<summary>{data.offLedger.length} {data.offLedger.length === 1 ? 'record' : 'records'} not on the ledger</summary>
+		<p>Transfers, invoices and other HCB records with no matching transaction, such as canceled or unpaid ones.</p>
+		<RecordTable rows={data.offLedger} />
+	</details>
+{/if}
+{#if data.activity.length}
+	<details class="members">
+		<summary>Recent activity</summary>
+		<ActivityList rows={data.activity} show={['user', 'txn']} />
 	</details>
 {/if}
 
