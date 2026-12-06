@@ -69,7 +69,7 @@
 			<tr>
 				<td><a href="/org/{r.slug}">{r.slug}</a></td>
 				<td class="muted">{ago(r.finished_at)}</td>
-				<td>{r.error ? `failed: ${r.error}` : `${count(r.distinct_ids)} transactions, ${r.pages} pages`}</td>
+				<td>{r.error ? `failed: ${r.error}` : `${count(r.distinct_ids)} transactions, ${r.pages} ${r.pages === 1 ? 'page' : 'pages'}`}</td>
 			</tr>
 		{/each}
 	</tbody>
