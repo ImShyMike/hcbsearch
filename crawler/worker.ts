@@ -320,7 +320,7 @@ const schedules: Schedule[] = [
 						where l.org_id = f.org_id and l.source = 'ledger' and l.user_id = f.user_id and l.type = 'card_charge'
 					))
 				order by f.date desc nulls last
-				limit ${early ? 40 : Number(process.env.FEED_CARD_LOOKUPS ?? 240)}
+				limit ${early ? ((await queuedJobs()) < 50 ? 80 : 40) : Number(process.env.FEED_CARD_LOOKUPS ?? 240)}
 			`;
 			let found = 0;
 			await pool(rows, 6, async (r) => {
@@ -355,7 +355,8 @@ const schedules: Schedule[] = [
 		name: 'exports',
 		every: 2 * MIN,
 		async run() {
-			const r = await crawlExports(30);
+			// Bigger batches when the job queue leaves request budget spare.
+			const r = await crawlExports((await queuedJobs()) < 50 ? 60 : 30);
 			if (!r.orgs) return 'all fetched';
 			return `${r.orgs} orgs, ${r.rows} rows, ${r.matched} matched, ${r.categorized} categorized, ${r.skipped} too big`;
 		}
