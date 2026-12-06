@@ -6,19 +6,24 @@
 
 	// Live updates: reload every 10s while the tab is visible and focused,
 	// and right away when you come back to it.
+	let paused = $state(false);
 	$effect(() => {
 		const active = () => document.visibilityState === 'visible' && document.hasFocus();
 		let busy = false;
 		const tick = async () => {
-			if (busy || !active()) return;
+			paused = !active();
+			if (busy || paused) return;
 			busy = true;
 			await refreshAll().finally(() => (busy = false));
 		};
 		const timer = setInterval(tick, 10_000);
+		const blur = () => (paused = true);
 		window.addEventListener('focus', tick);
+		window.addEventListener('blur', blur);
 		document.addEventListener('visibilitychange', tick);
 		return () => {
 			clearInterval(timer);
+			window.removeEventListener('blur', blur);
 			window.removeEventListener('focus', tick);
 			document.removeEventListener('visibilitychange', tick);
 		};
@@ -37,7 +42,12 @@
 
 <svelte:head><title>Status · HCB Search</title></svelte:head>
 
-<h1>Status</h1>
+<div class="title">
+	<h1>Status</h1>
+	<p class="muted">
+		Updated <Ago at={data.now} serverNow={data.now} />{#if paused}, paused while this tab isn't focused{:else}, refreshes every 10 seconds{/if}
+	</p>
+</div>
 
 <p>
 	{count(data.orgs.crawled)} of {count(data.orgs.total)} organizations crawled ({pct}%),
@@ -126,6 +136,16 @@
 	h2 {
 		font-size: 1rem;
 		margin: 1.5rem 0 0.4rem;
+	}
+	.title {
+		display: flex;
+		align-items: baseline;
+		gap: 1rem;
+		flex-wrap: wrap;
+	}
+	.title p {
+		margin: 0;
+		font-size: 0.875rem;
 	}
 	.bar {
 		height: 6px;

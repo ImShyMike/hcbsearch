@@ -1,9 +1,10 @@
 <script lang="ts">
 	// "8s ago" that keeps itself current. It wakes up only when its text would
-	// change: every second while it's in seconds, at the next minute while it's
-	// in minutes, and so on. Elapsed time is measured on the server's clock
-	// (serverNow is when the page data was made), so a skewed local clock
-	// doesn't matter.
+	// change (every second while it's in seconds, at the next minute while it's
+	// in minutes...), on a shared clock, so all the second counters tick together.
+	// Times are measured on the server's clock (serverNow is when the page data
+	// was made), so a skewed local clock doesn't matter.
+	import { clockNow, syncClock, wakeAt } from '#lib/clock.ts';
 	import { agoLabel, msUntilAgoChanges } from '#lib/format.ts';
 
 	let { at, serverNow }: { at: Date | string | null; serverNow: Date | string } = $props();
@@ -17,17 +18,17 @@
 			live = null;
 			return;
 		}
-		const offset = ms(serverNow) - Date.now();
+		syncClock(serverNow);
 		const start = ms(at);
-		let timer: ReturnType<typeof setTimeout>;
+		let cancel = () => {};
 		const update = () => {
-			const elapsed = Date.now() + offset - start;
+			const now = clockNow();
+			const elapsed = now - start;
 			live = agoLabel(elapsed);
-			// A few ms late, so the boundary has surely passed.
-			timer = setTimeout(update, msUntilAgoChanges(elapsed) + 5);
+			cancel = wakeAt(now + msUntilAgoChanges(elapsed), update);
 		};
 		update();
-		return () => clearTimeout(timer);
+		return () => cancel();
 	});
 </script>
 
