@@ -17,7 +17,7 @@
 // can't both crawl.
 
 import { sql } from '../src/lib/server/db';
-import { getPage, limiter, sleep } from './hcb';
+import { getPage, limiter, sleep, startRequestLog } from './hcb';
 import { applyActivityTimes, recordActivityTimes } from './store';
 import {
 	crawlOrgFull,
@@ -327,7 +327,11 @@ export async function startWorker() {
 	// We hold the lock, so any job marked started belongs to a worker that died.
 	const reset = await sql`update jobs set started_at = null where started_at is not null`;
 	if (reset.count) log(`requeued ${reset.count} interrupted jobs`);
-	log(`started: ${JOB_SLOTS} job slots, ${process.env.HCB_MAX_REQUESTS ?? 600} requests per 5 minutes`);
+	const { seeded } = await startRequestLog();
+	log(
+		`started: ${JOB_SLOTS} job slots, ${process.env.HCB_MAX_REQUESTS ?? 600} requests per 5 minutes` +
+			(seeded ? `, ${seeded} recent requests carried over` : '')
+	);
 
 	const stop = () => {
 		if (stopping) process.exit(0);

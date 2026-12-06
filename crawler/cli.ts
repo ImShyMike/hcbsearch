@@ -7,7 +7,7 @@
 //   bun crawler/cli.ts check                gate 1: stored rows vs each org's x-total
 
 import { sql } from '../src/lib/server/db';
-import { limiter } from './hcb';
+import { limiter, startRequestLog } from './hcb';
 import { crawlOrgFull, crawlOrgList, discover, gateReport, linkTransfers, pool } from './tasks';
 
 async function crawlTxns(refs: string[]) {
@@ -28,6 +28,7 @@ async function crawlTxns(refs: string[]) {
 }
 
 const [cmd, ...args] = process.argv.slice(2);
+const requestLog = await startRequestLog();
 try {
 	if (cmd === 'orgs') console.log(await crawlOrgList());
 	else if (cmd === 'txns') await crawlTxns(args);
@@ -39,6 +40,7 @@ try {
 		console.log(`gate 1: ${r.ok}/${r.attempted} crawled orgs match exactly`);
 	} else console.log('usage: bun crawler/cli.ts orgs | txns <slug...> | discover [N] | link | check');
 } finally {
+	await requestLog.flush();
 	await sql.end();
 	if (limiter.total) console.log(`${limiter.total} HCB requests`);
 }

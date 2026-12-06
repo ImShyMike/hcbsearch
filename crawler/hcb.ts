@@ -25,6 +25,8 @@ export interface LimiterOptions {
 	maxRequests: number;
 	windowMs: number;
 	concurrency: number;
+	/** Cap per minute too, so a fresh window doesn't go out in one burst. */
+	perMinute?: number;
 }
 
 export class Limiter {
@@ -32,9 +34,23 @@ export class Limiter {
 	private active = 0;
 	private waiting: (() => void)[] = [];
 	private pausedUntil = 0;
+	private unflushed: number[] = [];
 	total = 0;
 
 	constructor(private opts: LimiterOptions) {}
+
+	/** Adds requests made earlier (by a previous process) to the window. */
+	seed(stamps: number[]) {
+		this.stamps.push(...stamps);
+		this.stamps.sort((a, b) => a - b);
+	}
+
+	/** Timestamps of requests made since the last call. */
+	takeUnflushed(): number[] {
+		const out = this.unflushed;
+		this.unflushed = [];
+		return out;
+	}
 
 	pause(ms: number) {
 		this.pausedUntil = Math.max(this.pausedUntil, Date.now() + ms);
@@ -62,21 +78,73 @@ export class Limiter {
 				continue;
 			}
 			this.stamps = this.stamps.filter((t) => now - t < this.opts.windowMs);
-			if (this.stamps.length < this.opts.maxRequests) break;
-			await sleep(this.stamps[0] + this.opts.windowMs - now + 10);
+			if (this.stamps.length >= this.opts.maxRequests) {
+				await sleep(this.stamps[0] + this.opts.windowMs - now + 10);
+				continue;
+			}
+			const perMinute = this.opts.perMinute;
+			if (perMinute) {
+				const lastMinute = this.stamps.filter((t) => now - t < 60_000);
+				if (lastMinute.length >= perMinute) {
+					await sleep(lastMinute[0] + 60_000 - now + 10);
+					continue;
+				}
+			}
+			break;
 		}
-		this.stamps.push(Date.now());
+		const at = Date.now();
+		this.stamps.push(at);
+		this.unflushed.push(at);
 		this.total++;
 	}
 }
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+const MAX_REQUESTS = Number(process.env.HCB_MAX_REQUESTS ?? 600);
+
 export const limiter = new Limiter({
-	maxRequests: Number(process.env.HCB_MAX_REQUESTS ?? 600),
+	maxRequests: MAX_REQUESTS,
 	windowMs: 5 * 60 * 1000,
-	concurrency: Number(process.env.HCB_CONCURRENCY ?? 6)
+	concurrency: Number(process.env.HCB_CONCURRENCY ?? 6),
+	perMinute: Math.ceil(MAX_REQUESTS / 5)
 });
+
+/**
+ * Shares the rate window across processes and restarts: seeds the limiter
+ * with requests logged in the last 5 minutes, then logs ours every few seconds.
+ */
+export async function startRequestLog() {
+	const { sql } = await import('../src/lib/server/db');
+	const rows = await sql<{ minute: Date; n: number }[]>`
+		select minute, n from hcb_requests where minute > now() - interval '6 minutes'
+	`;
+	const stamps: number[] = [];
+	for (const r of rows) {
+		// Spread each minute's requests across it.
+		const start = r.minute.getTime();
+		for (let i = 0; i < r.n; i++) stamps.push(start + Math.floor((i / r.n) * 60_000));
+	}
+	limiter.seed(stamps.filter((t) => t <= Date.now()));
+
+	const flush = async () => {
+		const byMinute = new Map<number, number>();
+		for (const t of limiter.takeUnflushed()) {
+			const m = Math.floor(t / 60_000) * 60_000;
+			byMinute.set(m, (byMinute.get(m) ?? 0) + 1);
+		}
+		const rows = [...byMinute].map(([m, n]) => ({ minute: new Date(m), n }));
+		if (!rows.length) return;
+		await sql`
+			insert into hcb_requests ${sql(rows)}
+			on conflict (minute) do update set n = hcb_requests.n + excluded.n
+		`;
+		await sql`delete from hcb_requests where minute < now() - interval '1 day'`;
+	};
+	const timer = setInterval(() => flush().catch((err) => console.warn(`request log: ${err}`)), 5000);
+	timer.unref();
+	return { seeded: stamps.length, flush };
+}
 
 export class HttpError extends Error {
 	constructor(
