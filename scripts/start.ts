@@ -1,5 +1,5 @@
 // `bun run start`: migrations, the web app (built) and the worker in one process.
-// Set WORKER=0 to serve the web app only. PORT defaults to 3000.
+// Set WORKER=0 to serve the web app only. PORT defaults to 3000, HOST to localhost.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { migrate } from '../crawler/migrate';
@@ -11,6 +11,7 @@ if (!existsSync(server)) {
 	process.exit(1);
 }
 
+process.env.HOST ??= '127.0.0.1';
 await migrate();
 await import(server);
 if (process.env.WORKER !== '0') await startWorker();
