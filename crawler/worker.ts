@@ -268,10 +268,10 @@ const schedules: Schedule[] = [
 	},
 	{
 		name: 'objects',
-		every: 10 * MIN,
+		every: 3 * MIN,
 		async run() {
-			// In batches, so new orgs get in early. 150 per 10 minutes is more than
-			// the rate limit lets these jobs get through.
+			// In batches, so new orgs get in early. Checked often, since orgs with
+			// no transactions only take 2 requests and a batch of them goes fast.
 			const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from jobs where kind = 'objects'`;
 			if (n >= 50) return `${n} still queued`;
 			const res = await sql`
