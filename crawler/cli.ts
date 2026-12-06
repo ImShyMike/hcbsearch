@@ -2,20 +2,33 @@
 //
 //   bun crawler/cli.ts orgs                 refresh the public org list
 //   bun crawler/cli.ts txns <slug|id> ...   full crawl of these orgs, right now
+//   bun crawler/cli.ts objects <slug|id> ... cards, invoices, transfers... of these orgs
 //   bun crawler/cli.ts discover [N]         look for unlisted orgs (N transfer lookups)
 //   bun crawler/cli.ts link                 pair both sides of transfers
 //   bun crawler/cli.ts check                gate 1: stored rows vs each org's x-total
 
 import { sql } from '../src/lib/server/db';
 import { limiter, startRequestLog } from './hcb';
-import { crawlOrgFull, crawlOrgList, discover, gateReport, linkTransfers, pool } from './tasks';
+import { crawlOrgFull, crawlOrgList, crawlOrgObjects, discover, gateReport, linkTransfers, pool } from './tasks';
 
-async function crawlTxns(refs: string[]) {
+async function findOrgs(refs: string[]) {
 	const orgs = await sql<{ id: string; slug: string }[]>`
 		select id, slug from orgs where slug = any(${refs}) or id = any(${refs})
 	`;
 	const missing = refs.filter((r) => !orgs.some((o) => o.slug === r || o.id === r));
 	if (missing.length) console.warn(`not in orgs table (run "orgs" first?): ${missing.join(', ')}`);
+	return orgs;
+}
+
+async function crawlObjects(refs: string[]) {
+	for (const org of await findOrgs(refs)) {
+		const r = await crawlOrgObjects(org);
+		console.log(`${org.slug}: ${r.records} records in ${r.requests} requests${r.deleted ? `, ${r.deleted} marked deleted` : ''}`);
+	}
+}
+
+async function crawlTxns(refs: string[]) {
+	const orgs = await findOrgs(refs);
 	await pool(orgs, 2, async (org) => {
 		try {
 			const r = await crawlOrgFull(org);
@@ -32,13 +45,14 @@ const requestLog = await startRequestLog();
 try {
 	if (cmd === 'orgs') console.log(await crawlOrgList());
 	else if (cmd === 'txns') await crawlTxns(args);
+	else if (cmd === 'objects') await crawlObjects(args);
 	else if (cmd === 'discover') console.log(await discover(Number(args[0] ?? 60)));
 	else if (cmd === 'link') console.log(`linked ${await linkTransfers()} transfer sides`);
 	else if (cmd === 'check') {
 		const r = await gateReport();
 		for (const p of r.problems) console.log(p);
 		console.log(`gate 1: ${r.ok}/${r.attempted} crawled orgs match exactly`);
-	} else console.log('usage: bun crawler/cli.ts orgs | txns <slug...> | discover [N] | link | check');
+	} else console.log('usage: bun crawler/cli.ts orgs | txns <slug...> | objects <slug...> | discover [N] | link | check');
 } finally {
 	await requestLog.flush();
 	await sql.end();

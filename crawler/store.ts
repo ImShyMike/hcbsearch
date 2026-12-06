@@ -1,5 +1,18 @@
 import { sql } from '../src/lib/server/db';
-import { orgRow, userRow, transactionRow, transactionUsers, type ApiOrg, type ApiTransaction, type ApiUser } from './normalize';
+import {
+	activityRow,
+	objectRow,
+	objectUsers,
+	orgRow,
+	userRow,
+	transactionRow,
+	transactionUsers,
+	type ApiActivity,
+	type ApiObject,
+	type ApiOrg,
+	type ApiTransaction,
+	type ApiUser
+} from './normalize';
 
 // Sorted by id so concurrent upserts lock shared rows (users, mostly) in the
 // same order, which keeps Postgres from deadlocking.
@@ -114,32 +127,65 @@ export async function upsertTransactions(txns: ApiTransaction[], ledgerOrgId: st
 
 /** Fills in times from the activity feed for rows that have no better one. */
 export async function applyActivityTimes(ids?: string[]) {
+	if (ids && !ids.length) return 0;
 	const res = await sql`
 		update transactions t set occurred_at = a.at, time_source = 'activity'
-		from activity_times a
+		from (
+			select txn_id, min(created_at) as at from activities
+			where txn_id is not null ${ids ? sql`and txn_id = any(${ids})` : sql``}
+			group by txn_id
+		) a
 		where a.txn_id = t.id and t.occurred_at is null
-			${ids ? sql`and t.id = any(${ids})` : sql``}
 	`;
 	return res.count;
 }
 
-/** Records activity feed timestamps, keeping the earliest per transaction. */
-export async function recordActivityTimes(items: { created_at: string; key?: string; transaction?: { id?: string } | null }[]) {
-	const byTxn = new Map<string, { txn_id: string; at: string; key: string | null }>();
-	for (const a of items) {
-		const id = a.transaction?.id;
-		if (!id || !a.created_at) continue;
-		const prev = byTxn.get(id);
-		if (!prev || a.created_at < prev.at) byTxn.set(id, { txn_id: id, at: a.created_at, key: a.key ?? null });
-	}
-	const rows = [...byTxn.values()].sort((a, b) => (a.txn_id < b.txn_id ? -1 : 1));
+/**
+ * Stores activity feed events and their users. Returns the transaction ids
+ * they mention and the org ids, for the caller to follow up on.
+ */
+export async function upsertActivities(items: ApiActivity[]) {
+	const rows = dedupe(items.filter((a) => a?.id && a.key && a.created_at)).map(activityRow);
+	// Only full user objects: a bare id would blank the stored name.
+	await upsertUsers(items.map((a) => a.user).filter((u): u is ApiUser => Boolean(u?.id && u.full_name !== undefined)));
+	if (rows.length) await retryDeadlock(() => sql`insert into activities ${sql(rows)} on conflict (id) do nothing`);
+	return {
+		stored: rows.length,
+		txnIds: [...new Set(rows.map((r) => r.txn_id).filter((id): id is string => Boolean(id)))],
+		orgIds: [...new Set(rows.map((r) => r.org_id).filter((id): id is string => Boolean(id)))]
+	};
+}
+
+/** Upserts one page of a per-org endpoint, plus the users it mentions. */
+export async function upsertObjects(items: ApiObject[], orgId: string, endpoint: string) {
+	const rows = dedupe(items.filter((o) => o?.id)).map((o) => objectRow(o, orgId, endpoint));
 	if (!rows.length) return 0;
+	await upsertUsers(items.flatMap(objectUsers).filter((u) => u.full_name !== undefined));
 	await retryDeadlock(() => sql`
-		insert into activity_times ${sql(rows)}
-		on conflict (txn_id) do update set
-			at = least(activity_times.at, excluded.at),
-			key = case when excluded.at < activity_times.at then excluded.key else activity_times.key end
+		insert into objects ${sql(rows)}
+		on conflict (id, org_id) do update set
+			kind = excluded.kind,
+			txn_id = excluded.txn_id,
+			status = excluded.status,
+			amount_cents = excluded.amount_cents,
+			happened_at = excluded.happened_at,
+			name = excluded.name,
+			user_id = excluded.user_id,
+			user_name = excluded.user_name,
+			other_org_id = excluded.other_org_id,
+			raw = excluded.raw,
+			last_seen_at = now(),
+			deleted_at = null
 	`);
+	const others = [...new Set(rows.map((r) => r.other_org_id).filter((id): id is string => Boolean(id)))];
+	if (others.length) {
+		await sql`
+			insert into org_refs (id, source)
+			select r.id, 'objects' from unnest(${others}::text[]) as r (id)
+			where not exists (select 1 from orgs o where o.id = r.id)
+			on conflict do nothing
+		`;
+	}
 	return rows.length;
 }
 

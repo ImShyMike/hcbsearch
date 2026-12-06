@@ -196,3 +196,85 @@ export function transactionUsers(t: ApiTransaction): ApiUser[] {
 	if (linked?.user?.id) out.push(linked.user);
 	return out;
 }
+
+/** The per-org endpoints, named as in the URL, with the `object` each returns. */
+export const OBJECT_ENDPOINTS = [
+	'cards',
+	'transfers',
+	'invoices',
+	'donations',
+	'ach_transfers',
+	'checks',
+	'wire_transfers',
+	'wise_transfers',
+	'check_deposits',
+	'reimbursed_expenses',
+	'hcb_fees'
+] as const;
+
+/** cards → card, hcb_fees → hcb_fee... matches the `object` field HCB sends. */
+export const objectKind = (endpoint: string) => endpoint.replace(/s$/, '');
+
+export type ApiObject = {
+	id: string;
+	object?: string;
+	transaction?: { id?: string; user?: ApiUser | null } | null;
+	organization?: { id?: string };
+	owner?: ApiUser | null;
+	user?: ApiUser | null;
+	[field: string]: unknown;
+};
+
+const userOf = (o: ApiObject): ApiUser | null => o.owner ?? o.user ?? o.transaction?.user ?? null;
+
+/** A record from a per-org endpoint. `orgId` is the org whose list it came from. */
+export function objectRow(input: ApiObject, orgId: string, endpoint: string) {
+	const o: ApiObject = structuredClone(input);
+	const donor = o.donor as Linked;
+	if (donor?.anonymous) o.donor = { name: 'Anonymous', anonymous: true };
+
+	const kind = objectKind(endpoint);
+	const user = userOf(o);
+	const at = typeof o.issued_at === 'string' ? o.issued_at : typeof o.date === 'string' ? o.date : null;
+	const other = (o.source_organization as { id?: string } | undefined)?.id ?? null;
+	return {
+		id: o.id,
+		org_id: orgId,
+		kind,
+		txn_id: o.transaction?.id ?? null,
+		status: typeof o.status === 'string' ? o.status : null,
+		amount_cents: typeof o.amount_cents === 'number' ? o.amount_cents : null,
+		happened_at: at,
+		name: nameOf(o) ?? nameOf(o.beneficiary) ?? nameOf(o.donor) ?? nameOf(o.sponsor),
+		user_id: user?.id ?? null,
+		user_name: user?.full_name ?? null,
+		other_org_id: other && other !== orgId ? other : null,
+		raw: o
+	};
+}
+
+export function objectUsers(o: ApiObject): ApiUser[] {
+	return [o.owner, o.user, o.transaction?.user].filter((u): u is ApiUser => Boolean(u?.id));
+}
+
+export interface ApiActivity {
+	id: string;
+	key: string;
+	created_at: string;
+	organization?: { id?: string } | null;
+	user?: ApiUser | null;
+	transaction?: { id?: string } | null;
+	[field: string]: unknown;
+}
+
+export function activityRow(a: ApiActivity) {
+	return {
+		id: a.id,
+		key: a.key,
+		created_at: a.created_at,
+		org_id: a.organization?.id ?? null,
+		user_id: a.user?.id ?? null,
+		txn_id: a.transaction?.id ?? null,
+		raw: a
+	};
+}

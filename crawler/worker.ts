@@ -9,8 +9,11 @@
 //   rescan        daily      last 30 days for orgs with recent activity, to catch settled
 //                            amounts and edited memos
 //   discover      every 10m  find transparent orgs that aren't listed
-//   activity      non-stop   walk the activity feed's history once, for exact transaction times,
-//   history                  30 pages per run with 3 in flight; paused while the queue is busy
+//   activity      non-stop   walk the activity feed's history once, storing every event (and
+//   history                  exact transaction times), 30 pages per run with 3 in flight;
+//                            paused while the queue is busy
+//   objects       every 10m  queue orgs whose cards, invoices, transfers... are a week old or
+//                            never fetched; these jobs run last, when nothing else is queued
 //   link          every 2m   pair both sides of transfers, when something changed
 //
 // Only one worker runs at a time (Postgres advisory lock), so `start` and `dev`
@@ -18,10 +21,12 @@
 
 import { sql } from '../src/lib/server/db';
 import { getPage, limiter, sleep, startRequestLog } from './hcb';
-import { applyActivityTimes, recordActivityTimes } from './store';
+import type { ApiActivity } from './normalize';
+import { applyActivityTimes, upsertActivities } from './store';
 import {
 	crawlOrgFull,
 	crawlOrgList,
+	crawlOrgObjects,
 	crawlOrgRecent,
 	discover,
 	enqueue,
@@ -39,6 +44,23 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 
 const isoDaysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+
+/** Queued jobs, minus the low-priority objects ones, which never count as busy. */
+async function queuedJobs() {
+	const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from jobs where kind <> 'objects'`;
+	return n;
+}
+
+/** Remembers org ids we don't have, for discovery to look up. */
+async function noteOrgRefs(ids: string[], source: string) {
+	if (!ids.length) return;
+	await sql`
+		insert into org_refs (id, source)
+		select r.id, ${source} from unnest(${ids}::text[]) as r (id)
+		where not exists (select 1 from orgs o where o.id = r.id)
+		on conflict do nothing
+	`;
+}
 
 let stopping = false;
 let needsLink = false;
@@ -87,9 +109,8 @@ const schedules: Schedule[] = [
 			const orgs = new Map<string, string>();
 			const txnIds: string[] = [];
 			for (let page = 1; page <= 3; page++) {
-				const res = await getPage<Activity>('/activities', { page, per_page: 50 });
-				await recordActivityTimes(res.items);
-				for (const a of res.items) if (a.transaction?.id) txnIds.push(a.transaction.id);
+				const res = await getPage<ApiActivity>('/activities', { page, per_page: 50 });
+				txnIds.push(...(await upsertActivities(res.items)).txnIds);
 				const fresh = res.items.filter((a) => !cursor || a.created_at > cursor);
 				for (const a of fresh) {
 					if (!newest || a.created_at > newest) newest = a.created_at;
@@ -120,7 +141,7 @@ const schedules: Schedule[] = [
 		name: 'count-check',
 		every: 5 * MIN,
 		async run() {
-			const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from jobs`;
+			const n = await queuedJobs();
 			if (n > BUSY_QUEUE) return `skipped, ${n} jobs queued`;
 			const orgs = await sql<{ id: string; slug: string; stored: number; repeats: number; count_mismatches: number }[]>`
 				select o.id, o.slug, o.count_mismatches,
@@ -173,7 +194,7 @@ const schedules: Schedule[] = [
 		async run() {
 			// While the backfill runs, most transfers are unpaired only because the
 			// other org isn't crawled yet, so skip the per-transfer lookups.
-			const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from jobs`;
+			const n = await queuedJobs();
 			const r = await discover(Number(process.env.DISCOVER_TRANSFERS ?? 60), n <= BUSY_QUEUE);
 			return `${r.transfersChecked} transfers looked up, ${r.newRefs} new org ids, ${r.orgsAdded} unlisted orgs added`;
 		}
@@ -188,7 +209,7 @@ const schedules: Schedule[] = [
 				select cursor from scheduler_state where name = 'activity-history'
 			`;
 			if (state?.cursor === 'done') return 'done';
-			const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from jobs`;
+			const n = await queuedJobs();
 			if (n > BUSY_QUEUE) return `waiting, ${n} jobs queued`;
 			// Newest first. New activity pushes rows to later pages, so walking
 			// forward can only see a row twice, never skip one. The cursor only
@@ -197,18 +218,43 @@ const schedules: Schedule[] = [
 			const chunk = Number(process.env.ACTIVITY_PAGES ?? 30);
 			const pages = Array.from({ length: chunk }, (_, i) => first + i);
 			let totalPages = Infinity;
-			let recorded = 0;
+			let stored = 0;
+			const txnIds = new Set<string>();
+			const orgIds = new Set<string>();
 			await pool(pages, Number(process.env.ACTIVITY_CONCURRENCY ?? 3), async (page) => {
 				if (page > totalPages) return;
-				const res = await getPage<Activity>('/activities', { page, per_page: 100 });
+				const res = await getPage<ApiActivity>('/activities', { page, per_page: 100 });
 				totalPages = res.totalPages ?? 0;
-				recorded += await recordActivityTimes(res.items);
+				const r = await upsertActivities(res.items);
+				stored += r.stored;
+				for (const id of r.txnIds) txnIds.add(id);
+				for (const id of r.orgIds) orgIds.add(id);
 			});
+			await noteOrgRefs([...orgIds], 'activity');
 			const next = first + chunk;
 			const done = next > totalPages;
 			await sql`update scheduler_state set cursor = ${done ? 'done' : String(next)} where name = 'activity-history'`;
-			const applied = await applyActivityTimes();
-			return `${done ? 'finished' : `up to page ${next - 1} of ${totalPages}`}, ${recorded} times recorded, ${applied} applied`;
+			const applied = await applyActivityTimes([...txnIds]);
+			return `${done ? 'finished' : `up to page ${next - 1} of ${totalPages}`}, ${stored} events stored, ${applied} times applied`;
+		}
+	},
+	{
+		name: 'objects',
+		every: 10 * MIN,
+		async run() {
+			// A few at a time, so the queue stays readable and new orgs get in early.
+			const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from jobs where kind = 'objects'`;
+			if (n >= 20) return `${n} still queued`;
+			const res = await sql`
+				insert into jobs (kind, org_id, priority)
+				select 'objects', id, 5 from orgs
+				where not stale and (objects_crawled_at is null or objects_crawled_at < now() - interval '7 days')
+					and not exists (select 1 from jobs j where j.kind = 'objects' and j.org_id = orgs.id)
+				order by objects_crawled_at nulls first, (coalesce(txn_total, 0) > 0) desc
+				limit ${40 - n}
+				on conflict (kind, org_id) do nothing
+			`;
+			return `${res.count} orgs queued`;
 		}
 	},
 	{
@@ -221,13 +267,6 @@ const schedules: Schedule[] = [
 		}
 	}
 ];
-
-interface Activity {
-	created_at: string;
-	key?: string;
-	organization?: { id?: string };
-	transaction?: { id?: string } | null;
-}
 
 const runningSchedules = new Set<string>();
 
@@ -290,6 +329,9 @@ async function runJob(job: Job) {
 		if (job.kind === 'full') {
 			const r = await crawlOrgFull(org);
 			log(`full ${org.slug}: ${r.txns} txns, ${r.pages} pages${r.deleted ? `, ${r.deleted} marked deleted` : ''}`);
+		} else if (job.kind === 'objects') {
+			const r = await crawlOrgObjects(org);
+			log(`objects ${org.slug}: ${r.records} records, ${r.requests} requests${r.deleted ? `, ${r.deleted} marked deleted` : ''}`);
 		} else {
 			const r = await crawlOrgRecent(org, job.since ?? isoDaysAgo(3));
 			log(`recent ${org.slug}: ${r.txns} rows in ${r.pages} pages`);

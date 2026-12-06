@@ -2,8 +2,8 @@
 
 import { sql } from '../src/lib/server/db';
 import { EXPAND, HttpError, getPage, getOne, limiter } from './hcb';
-import type { ApiOrg, ApiTransaction } from './normalize';
-import { linkTransfers, upsertOrgs, upsertTransactions } from './store';
+import { OBJECT_ENDPOINTS, objectKind, type ApiObject, type ApiOrg, type ApiTransaction } from './normalize';
+import { linkTransfers, upsertObjects, upsertOrgs, upsertTransactions } from './store';
 
 const PER_PAGE = 100;
 
@@ -188,6 +188,52 @@ export async function crawlOrgRecent(org: OrgRef, since: string, maxPages = 50) 
 	return { pages, txns };
 }
 
+// ---------------------------------------------------------------- objects
+
+/**
+ * Every per-org endpoint (cards, transfers, invoices...), all pages. Like
+ * transactions, records we didn't see are marked deleted, but only for an
+ * endpoint whose x-total matches what we got.
+ */
+export async function crawlOrgObjects(org: OrgRef) {
+	const started = new Date();
+	let records = 0;
+	let requests = 0;
+	let deleted = 0;
+	await pool([...OBJECT_ENDPOINTS], 2, async (endpoint) => {
+		const ids = new Set<string>();
+		const fetchPage = async (page: number) => {
+			const res = await getPage<ApiObject>(`/organizations/${org.id}/${endpoint}`, { page, per_page: PER_PAGE });
+			requests++;
+			await upsertObjects(res.items, org.id, endpoint);
+			for (const o of res.items) ids.add(o.id);
+			return res;
+		};
+		let first;
+		try {
+			first = await fetchPage(1);
+		} catch (err) {
+			if (notPublic(err)) return;
+			throw err;
+		}
+		const more = Array.from({ length: Math.max(0, (first.totalPages ?? 1) - 1) }, (_, i) => i + 2);
+		await pool(more, 2, async (page) => {
+			await fetchPage(page);
+		});
+		records += ids.size;
+		if (first.total === ids.size) {
+			const res = await sql`
+				update objects set deleted_at = now()
+				where org_id = ${org.id} and kind = ${objectKind(endpoint)}
+					and last_seen_at < ${started} and deleted_at is null
+			`;
+			deleted += res.count;
+		}
+	});
+	await sql`update orgs set objects_crawled_at = now() where id = ${org.id}`;
+	return { records, requests, deleted };
+}
+
 // ---------------------------------------------------------------- discovery
 
 /**
@@ -256,7 +302,7 @@ export async function discover(limit = 60, lookupTransfers = true) {
 
 // ---------------------------------------------------------------- jobs
 
-export type JobKind = 'full' | 'recent';
+export type JobKind = 'full' | 'recent' | 'objects';
 
 /** Queues a job, or bumps an already queued one to the higher priority. */
 export async function enqueue(kind: JobKind, orgId: string, priority: number, since?: string) {
