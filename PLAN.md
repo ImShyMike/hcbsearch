@@ -161,3 +161,4 @@ Results only show a time under the date when it falls within about a day of it; 
 - Manual `crawl` commands use their own rate limiter, so running one alongside the worker can push past HCB's limit.
 - Hosting with one egress IP.
 - Search over records and activity (filters like `card:` or `status:canceled`).
+- Link previews for Slack, which now shows a small, nearly square thumbnail for anything without a video. Steps: og/twitter text tags and a favicon on every page, with `twitter:card=summary` and the key numbers in `og:description`. Then square PNGs (~600×600) for orgs, transactions, users and card grants: one big number, the name small below, wide margins so cropping is safe. Build them as hand-written SVG turned into PNG with `@resvg/resvg-js` and a bundled TTF, cached briefly. Needs a public host first, since Slack fetches the page itself.
