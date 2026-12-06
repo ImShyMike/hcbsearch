@@ -101,12 +101,13 @@ export class Limiter {
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-const MAX_REQUESTS = Number(process.env.HCB_MAX_REQUESTS ?? 600);
+// 85% of HCB's 1,000 per 5 minutes per IP, leaving room for a browser on the same IP.
+export const MAX_REQUESTS = Number(process.env.HCB_MAX_REQUESTS ?? 850);
 
 export const limiter = new Limiter({
 	maxRequests: MAX_REQUESTS,
 	windowMs: 5 * 60 * 1000,
-	concurrency: Number(process.env.HCB_CONCURRENCY ?? 6),
+	concurrency: Number(process.env.HCB_CONCURRENCY ?? 8),
 	perMinute: Math.ceil(MAX_REQUESTS / 5)
 });
 

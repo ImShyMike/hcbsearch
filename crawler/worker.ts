@@ -20,7 +20,7 @@
 // can't both crawl.
 
 import { sql } from '../src/lib/server/db';
-import { getPage, limiter, sleep, startRequestLog } from './hcb';
+import { MAX_REQUESTS, getPage, limiter, sleep, startRequestLog } from './hcb';
 import type { ApiActivity } from './normalize';
 import { applyActivityTimes, upsertActivities } from './store';
 import {
@@ -383,7 +383,7 @@ export async function startWorker() {
 	if (reset.count) log(`requeued ${reset.count} interrupted jobs`);
 	const { seeded } = await startRequestLog();
 	log(
-		`started: ${JOB_SLOTS} job slots, ${process.env.HCB_MAX_REQUESTS ?? 600} requests per 5 minutes` +
+		`started: ${JOB_SLOTS} job slots, ${MAX_REQUESTS} requests per 5 minutes` +
 			(seeded ? `, ${seeded} recent requests carried over` : '')
 	);
 

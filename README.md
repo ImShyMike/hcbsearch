@@ -37,7 +37,7 @@ The worker keeps a job queue in Postgres, so stopping and starting it picks up w
 
 Progress is at `/status`. Only one worker runs at a time, even if `start` and `dev` are both open.
 
-It stays under 600 requests per 5 minutes (HCB allows 1,000 per IP). `HCB_MAX_REQUESTS`, `HCB_CONCURRENCY`, `WORKER_JOBS`, `DISCOVER_TRANSFERS`, `ACTIVITY_PAGES` and `ACTIVITY_CONCURRENCY` change the pace. Manual commands, for one-offs (they use their own rate limit, so avoid them during the backfill):
+It stays under 850 requests per 5 minutes (HCB allows 1,000 per IP, so a browser on the same IP still has room). `HCB_MAX_REQUESTS`, `HCB_CONCURRENCY`, `WORKER_JOBS`, `DISCOVER_TRANSFERS`, `ACTIVITY_PAGES` and `ACTIVITY_CONCURRENCY` change the pace. Manual commands, for one-offs (they use their own rate limit, so avoid them during the backfill):
 
 ```sh
 bun run crawl txns hq some-org     # full crawl of specific orgs now

@@ -62,7 +62,7 @@ Ordering and engines:
 - `crawl txns --orgs a,b,c` or `--sample N`: page through each org's transactions, upsert, then record `x-total`.
 - `crawl link`: pairs transfer sides between crawled orgs (runs after `txns` and `subset` too).
 - `crawl check`: gate 1, compares stored rows per org to `txn_total`, reports repeated ids separately, and lists orgs whose last crawl failed.
-- Rate limit: a sliding-window limiter at 600 requests per 5 minutes (60% of HCB's limit, since the IP is shared with a browser), up to 6 requests in flight, and backoff on 429. Generic User-Agent.
+- Rate limit: a sliding-window limiter at 850 requests per 5 minutes (85% of HCB's limit, leaving room for a browser on the same IP; it was 600 until the first records pass), at most 170 in any minute, up to 8 requests in flight, and backoff on 429. Generic User-Agent.
 
 ## Search syntax
 
