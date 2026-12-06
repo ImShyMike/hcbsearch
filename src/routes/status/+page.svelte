@@ -1,10 +1,42 @@
 <script lang="ts">
+	import { refreshAll } from '$app/navigation';
 	import { count } from '#lib/format.ts';
 	let { data } = $props();
 
+	// Live updates: reload every 10s while the tab is visible and focused,
+	// and right away when you come back to it.
+	$effect(() => {
+		const active = () => document.visibilityState === 'visible' && document.hasFocus();
+		let busy = false;
+		const tick = async () => {
+			if (busy || !active()) return;
+			busy = true;
+			await refreshAll().finally(() => (busy = false));
+		};
+		const timer = setInterval(tick, 10_000);
+		window.addEventListener('focus', tick);
+		document.addEventListener('visibilitychange', tick);
+		return () => {
+			clearInterval(timer);
+			window.removeEventListener('focus', tick);
+			document.removeEventListener('visibilitychange', tick);
+		};
+	});
+
+	// "8s ago" keeps counting in the browser. Times are measured on the server's
+	// clock (data.now), carried forward by however long ago that data loaded.
+	let now = $state(Date.now());
+	$effect(() => {
+		const serverNow = new Date(data.now).getTime();
+		const loadedAt = Date.now();
+		now = serverNow;
+		const timer = setInterval(() => (now = serverNow + (Date.now() - loadedAt)), 1000);
+		return () => clearInterval(timer);
+	});
+
 	const ago = (d: Date | null) => {
 		if (!d) return 'never';
-		const s = Math.round((data.now.getTime() - new Date(d).getTime()) / 1000);
+		const s = Math.max(0, Math.round((now - new Date(d).getTime()) / 1000));
 		if (s < 60) return `${s}s ago`;
 		if (s < 3600) return `${Math.round(s / 60)}m ago`;
 		return `${Math.round(s / 3600)}h ago`;
