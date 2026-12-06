@@ -89,7 +89,7 @@ Quotes group words: `user:"zach latta"`. Results show totals for the current que
 | unlisted | day | 1 per org | Refresh unlisted orgs directly |
 | link | 2 minutes | 0 | Pair transfers when a crawl finished |
 
-A full crawl skips its trailing `x-total` check on single-page orgs, and deletes the org's rows it didn't see, but only when distinct ids plus repeats equal an `x-total` that held still during the crawl.
+A full crawl skips its trailing `x-total` check on single-page orgs, and marks the org's rows it didn't see as deleted (`deleted_at`; they stay searchable with `is:deleted` and get unmarked if HCB lists them again), but only when distinct ids plus repeats equal an `x-total` that held still during the crawl.
 
 ## Status (2026-12-05)
 
@@ -100,6 +100,6 @@ A full crawl skips its trailing `x-total` check on single-page orgs, and deletes
 
 ## Later
 
-- HQ's `x-total` rarely holds still across a 263-page crawl, so its full crawls may never prune deleted rows. Revisit after the backfill.
+- HQ's `x-total` rarely holds still across a 263-page crawl, so its full crawls may rarely mark removed rows. Revisit after the backfill.
 - Manual `crawl` commands use their own rate limiter, so running one alongside the worker can push past HCB's limit.
 - Hosting with one egress IP.
