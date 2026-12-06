@@ -199,6 +199,8 @@ async function request(path: string, params: Record<string, string | number>, ac
 			const res = await limiter.run(() =>
 				fetch(url, {
 					headers: { 'User-Agent': USER_AGENT, Accept: accept },
+					// Non-API pages redirect to a form or login page when there's nothing to fetch.
+					redirect: accept === 'application/json' ? 'follow' : 'manual',
 					signal: AbortSignal.timeout(60_000)
 				})
 			);

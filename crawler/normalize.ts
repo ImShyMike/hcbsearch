@@ -347,3 +347,21 @@ export function directoryRow(o: ApiDirectoryOrg) {
 		partners: o.partners && Object.keys(o.partners).length ? o.partners : null
 	};
 }
+
+/** Rows of an org's CSV export, in file order (newest first). */
+export function exportRows(csv: string, orgId: string) {
+	return parseCsv(csv)
+		.filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r['date'] ?? '') && /^-?\d+$/.test(r['amount_cents'] ?? ''))
+		.map((r, n) => ({
+			org_id: orgId,
+			n,
+			date: r['date'],
+			memo: r['memo'] || null,
+			amount_cents: Number(r['amount_cents']),
+			tags: r['tags'] || null,
+			user_id: r['user_id'] || null,
+			user_name: r['user_name'] || null,
+			category_slug: r['category_slug'] || null,
+			category_label: r['category_label'] || null
+		}));
+}

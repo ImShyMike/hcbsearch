@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { activityRow, directoryRow, objectRow, objectUsers, parseCsv, subOrgLinks } from './normalize';
+import { activityRow, directoryRow, exportRows, objectRow, objectUsers, parseCsv, subOrgLinks } from './normalize';
 
 describe('objectRow', () => {
 	test('drops anonymous donors, raw included', () => {
@@ -97,4 +97,37 @@ test('directoryRow', () => {
 		climate: true,
 		partners: null
 	});
+});
+
+test('exportRows', () => {
+	const csv =
+		'date,memo,amount_cents,amount,tags,comments,user_id,user_name,category_slug,category_label\n' +
+		'2026-09-08,NZ Post,-525,-5.25,"","",usr_N4,Niko,shipping-postage,Shipping / postage\n' +
+		'2026-09-07,"Grant, round 2",10000,100.00,"Events","","","",,\n';
+	expect(exportRows(csv, 'org_a')).toEqual([
+		{
+			org_id: 'org_a',
+			n: 0,
+			date: '2026-09-08',
+			memo: 'NZ Post',
+			amount_cents: -525,
+			tags: null,
+			user_id: 'usr_N4',
+			user_name: 'Niko',
+			category_slug: 'shipping-postage',
+			category_label: 'Shipping / postage'
+		},
+		{
+			org_id: 'org_a',
+			n: 1,
+			date: '2026-09-07',
+			memo: 'Grant, round 2',
+			amount_cents: 10000,
+			tags: 'Events',
+			user_id: null,
+			user_name: null,
+			category_slug: null,
+			category_label: null
+		}
+	]);
 });

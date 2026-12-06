@@ -5,6 +5,7 @@ import { EXPAND, HttpError, getPage, getOne, getText, limiter } from './hcb';
 import {
 	OBJECT_ENDPOINTS,
 	directoryRow,
+	exportRows,
 	objectKind,
 	subOrgLinks,
 	type ApiDirectoryOrg,
@@ -12,7 +13,7 @@ import {
 	type ApiOrg,
 	type ApiTransaction
 } from './normalize';
-import { linkTransfers, retryDeadlock, upsertObjects, upsertOrgs, upsertTransactions } from './store';
+import { linkTransfers, retryDeadlock, storeExportRows, upsertObjects, upsertOrgs, upsertTransactions } from './store';
 
 const PER_PAGE = 100;
 
@@ -406,6 +407,39 @@ export async function crawlDirectory() {
 		if (!items.length || (totalPages !== null && page >= totalPages)) break;
 	}
 	return { updated, newRefs: refs };
+}
+
+/**
+ * Fetches the CSV export for small orgs whose ledger changed since the last one
+ * (and at most weekly). HCB only streams it for orgs with 300 or fewer
+ * transactions; bigger ones get a form page, which getText turns into null.
+ */
+export async function crawlExports(limit = 30) {
+	const orgs = await sql<{ id: string; slug: string }[]>`
+		select id, slug from orgs
+		where not stale and txn_total between 1 and 300 and txn_crawled_at is not null
+			and (export_fetched_at is null or (export_fetched_at < txn_crawled_at and export_fetched_at < now() - interval '7 days'))
+		order by export_fetched_at nulls first, txn_total desc
+		limit ${limit}
+	`;
+	const totals = { orgs: orgs.length, rows: 0, matched: 0, categorized: 0, skipped: 0 };
+	await pool(orgs, 3, async (o) => {
+		let csv: string | null = null;
+		try {
+			csv = await getText(`https://hcb.hackclub.com/exports/${o.slug}.csv`, 'text/csv');
+		} catch (err) {
+			if (!(err instanceof HttpError && err.status < 500)) throw err;
+		}
+		if (csv === null) totals.skipped++;
+		else {
+			const r = await storeExportRows(o.id, exportRows(csv, o.id));
+			totals.rows += r.rows;
+			totals.matched += r.matched;
+			totals.categorized += r.categorized;
+		}
+		await sql`update orgs set export_fetched_at = now() where id = ${o.id}`;
+	});
+	return totals;
 }
 
 // ---------------------------------------------------------------- jobs

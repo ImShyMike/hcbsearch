@@ -35,6 +35,7 @@ import {
 	crawlOrgObjects,
 	crawlOrgRecent,
 	crawlDirectory,
+	crawlExports,
 	crawlSubOrgs,
 	discover,
 	enqueue,
@@ -347,6 +348,16 @@ const schedules: Schedule[] = [
 		async run() {
 			const r = await crawlSubOrgs(25);
 			return r.checked ? `${r.checked} orgs checked, ${r.links} parent links, ${r.newRefs} new org refs` : 'all checked this month';
+		}
+	},
+	{
+		// CSV exports: the only public source for categories. About 5k small orgs.
+		name: 'exports',
+		every: 2 * MIN,
+		async run() {
+			const r = await crawlExports(30);
+			if (!r.orgs) return 'all fetched';
+			return `${r.orgs} orgs, ${r.rows} rows, ${r.matched} matched, ${r.categorized} categorized, ${r.skipped} too big`;
 		}
 	},
 	{

@@ -1,6 +1,7 @@
 import { sql } from '../src/lib/server/db';
 import {
 	activityRow,
+	exportRows,
 	objectRow,
 	objectUsers,
 	orgRow,
@@ -272,4 +273,40 @@ export async function linkTransfers() {
 				or (t.amount_cents < 0 and t.beneficiary is distinct from o.name))
 	`;
 	return res.count;
+}
+
+/**
+ * Replaces an org's export rows and matches them to its ledger rows one to one
+ * by date, amount and memo (both come from the same HCB code), then copies
+ * categories onto the matched transactions.
+ */
+export async function storeExportRows(orgId: string, rows: ReturnType<typeof exportRows>) {
+	return sql.begin(async (tx) => {
+		await tx`delete from export_rows where org_id = ${orgId}`;
+		for (let i = 0; i < rows.length; i += 1000) await tx`insert into export_rows ${tx(rows.slice(i, i + 1000))}`;
+		await tx`
+			with e as (
+				select n, date, amount_cents, coalesce(memo, '') as memo,
+					row_number() over (partition by date, amount_cents, coalesce(memo, '') order by n) as rk
+				from export_rows where org_id = ${orgId}
+			), t as (
+				select id, date, amount_cents, coalesce(memo, '') as memo,
+					row_number() over (partition by date, amount_cents, coalesce(memo, '') order by id) as rk
+				from transactions where org_id = ${orgId} and source = 'ledger' and deleted_at is null
+			)
+			update export_rows x set txn_id = t.id
+			from e join t using (date, amount_cents, memo, rk)
+			where x.org_id = ${orgId} and x.n = e.n
+		`;
+		const res = await tx`
+			update transactions t set category_slug = x.category_slug, category_label = x.category_label
+			from export_rows x
+			where x.org_id = ${orgId} and x.txn_id = t.id
+				and (t.category_slug is distinct from x.category_slug or t.category_label is distinct from x.category_label)
+		`;
+		const [m] = await tx<{ matched: number }[]>`
+			select count(txn_id)::int as matched from export_rows where org_id = ${orgId}
+		`;
+		return { rows: rows.length, matched: m.matched, categorized: res.count };
+	});
 }
