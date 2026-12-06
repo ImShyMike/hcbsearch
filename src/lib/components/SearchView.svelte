@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { SearchResult } from '#lib/server/search.ts';
 	import { addFilter, type FilterKey } from '#lib/search/query.ts';
-	import { count, date, hcbTxnUrl, money, signedMoney, typeLabel } from '#lib/format.ts';
+	import { count, date, money, signedMoney, typeLabel } from '#lib/format.ts';
 	import SyntaxHelp from './SyntaxHelp.svelte';
 
 	let {
@@ -102,7 +102,7 @@
 							<td class="date">{date(r.date)}</td>
 							{#if !hide.includes('org')}<td><a href="/org/{r.org_slug}">{r.org_name}</a></td>{/if}
 							<td class="memo">
-								<a href={hcbTxnUrl(r.id)} rel="noopener" target="_blank" title="Open on HCB">{r.memo || '(no memo)'}</a>
+								<a href="/txn/{r.id}">{r.memo || '(no memo)'}</a>
 								<div class="meta">
 									{typeLabel(r.type)}{#if r.pending}, pending{/if}{#if r.beneficiary}, to {r.beneficiary}{/if}{#if r.donor}, from {r.donor}{/if}{#if r.tags.length}, tagged {r.tags.join(', ')}{/if}{#if r.receipt_count}, {r.receipt_count} {r.receipt_count === 1 ? 'receipt' : 'receipts'}{/if}{#if r.comment_count}, {r.comment_count} {r.comment_count === 1 ? 'comment' : 'comments'}{/if}
 								</div>

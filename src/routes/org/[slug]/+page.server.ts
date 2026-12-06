@@ -14,6 +14,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 			logo: string | null;
 			frozen: boolean | null;
 			stale: boolean;
+			listed: boolean;
 			balance_cents: number | null;
 			total_raised_cents: number | null;
 			txn_total: number | null;
@@ -21,7 +22,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 			created_at: Date | null;
 		}[]
 	>`
-		select id, slug, name, category, website, logo, frozen, stale,
+		select id, slug, name, category, website, logo, frozen, stale, listed,
 			balance_cents::float8 as balance_cents, total_raised_cents::float8 as total_raised_cents,
 			txn_total, txn_crawled_at, created_at
 		from orgs where slug = ${params.slug} or id = ${params.slug}

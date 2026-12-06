@@ -1,0 +1,49 @@
+import { sql } from '#lib/server/db.ts';
+import type { PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async () => {
+	const [[orgs], [txns], jobs, running, failing, schedules, runs, refs] = await Promise.all([
+		sql<{ total: number; crawled: number; unlisted: number; stale: number }[]>`
+			select count(*) filter (where not stale)::int as total,
+				count(*) filter (where not stale and txn_crawled_at is not null)::int as crawled,
+				count(*) filter (where not listed and not stale)::int as unlisted,
+				count(*) filter (where stale)::int as stale
+			from orgs
+		`,
+		sql<{ total: number; expected: number }[]>`
+			select (select count(*)::int from transactions) as total,
+				(select coalesce(sum(txn_total), 0)::int from orgs where not stale) as expected
+		`,
+		sql<{ kind: string; priority: number; count: number }[]>`
+			select kind, priority, count(*)::int as count from jobs where started_at is null
+			group by kind, priority order by priority desc, kind
+		`,
+		sql<{ kind: string; slug: string; started_at: Date }[]>`
+			select j.kind, o.slug, j.started_at from jobs j join orgs o on o.id = j.org_id
+			where j.started_at is not null order by j.started_at
+		`,
+		sql<{ kind: string; slug: string; attempts: number; last_error: string; run_after: Date }[]>`
+			select j.kind, o.slug, j.attempts, j.last_error, j.run_after from jobs j join orgs o on o.id = j.org_id
+			where j.last_error is not null order by j.attempts desc limit 10
+		`,
+		sql<{ name: string; last_run_at: Date | null; last_result: string | null }[]>`
+			select name, last_run_at, last_result from scheduler_state order by name
+		`,
+		sql<{ slug: string; finished_at: Date; distinct_ids: number; pages: number; error: string | null }[]>`
+			select o.slug, r.finished_at, r.distinct_ids, r.pages, r.error from crawl_runs r join orgs o on o.id = r.org_id
+			where r.finished_at is not null order by r.finished_at desc limit 12
+		`,
+		sql<{ status: string; count: number }[]>`select status, count(*)::int as count from org_refs group by status`
+	]);
+	return {
+		orgs,
+		txns,
+		jobs: [...jobs],
+		running: [...running],
+		failing: [...failing],
+		schedules: [...schedules],
+		runs: [...runs],
+		refs: [...refs],
+		now: new Date()
+	};
+};

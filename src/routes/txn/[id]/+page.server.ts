@@ -1,0 +1,59 @@
+import { error } from '@sveltejs/kit';
+import { sql } from '#lib/server/db.ts';
+import type { PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ params }) => {
+	const [txn] = await sql<
+		{
+			id: string;
+			date: string | null;
+			amount_cents: number;
+			memo: string | null;
+			type: string | null;
+			pending: boolean;
+			status: string | null;
+			user_id: string | null;
+			user_name: string | null;
+			beneficiary: string | null;
+			donor: string | null;
+			anonymous: boolean;
+			card_id: string | null;
+			tags: string[];
+			receipt_count: number;
+			receipts_missing: boolean;
+			comment_count: number;
+			local_currency: string | null;
+			local_amount_cents: number | null;
+			linked_id: string | null;
+			first_seen_at: Date;
+			last_seen_at: Date;
+			org_slug: string;
+			org_name: string;
+			org_listed: boolean;
+			counterparty_slug: string | null;
+			counterparty_name: string | null;
+		}[]
+	>`
+		select t.id, t.date::text, t.amount_cents::float8 as amount_cents, t.memo, t.type, t.pending, t.status,
+			t.user_id, t.user_name, t.beneficiary, t.donor, t.anonymous, t.card_id, t.tags,
+			t.receipt_count, t.receipts_missing, t.comment_count, t.local_currency,
+			t.local_amount_cents::float8 as local_amount_cents, t.linked_id, t.first_seen_at, t.last_seen_at,
+			o.slug as org_slug, o.name as org_name, o.listed as org_listed,
+			c.slug as counterparty_slug, c.name as counterparty_name
+		from transactions t
+		join orgs o on o.id = t.org_id
+		left join orgs c on c.id = t.counterparty_org_id
+		where t.id = ${params.id}
+	`;
+	if (!txn) error(404, 'Transaction not found');
+
+	// The other side of a transfer, if we have it.
+	const other = txn.type === 'transfer' && txn.linked_id
+		? await sql<{ id: string; memo: string | null; org_name: string }[]>`
+				select t.id, t.memo, o.name as org_name from transactions t join orgs o on o.id = t.org_id
+				where t.linked_id = ${txn.linked_id} and t.id <> ${txn.id} limit 1
+			`
+		: [];
+
+	return { txn, other: other[0] ?? null };
+};

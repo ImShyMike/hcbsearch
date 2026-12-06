@@ -6,6 +6,7 @@
 <header>
 	<a href="/" class="name">HCB Search</a>
 	<span class="note">Public Hack Club organizations on HCB</span>
+	<a href="/status" class="status">Status</a>
 </header>
 <main>
 	{@render children()}

@@ -11,7 +11,7 @@
 			<tr><td><code>type:donation</code></td><td>card_charge, transfer, donation, invoice, ach_transfer, wise_transfer, card_grant and more</td></tr>
 			<tr><td><code>amount:50</code> <code>amount:&gt;50</code> <code>amount:10..100</code></td><td>Dollars, ignoring sign</td></tr>
 			<tr><td><code>after:2026-11-01</code> <code>before:2026</code> <code>on:2026-11</code></td><td>Date, inclusive</td></tr>
-			<tr><td><code>is:pending</code> <code>is:income</code> <code>is:expense</code></td><td>Status or direction</td></tr>
+			<tr><td><code>is:pending</code> <code>is:income</code> <code>is:expense</code> <code>is:anonymous</code></td><td>Status, direction, or anonymous donations</td></tr>
 			<tr><td><code>has:receipt</code> <code>has:comments</code> <code>tag:food</code></td><td>Receipts, comments, tags</td></tr>
 			<tr><td><code>-type:transfer</code></td><td>Leaves out matches</td></tr>
 		</tbody>

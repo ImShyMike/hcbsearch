@@ -20,6 +20,7 @@
 			{#if org.website} · <a href={org.website} rel="noopener nofollow" target="_blank">Website</a>{/if}
 		</p>
 		{#if org.frozen}<p class="flag">This organization's funds are frozen.</p>{/if}
+		{#if !org.listed && !org.stale}<p class="flag">Public on HCB but not listed in its directory.</p>{/if}
 		{#if org.stale}<p class="flag">No longer listed publicly on HCB. Data below is from earlier crawls.</p>{/if}
 		{#if !org.txn_crawled_at}<p class="flag">Transactions for this organization haven't been crawled yet.</p>{/if}
 	</div>

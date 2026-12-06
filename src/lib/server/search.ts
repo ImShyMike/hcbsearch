@@ -66,6 +66,8 @@ function filterCondition(f: Filter): Fragment {
 					return sql`not t.pending`;
 				case 'income':
 					return sql`t.amount_cents > 0`;
+				case 'anonymous':
+					return sql`t.anonymous`;
 				default:
 					return sql`t.amount_cents < 0`;
 			}

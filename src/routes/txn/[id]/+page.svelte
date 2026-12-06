@@ -1,0 +1,123 @@
+<script lang="ts">
+	import { date, hcbOrgUrl, hcbTxnUrl, money, signedMoney, typeLabel } from '#lib/format.ts';
+	let { data } = $props();
+	const t = $derived(data.txn);
+	const when = (d: Date) => new Date(d).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+</script>
+
+<svelte:head><title>{t.memo || t.id} · HCB Search</title></svelte:head>
+
+<p class="crumb"><a href="/org/{t.org_slug}">{t.org_name}</a></p>
+<h1>{t.memo || '(no memo)'}</h1>
+<p class="amount" class:income={t.amount_cents > 0}>
+	{signedMoney(t.amount_cents)}
+	{#if t.local_currency && t.local_currency !== 'USD' && t.local_amount_cents !== null}
+		<span class="local">({(t.local_amount_cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} {t.local_currency})</span>
+	{/if}
+</p>
+
+<dl>
+	<dt>Date</dt>
+	<dd>{date(t.date)}{#if t.pending}, pending{/if}</dd>
+
+	<dt>Type</dt>
+	<dd>{typeLabel(t.type)}{#if t.status}, {t.status.replace(/_/g, ' ')}{/if}</dd>
+
+	<dt>Organization</dt>
+	<dd>
+		<a href="/org/{t.org_slug}">{t.org_name}</a>
+		{#if !t.org_listed}<span class="muted">(not listed publicly)</span>{/if}
+	</dd>
+
+	{#if t.user_id}
+		<dt>User</dt>
+		<dd><a href="/user/{t.user_id}">{t.user_name ?? t.user_id}</a></dd>
+	{/if}
+
+	{#if t.anonymous}
+		<dt>From</dt>
+		<dd>Anonymous donor</dd>
+	{:else if t.donor}
+		<dt>From</dt>
+		<dd>
+			{#if t.counterparty_slug && t.amount_cents > 0}<a href="/org/{t.counterparty_slug}">{t.donor}</a>{:else}{t.donor}{/if}
+		</dd>
+	{/if}
+
+	{#if t.beneficiary}
+		<dt>To</dt>
+		<dd>
+			{#if t.counterparty_slug && t.amount_cents < 0}<a href="/org/{t.counterparty_slug}">{t.beneficiary}</a>{:else}{t.beneficiary}{/if}
+		</dd>
+	{/if}
+
+	{#if data.other}
+		<dt>Other side</dt>
+		<dd><a href="/txn/{data.other.id}">{data.other.memo || data.other.id}</a> in {data.other.org_name}</dd>
+	{/if}
+
+	{#if t.tags.length}
+		<dt>Tags</dt>
+		<dd>{t.tags.join(', ')}</dd>
+	{/if}
+
+	<dt>Receipts</dt>
+	<dd>{t.receipt_count}{#if t.receipts_missing}, missing{/if}</dd>
+
+	<dt>Comments</dt>
+	<dd>{t.comment_count}</dd>
+
+	<dt>ID</dt>
+	<dd><code>{t.id}</code>{#if t.card_id}, card <code>{t.card_id}</code>{/if}</dd>
+
+	<dt>Crawled</dt>
+	<dd>first {when(t.first_seen_at)}, last {when(t.last_seen_at)}</dd>
+</dl>
+
+<p class="links">
+	<a href={hcbOrgUrl(t.org_slug)} rel="noopener" target="_blank">{t.org_name} on HCB</a>
+	· <a href={hcbTxnUrl(t.id)} rel="noopener" target="_blank">This transaction on HCB</a>
+	<span class="muted">(organization members only)</span>
+</p>
+
+<style>
+	.crumb {
+		margin: 0;
+		color: var(--muted);
+	}
+	h1 {
+		margin: 0.2rem 0 0;
+		font-size: 1.5rem;
+	}
+	.amount {
+		margin: 0.2rem 0 1.25rem;
+		font-size: 1.25rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.income {
+		color: var(--green);
+	}
+	.local {
+		color: var(--muted);
+		font-size: 1rem;
+	}
+	dl {
+		display: grid;
+		grid-template-columns: 9rem 1fr;
+		gap: 0.45rem 1rem;
+		margin: 0;
+		max-width: 48rem;
+	}
+	dt {
+		color: var(--muted);
+	}
+	dd {
+		margin: 0;
+	}
+	.muted {
+		color: var(--muted);
+	}
+	.links {
+		margin-top: 1.5rem;
+	}
+</style>
