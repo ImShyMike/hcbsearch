@@ -228,8 +228,8 @@ const schedules: Schedule[] = [
 	},
 	{
 		name: 'activity-history',
-		// Each run takes a few minutes (deep pages take HCB ~13s), so with a
-		// one-minute interval the next run starts as soon as one finishes.
+		// Each run takes a few minutes, so with a one-minute interval the next
+		// run starts as soon as one finishes.
 		every: MIN,
 		async run() {
 			const [state] = await sql<{ cursor: string | null }[]>`
@@ -241,17 +241,25 @@ const schedules: Schedule[] = [
 			// Newest first. New activity pushes rows to later pages, so walking
 			// forward can only see a row twice, never skip one. The cursor only
 			// moves once the whole chunk worked, so a failure retries the chunk.
-			const first = Number(state?.cursor ?? 1);
+			// HCB takes about 0.3s per activity, and 100 per page hit its 30s
+			// timeout on deep pages, so pages are 50. The cursor is an offset
+			// (`offset:N`); a bare number is an older cursor's 100-per-page page.
+			const perPage = Number(process.env.ACTIVITY_PER_PAGE ?? 50);
+			const cursor = state?.cursor ?? 'offset:0';
+			const offset = cursor.startsWith('offset:') ? Number(cursor.slice(7)) : (Number(cursor) - 1) * 100;
+			const first = Math.floor(offset / perPage) + 1;
 			const chunk = Number(process.env.ACTIVITY_PAGES ?? 30);
 			const pages = Array.from({ length: chunk }, (_, i) => first + i);
 			let totalPages = Infinity;
+			let total: number | null = null;
 			let stored = 0;
 			const txnIds = new Set<string>();
 			const orgIds = new Set<string>();
-			await pool(pages, Number(process.env.ACTIVITY_CONCURRENCY ?? 3), async (page) => {
+			await pool(pages, Number(process.env.ACTIVITY_CONCURRENCY ?? 4), async (page) => {
 				if (page > totalPages) return;
-				const res = await getPage<ApiActivity>('/activities', { page, per_page: 100 });
+				const res = await getPage<ApiActivity>('/activities', { page, per_page: perPage });
 				totalPages = res.totalPages ?? 0;
+				total = res.total;
 				if (res.total !== null) await sql`update scheduler_state set total = ${res.total} where name = 'activity-history'`;
 				const r = await upsertActivities(res.items);
 				stored += r.stored;
@@ -259,11 +267,12 @@ const schedules: Schedule[] = [
 				for (const id of r.orgIds) orgIds.add(id);
 			});
 			await noteOrgRefs([...orgIds], 'activity');
-			const next = first + chunk;
-			const done = next > totalPages;
-			await sql`update scheduler_state set cursor = ${done ? 'done' : String(next)} where name = 'activity-history'`;
+			const nextPage = first + chunk;
+			const done = nextPage > totalPages;
+			const nextOffset = (nextPage - 1) * perPage;
+			await sql`update scheduler_state set cursor = ${done ? 'done' : `offset:${nextOffset}`} where name = 'activity-history'`;
 			const applied = await applyActivityTimes([...txnIds]);
-			return `${done ? 'finished' : `up to page ${next - 1} of ${totalPages}`}, ${stored} events stored, ${applied} times applied`;
+			return `${done ? 'finished' : `up to event ${nextOffset} of ${total ?? '?'}`}, ${stored} events stored, ${applied} times applied`;
 		}
 	},
 	{
