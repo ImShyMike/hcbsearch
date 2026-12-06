@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.ts';
-import { activityFor, orgRecords } from '#lib/server/records.ts';
+import { activityFor, orgGrants, orgRecords } from '#lib/server/records.ts';
 import { readParams, search } from '#lib/server/search.ts';
 import type { PageServerLoad } from './$types';
 
@@ -33,13 +33,14 @@ export const load: PageServerLoad = async ({ params, url }) => {
 	`;
 	if (!org) error(404, 'Organization not found');
 
-	const [members, result, records, activity, [parent], children] = await Promise.all([
+	const [members, result, records, grants, activity, [parent], children] = await Promise.all([
 		sql<{ id: string; full_name: string | null }[]>`
 			select u.id, u.full_name from org_members m join users u on u.id = m.user_id
 			where m.org_id = ${org.id} order by u.full_name
 		`,
 		search(readParams(url), [sql`t.org_id = ${org.id}`]),
 		orgRecords(org.id),
+		orgGrants(org.id),
 		activityFor({ org: org.id }, 30),
 		sql<{ slug: string; name: string }[]>`
 			select o.slug, o.name from org_parents p join orgs o on o.id = p.parent_id where p.id = ${org.id}
@@ -50,5 +51,5 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		`
 	]);
 
-	return { org, members: [...members], result, ...records, activity, parent: parent ?? null, children: [...children] };
+	return { org, members: [...members], result, ...records, ...grants, activity, parent: parent ?? null, children: [...children] };
 };

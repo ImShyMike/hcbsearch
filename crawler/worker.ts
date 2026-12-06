@@ -35,7 +35,7 @@
 import { sql } from '../src/lib/server/db';
 import { HttpError, MAX_REQUESTS, getOne, getPage, limiter, sleep, startRequestLog } from './hcb';
 import type { ApiActivity } from './normalize';
-import { applyActivityTimes, markLedgerDups, promoteFeedTransactions, upsertActivities } from './store';
+import { applyActivityTimes, markLedgerDups, pairGrantCards, promoteFeedTransactions, upsertActivities } from './store';
 import {
 	crawlOrgFull,
 	crawlOrgList,
@@ -427,10 +427,12 @@ const schedules: Schedule[] = [
 		name: 'card-grants',
 		every: 5 * MIN,
 		async run() {
-			const r = await crawlCardGrants(10);
+			const r = await crawlCardGrants(30);
 			if (r.paused) return 'paused: too many pages failed to parse, see /status';
-			if (!r.orgs) return 'all fetched';
-			return `${r.orgs} orgs, ${r.grants} grants, ${r.funded} paired with funding rows, ${r.denied} need a login${r.failed ? `, ${r.failed} failed to parse` : ''}`;
+			const g = await pairGrantCards();
+			const paired = `, ${g.paired} grant cards matched, ${g.unclear} more of unclear grants`;
+			if (!r.orgs) return `all fetched${paired}`;
+			return `${r.orgs} orgs, ${r.grants} grants, ${r.funded} paired with funding rows, ${r.denied} need a login${r.failed ? `, ${r.failed} failed to parse` : ''}${paired}`;
 		}
 	},
 	{

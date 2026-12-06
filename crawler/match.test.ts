@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mentions, pairByTime } from './match';
+import { mentions, pairByTime, pairGrantsToCards } from './match';
 
 const DAY = 86_400_000;
 const t0 = Date.parse('2026-11-01T12:00:00Z');
@@ -49,4 +49,24 @@ test('pairByTime: requireName skips unnamed candidates', () => {
 		{ before: 5 * DAY, after: DAY, requireName: true }
 	);
 	expect(pairs.size).toBe(0);
+});
+
+test('pairGrantsToCards: one open grant pairs, several only mark the card', () => {
+	const { pairs, ambiguous } = pairGrantsToCards(
+		[
+			{ id: 'g1', owner: 'ada', at: t0 },
+			{ id: 'g2', owner: 'ada', at: t0 + 5 * DAY },
+			{ id: 'g3', owner: 'ada', at: t0 + 5 * DAY },
+			{ id: 'g4', owner: 'bob', at: t0 }
+		],
+		[
+			{ id: 'old', owner: 'ada', at: t0 - 10 * DAY },
+			{ id: 'c1', owner: 'ada', at: t0 + DAY },
+			{ id: 'c2', owner: 'ada', at: t0 + 6 * DAY },
+			{ id: 'c3', owner: 'ada', at: t0 + 6 * DAY + 60_000 },
+			{ id: 'other', owner: 'cy', at: t0 }
+		]
+	);
+	expect(pairs).toEqual(new Map([['g1', 'c1']]));
+	expect([...ambiguous].sort()).toEqual(['c2', 'c3']);
 });

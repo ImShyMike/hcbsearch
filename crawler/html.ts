@@ -119,6 +119,8 @@ export interface CardGrantRow {
 	purpose: string | null;
 	amount_cents: number;
 	balance_cents: number;
+	/** The recipient's avatar URL, '' when there's none. */
+	recipient_photo: string;
 }
 
 /** One page of /:slug/card_grants/card_overview (a turbo frame). */
@@ -130,6 +132,7 @@ export function cardGrantRows(html: string): CardGrantRow[] {
 		const balance = parseMoney(cellText(cells[5]));
 		if (!id || !created || amount === null || balance === null) throw new TemplateError('unexpected card grant row');
 		const name = /class="mention__name">([\s\S]*?)<\/span>/.exec(cells[2])?.[1];
+		const photo = /<img[^>]*\ssrc="([^"]*)"/.exec(cells[2])?.[1];
 		return {
 			id,
 			status: cellText(cells[0]) || null,
@@ -137,7 +140,8 @@ export function cardGrantRows(html: string): CardGrantRow[] {
 			recipient: name ? cellText(name) || null : null,
 			purpose: cellText(cells[3]) || null,
 			amount_cents: amount,
-			balance_cents: balance
+			balance_cents: balance,
+			recipient_photo: photo ? decodeEntities(photo) : ''
 		};
 	});
 }

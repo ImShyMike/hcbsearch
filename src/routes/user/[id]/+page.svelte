@@ -1,6 +1,7 @@
 <script lang="ts">
 	import SearchView from '#lib/components/SearchView.svelte';
 	import RecordTable from '#lib/components/RecordTable.svelte';
+	import GrantTable from '#lib/components/GrantTable.svelte';
 	import ActivityList from '#lib/components/ActivityList.svelte';
 	let { data } = $props();
 	const user = $derived(data.user);
@@ -25,6 +26,12 @@
 	<details class="more">
 		<summary>{data.cards.length} {data.cards.length === 1 ? 'card' : 'cards'}</summary>
 		<RecordTable rows={data.cards} showOrg />
+	</details>
+{/if}
+{#if data.grants.length}
+	<details class="more">
+		<summary>{data.grants.length} card {data.grants.length === 1 ? 'grant' : 'grants'}</summary>
+		<GrantTable rows={data.grants} showOrg />
 	</details>
 {/if}
 {#if data.activity.length}

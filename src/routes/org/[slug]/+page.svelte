@@ -1,6 +1,7 @@
 <script lang="ts">
 	import SearchView from '#lib/components/SearchView.svelte';
 	import RecordTable from '#lib/components/RecordTable.svelte';
+	import GrantTable from '#lib/components/GrantTable.svelte';
 	import ActivityList from '#lib/components/ActivityList.svelte';
 	import { categoryLabel, count, hcbOrgUrl, money } from '#lib/format.ts';
 	let { data } = $props();
@@ -53,6 +54,13 @@
 	<details class="members">
 		<summary>{data.cards.length} {data.cards.length === 1 ? 'card' : 'cards'}</summary>
 		<RecordTable rows={data.cards} />
+	</details>
+{/if}
+{#if data.grants.length}
+	<details class="members">
+		<summary>{count(data.grantTotal)} card {data.grantTotal === 1 ? 'grant' : 'grants'}</summary>
+		{#if data.grantTotal > data.grants.length}<p>The {count(data.grants.length)} newest.</p>{/if}
+		<GrantTable rows={data.grants} />
 	</details>
 {/if}
 {#if data.offLedger.length}

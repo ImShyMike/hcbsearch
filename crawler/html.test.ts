@@ -34,7 +34,7 @@ const grantList = `
     <tr>
       <td><span class="ml0 badge bg-success">Active</span></td>
       <td><time datetime="2026-12-03T02:29:01Z">Dec 3, 2026</time></td>
-      <td><span class="mention"><img alt="A" src="x" /><span class="mention__name">Ada</span></span></td>
+      <td><span class="mention"><img alt="A" src="https://gravatar.com/avatar/abc?s=48&amp;d=x" /><span class="mention__name">Ada</span></span></td>
       <td><a data-turbo-frame="_top" href="/grants/3OIn1m/spending">Grant to Ada</a></td>
       <td>$5.00</td>
       <td class="text-right">$1.25</td>
@@ -139,7 +139,8 @@ test('cardGrantRows', () => {
 			recipient: 'Ada',
 			purpose: 'Grant to Ada',
 			amount_cents: 500,
-			balance_cents: 125
+			balance_cents: 125,
+			recipient_photo: 'https://gravatar.com/avatar/abc?s=48&d=x'
 		}
 	]);
 	expect(() => cardGrantRows(grantList.replace('Balance</th>', 'Left</th>'))).toThrow(TemplateError);

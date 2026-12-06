@@ -1,7 +1,7 @@
 import type { TransactionSql } from 'postgres';
 import { sql } from '../src/lib/server/db';
 import type { CardGrantRow, GrantItemRow, PaymentRow } from './html';
-import { pairByTime } from './match';
+import { pairByTime, pairGrantsToCards } from './match';
 import {
 	activityRow,
 	exportRows,
@@ -422,9 +422,18 @@ export async function storeCardGrants(orgId: string, rows: CardGrantRow[]) {
 				purpose = excluded.purpose,
 				amount_cents = excluded.amount_cents,
 				balance_cents = excluded.balance_cents,
+				recipient_photo = excluded.recipient_photo,
 				last_seen_at = now()
 		`;
 	}
+	// Every user's photo URL is unique, so the avatar names the recipient.
+	await sql`
+		update card_grants g set user_id = u.id
+		from users u
+		where g.org_id = ${orgId} and g.user_id is null and g.recipient_photo <> ''
+			and split_part(u.photo, '?', 1) = split_part(g.recipient_photo, '?', 1)
+			and (select count(*) from users x where split_part(x.photo, '?', 1) = split_part(g.recipient_photo, '?', 1)) = 1
+	`;
 	// Funding rows read "Grant to <name>" for the grant's first amount (top-ups
 	// raise amount_cents later, so those grants may stay unpaired).
 	const grants = await sql<{ id: string; created_at: Date; amount_cents: string; recipient: string | null }[]>`
@@ -492,6 +501,50 @@ export async function storeGrantItems(grant: { id: string; org_id: string; balan
  * Each grant has its own card. Once one of a grant's swipes has its card looked
  * up, the grant gets that card, and every other swipe on it joins the grant.
  */
+/**
+ * Which cards are grant cards (see pairGrantsToCards). Grants whose card is
+ * already known from card lookups are anchors: kept as they are, and their
+ * cards left out of the guessing. Cards that swiped on the org's ledger are
+ * normal cards (grant cards never do). With `withKnown`, the known pairs are
+ * guessed too, to check the guessing against them.
+ */
+export async function planGrantCards(withKnown = false) {
+	const grants = await sql<{ id: string; org_id: string; user_id: string; created_at: Date; card_id: string | null }[]>`
+		select id, org_id, user_id, created_at, card_id from card_grants
+		where user_id is not null and status is distinct from 'Invited'
+	`;
+	const known = new Map(grants.filter((g) => g.card_id).map((g) => [g.id, g.card_id!]));
+	const knownCards = new Set(known.values());
+	const cards = await sql<{ id: string; org_id: string; user_id: string; happened_at: Date }[]>`
+		select c.id, c.org_id, c.user_id, c.happened_at from objects c
+		where c.kind = 'card' and c.deleted_at is null and c.happened_at is not null
+			and c.user_id in (select user_id from card_grants where user_id is not null)
+			and not exists (select 1 from transactions t where t.card_id = c.id and t.source = 'ledger')
+	`;
+	const owner = (o: { org_id: string; user_id: string }) => `${o.org_id}|${o.user_id}`;
+	const guessed = pairGrantsToCards(
+		grants.filter((g) => withKnown || !g.card_id).map((g) => ({ id: g.id, owner: owner(g), at: g.created_at.getTime() })),
+		cards.filter((c) => withKnown || !knownCards.has(c.id)).map((c) => ({ id: c.id, owner: owner(c), at: c.happened_at.getTime() }))
+	);
+	const orgOf = new Map(grants.map((g) => [g.id, g.org_id]));
+	const cardOrg = new Map(cards.map((c) => [c.id, c.org_id]));
+	return { ...guessed, known, orgOf, cardOrg };
+}
+
+/** Rebuilds grant_cards: known grant cards, guessed ones, and grant cards of unclear grants. */
+export async function pairGrantCards() {
+	const { pairs, ambiguous, known, orgOf, cardOrg } = await planGrantCards();
+	const rows = new Map<string, { card_id: string; org_id: string; grant_id: string | null }>();
+	for (const id of ambiguous) rows.set(id, { card_id: id, org_id: cardOrg.get(id)!, grant_id: null });
+	for (const [grant, card] of [...pairs, ...known]) rows.set(card, { card_id: card, org_id: orgOf.get(grant)!, grant_id: grant });
+	const list = [...rows.values()];
+	await sql.begin(async (tx) => {
+		await tx`delete from grant_cards`;
+		for (let i = 0; i < list.length; i += 1000) await tx`insert into grant_cards ${tx(list.slice(i, i + 1000))}`;
+	});
+	return { paired: pairs.size + known.size, unclear: ambiguous.size };
+}
+
 export async function linkGrantCards() {
 	const cards = await sql`
 		update card_grants g set card_id = s.card_id, user_id = coalesce(g.user_id, s.user_id)

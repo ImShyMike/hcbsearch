@@ -55,10 +55,51 @@ const recordSelect = sql`
 	) t on true
 `;
 
+// HCB lists a card grant's card with the org's cards, but shows it as part of
+// the grant, so card lists leave grant cards out.
+const notGrantCard = sql`not exists (select 1 from grant_cards gc where gc.card_id = r.id)
+	and not exists (select 1 from card_grants cg where cg.card_id = r.id)`;
+
+export interface GrantRow {
+	id: string;
+	purpose: string | null;
+	recipient: string | null;
+	status: string | null;
+	amount_cents: number;
+	balance_cents: number;
+	created_at: Date;
+	user_id: string | null;
+	user_name: string | null;
+	org_slug: string;
+	org_name: string;
+}
+
+const grantSelect = sql`
+	select g.id, g.purpose, g.recipient, g.status, g.amount_cents::float8 as amount_cents,
+		g.balance_cents::float8 as balance_cents, g.created_at, g.user_id, u.full_name as user_name,
+		o.slug as org_slug, o.name as org_name
+	from card_grants g
+	join orgs o on o.id = g.org_id
+	left join users u on u.id = g.user_id
+`;
+
+/** An org's card grants, newest first, and how many it has in all. */
+export async function orgGrants(orgId: string) {
+	const [rows, [{ total }]] = await Promise.all([
+		sql<GrantRow[]>`${grantSelect} where g.org_id = ${orgId} order by g.created_at desc, g.id limit ${LIMIT}`,
+		sql<{ total: number }[]>`select count(*)::int as total from card_grants where org_id = ${orgId}`
+	]);
+	return { grants: [...rows], grantTotal: total };
+}
+
+export async function userGrants(userId: string) {
+	return [...(await sql<GrantRow[]>`${grantSelect} where g.user_id = ${userId} order by g.created_at desc, g.id limit ${LIMIT}`)];
+}
+
 export async function orgRecords(orgId: string) {
 	const [cards, offLedger] = await Promise.all([
 		sql<RecordRow[]>`${recordSelect}
-			where r.org_id = ${orgId} and r.kind = 'card' and r.deleted_at is null
+			where r.org_id = ${orgId} and r.kind = 'card' and r.deleted_at is null and ${notGrantCard}
 			order by r.happened_at desc nulls last limit ${LIMIT}`,
 		// Records that never became a transaction here: canceled transfers, unpaid invoices...
 		sql<RecordRow[]>`${recordSelect}
@@ -71,7 +112,7 @@ export async function orgRecords(orgId: string) {
 export async function userCards(userId: string) {
 	return [
 		...(await sql<RecordRow[]>`${recordSelect}
-			where r.user_id = ${userId} and r.kind = 'card' and r.deleted_at is null
+			where r.user_id = ${userId} and r.kind = 'card' and r.deleted_at is null and ${notGrantCard}
 			order by r.happened_at desc nulls last limit ${LIMIT}`)
 	];
 }

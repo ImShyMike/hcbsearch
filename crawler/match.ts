@@ -62,3 +62,44 @@ export function pairByTime(items: MatchItem[], candidates: MatchCandidate[], opt
 	}
 	return out;
 }
+
+export interface GrantForCard {
+	id: string;
+	/** Who received it, plus anything else the card must share (the org). */
+	owner: string;
+	at: number;
+}
+
+export interface CardForGrant {
+	id: string;
+	owner: string;
+	at: number;
+}
+
+/**
+ * Works out which of a person's cards came from their card grants. HCB issues
+ * a grant's card when the grant is accepted, so walking their cards in issue
+ * order, a card belongs to a grant created at or before it that has no card
+ * yet. When exactly one grant fits, that's the pair. When several fit (grants
+ * sent together, accepted in any order) the card is a grant card but it isn't
+ * clear whose, so it goes in `ambiguous`. Cards no open grant fits are left out.
+ */
+export function pairGrantsToCards(grants: GrantForCard[], cards: CardForGrant[]) {
+	const people = new Map<string, { grants: GrantForCard[]; cards: CardForGrant[] }>();
+	const person = (k: string) => people.get(k) ?? people.set(k, { grants: [], cards: [] }).get(k)!;
+	for (const g of grants) person(g.owner).grants.push(g);
+	for (const c of cards) if (people.has(c.owner)) person(c.owner).cards.push(c);
+	const pairs = new Map<string, string>();
+	const ambiguous = new Set<string>();
+	for (const p of people.values()) {
+		const open = new Set(p.grants);
+		for (const card of p.cards.sort((a, b) => a.at - b.at)) {
+			const fits = [...open].filter((g) => g.at <= card.at);
+			if (fits.length === 1) {
+				pairs.set(fits[0].id, card.id);
+				open.delete(fits[0]);
+			} else if (fits.length > 1) ambiguous.add(card.id);
+		}
+	}
+	return { pairs, ambiguous };
+}

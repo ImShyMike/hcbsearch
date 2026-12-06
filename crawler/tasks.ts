@@ -590,6 +590,10 @@ export async function fetchCardGrants(slug: string): Promise<CardGrantRow[] | nu
  * shows up on the ledger, and weekly while the org has active grants (to catch
  * spending, expiry and cancellations).
  */
+/** Marks grants whose list we couldn't read as having no avatar, so they aren't refetched every round. */
+const noPhotos = (orgId: string) =>
+	sql`update card_grants set recipient_photo = '' where org_id = ${orgId} and recipient_photo is null`;
+
 export async function crawlCardGrants(limit = 10) {
 	if (await htmlPaused('card-grants')) return { paused: true, orgs: 0, grants: 0, funded: 0, denied: 0, failed: 0 };
 	const orgs = await sql<{ id: string; slug: string }[]>`
@@ -604,6 +608,8 @@ export async function crawlCardGrants(limit = 10) {
 				)
 				or (o.card_grants_fetched_at < now() - interval '7 days'
 					and exists (select 1 from card_grants g where g.org_id = o.id and g.status = 'Active'))
+				-- Lists fetched before recipient avatars were kept (migration 016).
+				or exists (select 1 from card_grants g where g.org_id = o.id and g.recipient_photo is null)
 			)
 		order by o.card_grants_fetched_at nulls first, o.txn_total desc nulls last
 		limit ${limit}
@@ -619,11 +625,14 @@ export async function crawlCardGrants(limit = 10) {
 				await htmlFailed('card-grants', err);
 				totals.failed++;
 				await sql`update orgs set card_grants_fetched_at = now() where id = ${o.id}`;
+				await noPhotos(o.id);
 				return;
 			}
 		}
-		if (rows === null) totals.denied++;
-		else {
+		if (rows === null) {
+			totals.denied++;
+			await noPhotos(o.id);
+		} else {
 			const r = await storeCardGrants(o.id, rows);
 			totals.grants += r.grants;
 			totals.funded += r.funded;
