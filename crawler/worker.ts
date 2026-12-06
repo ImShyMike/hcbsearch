@@ -332,7 +332,7 @@ const schedules: Schedule[] = [
 				where f.source = 'feed' and f.type = 'card_charge' and f.card_checked_at is null
 					and (${all} or ${unclear})
 				order by ${unclear} desc, f.date desc nulls last
-				limit ${early ? (all ? 120 : 40) : Number(process.env.FEED_CARD_LOOKUPS ?? 240)}
+				limit ${early ? (all ? 260 : 40) : Number(process.env.FEED_CARD_LOOKUPS ?? 240)}
 			`;
 			let found = 0;
 			await pool(rows, 6, async (r) => {
