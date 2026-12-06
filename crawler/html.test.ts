@@ -54,8 +54,32 @@ const spendingPage = `
   <td class="transaction__icon"><div class="tooltipped" aria-label="Card charge"></div></td>
   <td class="hidden sm:table-cell"><time datetime="2026-11-29T06:25:06Z">Nov 29, 2026</time></td>
   <td class="transaction__memo"><span title="CORNER CAF&#201;"><span data-custom-memo="false">CORNER CAFÉ</span></span>
-    <div class="list-badge">0</div></td>
+    <div id="badges_ledger_item_1" class="contents">
+  <span aria-label="0 receipts" class="list-badge tooltipped tooltipped--w b--warning warning ">0</span>
+</div></td>
   <td class="nowrap"><span class="flex">-$4.94</span></td>
+</tr>
+<tr
+  class="transaction transaction--negative "
+>
+  <td class="transaction__icon"><div class="tooltipped" aria-label="Card charge"></div></td>
+  <td class="hidden sm:table-cell"><time datetime="2026-11-30T10:00:00Z">Nov 30, 2026</time></td>
+  <td class="transaction__memo"><span title="BOOKSHOP"><span data-custom-memo="false">BOOKSHOP</span></span>
+    <div id="badges_ledger_item_2" class="contents">
+  <span aria-label="2 comments" class="list-badge tooltipped tooltipped--w  ">2</span>
+  <span aria-label="1 receipt" class="list-badge tooltipped tooltipped--w  ">1</span>
+</div></td>
+  <td class="nowrap"><span class="flex">-$12.00</span></td>
+</tr>
+<tr
+  class="transaction transaction--positive "
+>
+  <td class="transaction__icon"><div class="tooltipped" aria-label="Card grant"></div></td>
+  <td class="hidden sm:table-cell"><time datetime="2026-11-28T00:00:00Z">Nov 28, 2026</time></td>
+  <td class="transaction__memo"><span title="Grant to Ada"><span data-custom-memo="false">Grant to Ada</span></span>
+    <div id="badges_ledger_item_3" class="contents">
+</div></td>
+  <td class="nowrap"><span class="flex">$20.00</span></td>
 </tr>
   </tbody>
 </table>`;
@@ -122,7 +146,11 @@ test('cardGrantRows', () => {
 });
 
 test('grantItemRows', () => {
+	const base = { receipt_count: 0, receipts_missing: false, comment_count: 0 };
 	expect(grantItemRows(spendingPage)).toEqual([
-		{ at: '2026-11-29T06:25:06Z', kind: 'Card charge', memo: 'CORNER CAFÉ', amount_cents: -494 }
+		{ at: '2026-11-29T06:25:06Z', kind: 'Card charge', memo: 'CORNER CAFÉ', amount_cents: -494, ...base, receipts_missing: true },
+		{ at: '2026-11-30T10:00:00Z', kind: 'Card charge', memo: 'BOOKSHOP', amount_cents: -1200, ...base, receipt_count: 1, comment_count: 2 },
+		// No receipt badge: receipts are optional here.
+		{ at: '2026-11-28T00:00:00Z', kind: 'Card grant', memo: 'Grant to Ada', amount_cents: 2000, ...base }
 	]);
 });

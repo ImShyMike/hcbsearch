@@ -469,8 +469,15 @@ export async function storeGrantItems(grant: { id: string; org_id: string; balan
 	return sql.begin(async (tx) => {
 		await tx`delete from card_grant_items where grant_id = ${grant.id}`;
 		for (let i = 0; i < rows.length; i += 1000) await tx`insert into card_grant_items ${tx(rows.slice(i, i + 1000))}`;
-		const ids = [...pairs.values()];
-		if (ids.length) await tx`update transactions set card_grant_id = ${grant.id} where id in ${tx(ids)}`;
+		// The page's receipt and comment counts are current; the feed's are from the moment of the swipe.
+		for (const c of charges) {
+			if (!c.txn_id) continue;
+			await tx`
+				update transactions set card_grant_id = ${grant.id}, receipt_count = ${c.receipt_count},
+					receipts_missing = ${c.receipts_missing}, comment_count = ${c.comment_count}
+				where id = ${c.txn_id}
+			`;
+		}
 		await tx`
 			update card_grants set spending_fetched_at = now(), spending_balance_cents = ${grant.balance_cents}
 			where id = ${grant.id}

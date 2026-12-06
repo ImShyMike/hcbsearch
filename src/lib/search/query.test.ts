@@ -42,6 +42,7 @@ describe('parseQuery', () => {
 		expect(parseQuery('is:anonymous').filters).toEqual([{ key: 'is', value: 'anonymous', neg: false }]);
 		expect(parseQuery('is:deleted').filters).toEqual([{ key: 'is', value: 'deleted', neg: false }]);
 		expect(parseQuery('-is:feed').filters).toEqual([{ key: 'is', value: 'feed', neg: true }]);
+		expect(parseQuery('is:missing-receipt').filters).toEqual([{ key: 'is', value: 'missing-receipt', neg: false }]);
 	});
 	test('grant takes a grant id', () => {
 		expect(parseQuery('grant:3OIn1m').filters).toEqual([{ key: 'grant', value: '3OIn1m', neg: false }]);

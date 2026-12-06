@@ -75,6 +75,8 @@ function filterCondition(f: Filter): Fragment {
 					return sql`t.anonymous`;
 				case 'deleted':
 					return sql`t.deleted_at is not null`;
+				case 'missing-receipt':
+					return sql`t.receipts_missing`;
 				case 'feed':
 					return sql`t.source = 'feed'`;
 				default:

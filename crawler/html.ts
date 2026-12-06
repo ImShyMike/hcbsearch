@@ -147,6 +147,24 @@ export interface GrantItemRow {
 	kind: string | null;
 	memo: string | null;
 	amount_cents: number;
+	receipt_count: number;
+	/** HCB shows the receipt badge in warning colors when one is required and missing. */
+	receipts_missing: boolean;
+	comment_count: number;
+}
+
+/**
+ * A ledger row's badges. HCB hides the receipt badge when receipts are optional
+ * and there are none, and the comment badge when there are none.
+ */
+function badges(html: string) {
+	const receipt = /<span aria-label="(\d+) receipts?" class="([^"]*)"/.exec(html);
+	const comments = /<span aria-label="(\d+) comments?"/.exec(html);
+	return {
+		receipt_count: receipt ? Number(receipt[1]) : 0,
+		receipts_missing: receipt ? /\bb--warning\b/.test(receipt[2]) : false,
+		comment_count: comments ? Number(comments[1]) : 0
+	};
 }
 
 /** One page of /grants/:id/spending: the grant's own ledger. */
@@ -160,7 +178,8 @@ export function grantItemRows(html: string): GrantItemRow[] {
 			at,
 			kind: attr(cells[0], 'aria-label'),
 			memo: memo !== undefined ? decodeEntities(memo) || null : cellText(cells[2]) || null,
-			amount_cents: amount
+			amount_cents: amount,
+			...badges(cells[2])
 		};
 	});
 }

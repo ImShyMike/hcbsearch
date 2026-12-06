@@ -636,18 +636,17 @@ export async function crawlCardGrants(limit = 10) {
 const SPENDING_PER = 200;
 
 /**
- * Spending pages for grants that have spent money but whose card we don't know
- * yet. Matching one swipe is enough: linkGrantCards() does the rest once that
- * swipe's card is looked up. Refetched only when the grant's balance moves.
+ * Spending pages for grants that have spent money, refetched when the balance
+ * moves. They tie swipes to the grant (once one swipe's card is looked up,
+ * linkGrantCards() adds the rest) and carry current receipt and comment counts.
  */
 export async function crawlGrantSpending(limit = 60) {
 	if (await htmlPaused('grant-spending'))
 		return { paused: true, grants: 0, charges: 0, matched: 0, denied: 0, failed: 0, cards: 0, swipes: 0 };
 	const grants = await sql<{ id: string; org_id: string; balance_cents: number }[]>`
 		select g.id, g.org_id, g.balance_cents::float8 as balance_cents from card_grants g
-		where g.card_id is null and g.balance_cents < g.amount_cents
+		where g.balance_cents < g.amount_cents
 			and (g.spending_fetched_at is null or g.spending_balance_cents is distinct from g.balance_cents)
-			and not exists (select 1 from transactions t where t.card_grant_id = g.id)
 		order by g.spending_fetched_at nulls first, g.created_at desc
 		limit ${limit}
 	`;
