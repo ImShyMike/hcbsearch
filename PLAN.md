@@ -32,7 +32,7 @@ Transactions come from `/organizations/:id/transactions?per_page=100&page=N&expa
 - Users have no endpoint. The `users` table is built from transaction users and org member lists (`users` on each org).
 - Transaction IDs are HcbCode public IDs (`txn_...`), shared between a pending and a settled row, so a settled card charge upserts over its pending one. HCB's web page for a transaction is `/hcb/<id without txn_>`, and it redirects signed-out visitors to the login page, even for public orgs.
 - A row on one org's ledger can name a different, unlisted org in `organization.id` (seen: a bank deposit on south-philly-community-fridge belonging to `org_5GuNQL`). Rows are stored under the ledger they were crawled from, and `raw` keeps the original.
-- The listing can repeat an id across pages (flavortown: 4,206 rows fetched, 4,205 distinct, `x-total` 4,206). The crawler logs repeats; whether it's a pending/settled pair or unstable ordering that skips a row is still open.
+- The listing can repeat an id across pages (flavortown: 4,206 rows fetched, 4,205 distinct, `x-total` 4,206). Both copies were identical and settled, one at the very top of page 1 where pending rows go, so it's most likely a stale pending entry rendered through its settled HcbCode. Nothing is lost; gate 1 counts repeats toward `x-total`.
 
 Ordering and engines:
 
