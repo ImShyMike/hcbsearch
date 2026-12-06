@@ -313,23 +313,26 @@ const schedules: Schedule[] = [
 		name: 'feed-cards',
 		every: 2 * MIN,
 		async run() {
-			// Looking up every swipe takes hours, so during the first passes only the
-			// unclear ones get a trickle: swipes by someone who also swipes on that
-			// org's ledger, who may hold a normal card and a grant card.
+			// Looking up every swipe takes hours. While the queue is busy with the
+			// first passes, only the unclear ones get a trickle: swipes by someone
+			// who also swipes on that org's ledger, who may hold a normal card and a
+			// grant card. When the queue is quiet the budget is spare (the history
+			// walk is held back by HCB's response times, not the limit), so every
+			// swipe gets looked up, unclear ones first.
 			const early = await firstPassesRunning();
-			if (!early) {
-				const n = await queuedJobs();
-				if (n > BUSY_QUEUE) return `waiting, ${n} jobs queued`;
-			}
+			const n = await queuedJobs();
+			if (!early && n > BUSY_QUEUE) return `waiting, ${n} jobs queued`;
+			const all = !early || n < 50;
+			const unclear = sql`exists (
+				select 1 from transactions l
+				where l.org_id = f.org_id and l.source = 'ledger' and l.user_id = f.user_id and l.type = 'card_charge'
+			)`;
 			const rows = await sql<{ id: string; charge: string | null }[]>`
 				select f.id, f.raw -> 'card_charge' ->> 'id' as charge from transactions f
 				where f.source = 'feed' and f.type = 'card_charge' and f.card_checked_at is null
-					and (${!early} or exists (
-						select 1 from transactions l
-						where l.org_id = f.org_id and l.source = 'ledger' and l.user_id = f.user_id and l.type = 'card_charge'
-					))
-				order by f.date desc nulls last
-				limit ${early ? ((await queuedJobs()) < 50 ? 80 : 40) : Number(process.env.FEED_CARD_LOOKUPS ?? 240)}
+					and (${all} or ${unclear})
+				order by ${unclear} desc, f.date desc nulls last
+				limit ${early ? (all ? 120 : 40) : Number(process.env.FEED_CARD_LOOKUPS ?? 240)}
 			`;
 			let found = 0;
 			await pool(rows, 6, async (r) => {
@@ -347,7 +350,7 @@ const schedules: Schedule[] = [
 			});
 			if (rows.length) await markLedgerDups();
 			if (rows.length) return `${rows.length} card charges looked up, ${found} cards found`;
-			return early ? 'unclear ones done, the rest wait for the first passes' : 'all looked up';
+			return all ? 'all looked up' : 'unclear ones done, the rest wait for a quiet queue';
 		}
 	},
 	{
