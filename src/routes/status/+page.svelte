@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
 	import { count } from '#lib/format.ts';
+	import Ago from '#lib/components/Ago.svelte';
 	let { data } = $props();
 
 	// Live updates: reload every 10s while the tab is visible and focused,
@@ -23,24 +24,6 @@
 		};
 	});
 
-	// "8s ago" keeps counting in the browser. Times are measured on the server's
-	// clock (data.now), carried forward by however long ago that data loaded.
-	let now = $state(Date.now());
-	$effect(() => {
-		const serverNow = new Date(data.now).getTime();
-		const loadedAt = Date.now();
-		now = serverNow;
-		const timer = setInterval(() => (now = serverNow + (Date.now() - loadedAt)), 1000);
-		return () => clearInterval(timer);
-	});
-
-	const ago = (d: Date | null) => {
-		if (!d) return 'never';
-		const s = Math.max(0, Math.round((now - new Date(d).getTime()) / 1000));
-		if (s < 60) return `${s}s ago`;
-		if (s < 3600) return `${Math.round(s / 60)}m ago`;
-		return `${Math.round(s / 3600)}h ago`;
-	};
 	const queued = $derived(data.jobs.reduce((n, j) => n + j.count, 0));
 	// One decimal below 10%, so early progress doesn't read as 0%.
 	const percent = (n: number, of: number | null) => {
@@ -85,7 +68,7 @@
 	<table>
 		<tbody>
 			{#each data.running as r}
-				<tr><td>Running</td><td>{r.kind} {r.slug}</td><td class="muted">started {ago(r.started_at)}</td></tr>
+				<tr><td>Running</td><td>{r.kind} {r.slug}</td><td class="muted">started <Ago at={r.started_at} serverNow={data.now} /></td></tr>
 			{/each}
 			{#each data.jobs as j}
 				<tr><td>Queued</td><td>{count(j.count)} {j.kind}</td><td class="muted">priority {j.priority}</td></tr>
@@ -111,7 +94,7 @@
 <table>
 	<tbody>
 		{#each data.schedules as s}
-			<tr><td>{s.name}</td><td class="muted">{ago(s.last_run_at)}</td><td>{s.last_result ?? ''}</td></tr>
+			<tr><td>{s.name}</td><td class="muted"><Ago at={s.last_run_at} serverNow={data.now} /></td><td>{s.last_result ?? ''}</td></tr>
 		{/each}
 	</tbody>
 </table>
@@ -122,7 +105,7 @@
 		{#each data.runs as r}
 			<tr>
 				<td><a href="/org/{r.slug}">{r.slug}</a></td>
-				<td class="muted">{ago(r.finished_at)}</td>
+				<td class="muted"><Ago at={r.finished_at} serverNow={data.now} /></td>
 				<td>{r.error ? `failed: ${r.error}` : `${count(r.distinct_ids)} ${r.distinct_ids === 1 ? 'transaction' : 'transactions'}, ${r.pages} ${r.pages === 1 ? 'page' : 'pages'}`}</td>
 			</tr>
 		{/each}

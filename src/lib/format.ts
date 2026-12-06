@@ -29,3 +29,24 @@ const CATEGORIES: Record<string, string> = {
 };
 
 export const categoryLabel = (c: string) => CATEGORIES[c] ?? c.replace(/_/g, ' ');
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** The unit an elapsed time is shown in: seconds, then minutes, hours and days. */
+const agoUnit = (ms: number) => (ms < MINUTE ? SECOND : ms < HOUR ? MINUTE : ms < DAY ? HOUR : DAY);
+
+/** "8s ago", "5m ago", "3h ago", "2d ago". Rounds down. */
+export function agoLabel(ms: number) {
+	const unit = agoUnit(Math.max(0, ms));
+	const suffix = unit === SECOND ? 's' : unit === MINUTE ? 'm' : unit === HOUR ? 'h' : 'd';
+	return `${Math.floor(Math.max(0, ms) / unit)}${suffix} ago`;
+}
+
+/** How long until agoLabel(ms) shows something else. */
+export function msUntilAgoChanges(ms: number) {
+	const unit = agoUnit(Math.max(0, ms));
+	return unit - (Math.max(0, ms) % unit);
+}
