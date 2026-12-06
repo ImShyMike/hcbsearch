@@ -1,0 +1,50 @@
+<details>
+	<summary>Search syntax</summary>
+	<table>
+		<tbody>
+			<tr><td><code>pizza</code></td><td>Memo, user, recipient, donor or organization name</td></tr>
+			<tr><td><code>"grant to"</code></td><td>Exact phrase</td></tr>
+			<tr><td><code>memo:uber</code></td><td>Memo only</td></tr>
+			<tr><td><code>user:"zach latta"</code></td><td>User name or <code>usr_</code> ID</td></tr>
+			<tr><td><code>to:airtable</code> <code>from:acme</code></td><td>Recipient, or donor, sponsor or sending organization</td></tr>
+			<tr><td><code>org:hq</code></td><td>Organization slug, name or <code>org_</code> ID</td></tr>
+			<tr><td><code>type:donation</code></td><td>card_charge, transfer, donation, invoice, ach_transfer, wise_transfer, card_grant and more</td></tr>
+			<tr><td><code>amount:50</code> <code>amount:&gt;50</code> <code>amount:10..100</code></td><td>Dollars, ignoring sign</td></tr>
+			<tr><td><code>after:2026-11-01</code> <code>before:2026</code> <code>on:2026-11</code></td><td>Date, inclusive</td></tr>
+			<tr><td><code>is:pending</code> <code>is:income</code> <code>is:expense</code></td><td>Status or direction</td></tr>
+			<tr><td><code>has:receipt</code> <code>has:comments</code> <code>tag:food</code></td><td>Receipts, comments, tags</td></tr>
+			<tr><td><code>-type:transfer</code></td><td>Leaves out matches</td></tr>
+		</tbody>
+	</table>
+	<p>Repeating <code>org:</code>, <code>user:</code>, <code>type:</code>, <code>to:</code>, <code>from:</code>, <code>memo:</code> or <code>tag:</code> matches any of the values. Everything else must all match.</p>
+</details>
+
+<style>
+	details {
+		margin-top: 0.4rem;
+		font-size: 0.85rem;
+		color: var(--muted);
+	}
+	summary {
+		cursor: pointer;
+		width: fit-content;
+	}
+	table {
+		margin-top: 0.5rem;
+		border-collapse: collapse;
+	}
+	td {
+		padding: 0.2rem 1rem 0.2rem 0;
+		vertical-align: top;
+	}
+	td:first-child {
+		white-space: nowrap;
+	}
+	code {
+		font-size: 0.8rem;
+		color: var(--text);
+	}
+	p {
+		margin: 0.5rem 0 0;
+	}
+</style>

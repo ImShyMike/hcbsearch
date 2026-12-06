@@ -1,0 +1,49 @@
+:root {
+	--text: #1f2328;
+	--muted: #59636e;
+	--border: #e5e8eb;
+	--border-strong: #d1d9e0;
+	--accent: #d7baff;
+	--accent-ink: #3f0a87;
+	--green: #1a7f37;
+	color: var(--text);
+	background: #fbfbfc;
+	font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+	font-size: 15px;
+	line-height: 1.45;
+}
+
+body {
+	margin: 0;
+}
+
+header {
+	display: flex;
+	align-items: baseline;
+	gap: 1rem;
+	padding: 0.9rem 1.5rem;
+	border-bottom: 1px solid var(--border);
+	background: white;
+}
+
+header .name {
+	font-weight: 700;
+	font-size: 1.05rem;
+	color: var(--text);
+	text-decoration: none;
+}
+
+header .note {
+	color: var(--muted);
+	font-size: 0.85rem;
+}
+
+main {
+	max-width: 1280px;
+	margin: 0 auto;
+	padding: 1.25rem 1.5rem 3rem;
+}
+
+a {
+	color: var(--accent-ink);
+}

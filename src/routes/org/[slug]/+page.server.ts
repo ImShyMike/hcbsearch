@@ -1,0 +1,40 @@
+import { error } from '@sveltejs/kit';
+import { sql } from '#lib/server/db.ts';
+import { readParams, search } from '#lib/server/search.ts';
+import type { PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ params, url }) => {
+	const [org] = await sql<
+		{
+			id: string;
+			slug: string;
+			name: string;
+			category: string | null;
+			website: string | null;
+			logo: string | null;
+			frozen: boolean | null;
+			stale: boolean;
+			balance_cents: number | null;
+			total_raised_cents: number | null;
+			txn_total: number | null;
+			txn_crawled_at: Date | null;
+			created_at: Date | null;
+		}[]
+	>`
+		select id, slug, name, category, website, logo, frozen, stale,
+			balance_cents::float8 as balance_cents, total_raised_cents::float8 as total_raised_cents,
+			txn_total, txn_crawled_at, created_at
+		from orgs where slug = ${params.slug} or id = ${params.slug}
+	`;
+	if (!org) error(404, 'Organization not found');
+
+	const [members, result] = await Promise.all([
+		sql<{ id: string; full_name: string | null }[]>`
+			select u.id, u.full_name from org_members m join users u on u.id = m.user_id
+			where m.org_id = ${org.id} order by u.full_name
+		`,
+		search(readParams(url), [sql`t.org_id = ${org.id}`])
+	]);
+
+	return { org, members: [...members], result };
+};

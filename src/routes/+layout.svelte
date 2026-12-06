@@ -1,0 +1,12 @@
+<script lang="ts">
+	import '../app.css';
+	let { children } = $props();
+</script>
+
+<header>
+	<a href="/" class="name">HCB Search</a>
+	<span class="note">Public Hack Club organizations on HCB</span>
+</header>
+<main>
+	{@render children()}
+</main>
