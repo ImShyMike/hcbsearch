@@ -37,8 +37,8 @@ Transactions come from `/organizations/:id/transactions?per_page=100&page=N&expa
 Other endpoints (stored too, see `objects` and `activities` below):
 
 - Each org has eleven list endpoints besides transactions: `cards, transfers, invoices, donations, ach_transfers, checks, wire_transfers, wise_transfers, check_deposits, reimbursed_expenses, hcb_fees` (`card_charges` repeats the transactions). They include records that never became a transaction, like canceled transfers and unpaid invoices, plus cards and their owners, which the transaction listing doesn't have. There are no public endpoints for card grants, sponsors, tags or followers.
-- An org's `/transfers` list shows `source_organization` only sometimes and leaves out at least some of its outgoing transfers, so it can't replace the per-transfer lookups. The same transfer can be listed under both orgs.
-- A record's `transaction.id` doesn't always match the id the org's ledger uses for the same row (`xfr_2RseQ7K` names `txn_brHQr6m`, the ledger has `txn_evHqv2P`), so records are matched to transactions by `txn_id` or by the transaction's `linked_id`.
+- An org's `/transfers` list shows `source_organization` only sometimes and leaves out at least some of its outgoing transfers, so it can't replace the per-transfer lookups. Records are keyed by (id, org_id) in case one shows up under both orgs.
+- A record's `transaction.id` doesn't always match the id the org's ledger uses for the same row (`xfr_2RseQ7K` names `txn_brHQr6m`, the ledger has `txn_evHqv2P`), and for a transfer it can be the other org's row, so records are matched to a transaction on the same org by `txn_id` or by the transaction's `linked_id`.
 - `amount_cents` signs differ by kind (ACH out is positive, reimbursements negative), so records show amounts without a sign.
 - `/activities` events: id, key (`disbursement.create`, `raw_pending_stripe_transaction.create`...), created_at, and optional organization, user and transaction.
 
@@ -98,7 +98,7 @@ Quotes group words: `user:"zach latta"`. Results show totals for the current que
 | discover | 10 minutes | up to 90 | Look up 60 unpaired transfers (skipped while the queue is busy) and fetch up to 30 new org ids |
 | unlisted | day | 1 per org | Refresh unlisted orgs directly |
 | activity history | non-stop | 30 per run | Walk `/activities` (410k events, 4,100 pages) once, newest first, 3 pages in flight, storing every event and noting org ids we don't have. Deep pages take HCB ~13s (offset paging), so the whole walk takes about 3 to 4 hours. Skipped while the queue is busy. |
-| objects | 10 minutes | 11+ per org | Queue up to 40 orgs whose records are missing or a week old (priority 5, so these run only when nothing else is queued, and they don't count toward "busy"). Each job fetches all eleven per-org endpoints, marks records it didn't see as deleted when that list's `x-total` matched, and notes other org ids for discovery. The first pass is about 80k requests, roughly half a day once the backfill is done. |
+| objects | 10 minutes | 11+ per org | Top the queue up to 150 orgs whose records are missing or a week old (priority 5, so these run only when nothing else is queued, and they don't count toward "busy"). Each job fetches all eleven per-org endpoints, marks records it didn't see as deleted when that list's `x-total` matched, and notes other org ids for discovery. The first pass is about 80k requests, most of a day once the backfill is done. |
 | link | 2 minutes | 0 | Pair transfers when a crawl finished |
 
 A full crawl skips its trailing `x-total` check on single-page orgs, and marks the org's rows it didn't see as deleted (`deleted_at`; they stay searchable with `is:deleted` and get unmarked if HCB lists them again), but only when distinct ids plus repeats equal an `x-total` that held still during the crawl.
