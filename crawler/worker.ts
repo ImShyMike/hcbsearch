@@ -111,6 +111,9 @@ const schedules: Schedule[] = [
 			for (let page = 1; page <= 3; page++) {
 				const res = await getPage<ApiActivity>('/activities', { page, per_page: 50 });
 				txnIds.push(...(await upsertActivities(res.items)).txnIds);
+				if (page === 1 && res.total !== null) {
+					await sql`update scheduler_state set total = ${res.total} where name = 'activity-history'`;
+				}
 				const fresh = res.items.filter((a) => !cursor || a.created_at > cursor);
 				for (const a of fresh) {
 					if (!newest || a.created_at > newest) newest = a.created_at;
@@ -225,6 +228,7 @@ const schedules: Schedule[] = [
 				if (page > totalPages) return;
 				const res = await getPage<ApiActivity>('/activities', { page, per_page: 100 });
 				totalPages = res.totalPages ?? 0;
+				if (res.total !== null) await sql`update scheduler_state set total = ${res.total} where name = 'activity-history'`;
 				const r = await upsertActivities(res.items);
 				stored += r.stored;
 				for (const id of r.txnIds) txnIds.add(id);

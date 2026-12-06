@@ -10,7 +10,10 @@
 		return `${Math.round(s / 3600)}h ago`;
 	};
 	const queued = $derived(data.jobs.reduce((n, j) => n + j.count, 0));
-	const pct = $derived(data.orgs.total ? Math.floor((data.orgs.crawled / data.orgs.total) * 100) : 0);
+	const percent = (n: number, of: number | null) => (of ? Math.min(100, Math.floor((n / of) * 100)) : 0);
+	const pct = $derived(percent(data.orgs.crawled, data.orgs.total));
+	const feedPct = $derived(percent(data.extra.activities, data.extra.feed_total));
+	const recordsPct = $derived(percent(data.extra.objects_crawled, data.orgs.total));
 </script>
 
 <svelte:head><title>Status · HCB Search</title></svelte:head>
@@ -23,10 +26,19 @@
 	{count(data.orgs.unlisted)} unlisted organizations found, {count(data.orgs.stale)} gone private.
 </p>
 <p>
-	{count(data.extra.activities)} activity feed events stored.
-	{count(data.extra.records)} HCB records ({count(data.extra.cards)} of them cards) from
-	{count(data.extra.objects_crawled)} organizations.
+	{count(data.extra.activities)}{#if data.extra.feed_total}{` of ${count(data.extra.feed_total)}`}{/if} activity feed events stored ({feedPct}%).
 </p>
+<div class="bar" role="progressbar" aria-valuenow={feedPct} aria-valuemin={0} aria-valuemax={100}>
+	<div style="width: {feedPct}%"></div>
+</div>
+
+<p>
+	Records fetched for {count(data.extra.objects_crawled)} of {count(data.orgs.total)} organizations ({recordsPct}%):
+	{count(data.extra.records)} HCB records, {count(data.extra.cards)} of them cards.
+</p>
+<div class="bar" role="progressbar" aria-valuenow={recordsPct} aria-valuemin={0} aria-valuemax={100}>
+	<div style="width: {recordsPct}%"></div>
+</div>
 <div class="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
 	<div style="width: {pct}%"></div>
 </div>
@@ -74,7 +86,7 @@
 			<tr>
 				<td><a href="/org/{r.slug}">{r.slug}</a></td>
 				<td class="muted">{ago(r.finished_at)}</td>
-				<td>{r.error ? `failed: ${r.error}` : `${count(r.distinct_ids)} transactions, ${r.pages} ${r.pages === 1 ? 'page' : 'pages'}`}</td>
+				<td>{r.error ? `failed: ${r.error}` : `${count(r.distinct_ids)} ${r.distinct_ids === 1 ? 'transaction' : 'transactions'}, ${r.pages} ${r.pages === 1 ? 'page' : 'pages'}`}</td>
 			</tr>
 		{/each}
 	</tbody>

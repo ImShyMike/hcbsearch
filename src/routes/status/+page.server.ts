@@ -15,8 +15,9 @@ export const load: PageServerLoad = async () => {
 				(select count(*)::int from transactions where deleted_at is not null) as deleted,
 				(select coalesce(sum(txn_total), 0)::int from orgs where not stale) as expected
 		`,
-		sql<{ activities: number; records: number; cards: number; objects_crawled: number }[]>`
+		sql<{ activities: number; feed_total: number | null; records: number; cards: number; objects_crawled: number }[]>`
 			select (select count(*)::int from activities) as activities,
+				(select total from scheduler_state where name = 'activity-history') as feed_total,
 				(select count(*)::int from objects where deleted_at is null) as records,
 				(select count(*)::int from objects where deleted_at is null and kind = 'card') as cards,
 				(select count(*)::int from orgs where not stale and objects_crawled_at is not null) as objects_crawled
