@@ -1,3 +1,4 @@
+import type { TransactionSql } from 'postgres';
 import { sql } from '../src/lib/server/db';
 import {
 	activityRow,
@@ -276,37 +277,63 @@ export async function linkTransfers() {
 }
 
 /**
- * Replaces an org's export rows and matches them to its ledger rows one to one
- * by date, amount and memo (both come from the same HCB code), then copies
- * categories onto the matched transactions.
+ * Replaces an org's export rows, then matches them to its ledger rows.
  */
 export async function storeExportRows(orgId: string, rows: ReturnType<typeof exportRows>) {
 	return sql.begin(async (tx) => {
 		await tx`delete from export_rows where org_id = ${orgId}`;
 		for (let i = 0; i < rows.length; i += 1000) await tx`insert into export_rows ${tx(rows.slice(i, i + 1000))}`;
-		await tx`
-			with e as (
-				select n, date, amount_cents, coalesce(memo, '') as memo,
-					row_number() over (partition by date, amount_cents, coalesce(memo, '') order by n) as rk
-				from export_rows where org_id = ${orgId}
-			), t as (
-				select id, date, amount_cents, coalesce(memo, '') as memo,
-					row_number() over (partition by date, amount_cents, coalesce(memo, '') order by id) as rk
-				from transactions where org_id = ${orgId} and source = 'ledger' and deleted_at is null
-			)
-			update export_rows x set txn_id = t.id
-			from e join t using (date, amount_cents, memo, rk)
-			where x.org_id = ${orgId} and x.n = e.n
-		`;
-		const res = await tx`
-			update transactions t set category_slug = x.category_slug, category_label = x.category_label
-			from export_rows x
-			where x.org_id = ${orgId} and x.txn_id = t.id
-				and (t.category_slug is distinct from x.category_slug or t.category_label is distinct from x.category_label)
-		`;
-		const [m] = await tx<{ matched: number }[]>`
-			select count(txn_id)::int as matched from export_rows where org_id = ${orgId}
-		`;
-		return { rows: rows.length, matched: m.matched, categorized: res.count };
+		return { rows: rows.length, ...(await matchExportRows(tx, orgId)) };
 	});
+}
+
+/**
+ * Export rows are single money movements; v3 transactions are whole HCB codes.
+ * Pass 1 matches one to one by date, amount and memo. Pass 2 attaches what's
+ * left (a donation's payout and fee rows, say) to a still-unmatched ledger row
+ * with the same memo and sign within 5 days. Categories come from the biggest
+ * row of each transaction.
+ */
+export async function matchExportRows(tx: TransactionSql, orgId: string) {
+	await tx`update export_rows set txn_id = null where org_id = ${orgId}`;
+	await tx`
+		with e as (
+			select n, date, amount_cents, coalesce(memo, '') as memo,
+				row_number() over (partition by date, amount_cents, coalesce(memo, '') order by n) as rk
+			from export_rows where org_id = ${orgId}
+		), t as (
+			select id, date, amount_cents, coalesce(memo, '') as memo,
+				row_number() over (partition by date, amount_cents, coalesce(memo, '') order by id) as rk
+			from transactions where org_id = ${orgId} and source = 'ledger' and deleted_at is null
+		)
+		update export_rows x set txn_id = t.id
+		from e join t using (date, amount_cents, memo, rk)
+		where x.org_id = ${orgId} and x.n = e.n
+	`;
+	await tx`
+		update export_rows x set txn_id = (
+			select t.id from transactions t
+			where t.org_id = x.org_id and t.source = 'ledger' and t.deleted_at is null
+				and t.memo = x.memo and sign(t.amount_cents) = sign(x.amount_cents)
+				and t.date between x.date - 5 and x.date + 5
+				and not exists (select 1 from export_rows y where y.org_id = x.org_id and y.txn_id = t.id)
+			order by abs(t.date - x.date), t.id
+			limit 1
+		)
+		where x.org_id = ${orgId} and x.txn_id is null and x.memo is not null
+	`;
+	const res = await tx`
+		update transactions t set category_slug = x.category_slug, category_label = x.category_label
+		from (
+			select distinct on (txn_id) txn_id, category_slug, category_label from export_rows
+			where org_id = ${orgId} and txn_id is not null
+			order by txn_id, abs(amount_cents) desc
+		) x
+		where x.txn_id = t.id
+			and (t.category_slug is distinct from x.category_slug or t.category_label is distinct from x.category_label)
+	`;
+	const [m] = await tx<{ matched: number }[]>`
+		select count(txn_id)::int as matched from export_rows where org_id = ${orgId}
+	`;
+	return { matched: m.matched, categorized: res.count };
 }
