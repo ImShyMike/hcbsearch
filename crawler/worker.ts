@@ -5,10 +5,12 @@
 //   unlisted      daily      refresh orgs found outside the list
 //   hot           every 60s  read /activities, queue a recent crawl for orgs that changed
 //   count check   every 5m   100 orgs per round (~6h cycle), compare x-total to what we store;
-//                            paused while the queue is busy (e.g. during the backfill)
+//                            paused while the queue is busy (e.g. during the backfill) and
+//                            until the history walk and first records pass finish
 //   rescan        daily      last 30 days for orgs with recent activity, to catch settled
 //                            amounts and edited memos
-//   discover      every 10m  find transparent orgs that aren't listed
+//   discover      every 10m  find transparent orgs that aren't listed (transfer lookups paused
+//                            like count checks)
 //   activity      non-stop   walk the activity feed's history once, storing every event (and
 //   history                  exact transaction times), 30 pages per run with 3 in flight;
 //                            paused while the queue is busy
@@ -49,6 +51,19 @@ const isoDaysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).to
 async function queuedJobs() {
 	const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from jobs where kind <> 'objects'`;
 	return n;
+}
+
+/**
+ * True while the activity history walk or the first records pass is still
+ * going. Count checks and transfer lookups wait until then, so those two get
+ * the whole request budget; the hot loop still catches new activity.
+ */
+async function firstPassesRunning() {
+	const [{ running }] = await sql<{ running: boolean }[]>`
+		select coalesce((select cursor from scheduler_state where name = 'activity-history'), '') <> 'done'
+			or exists (select 1 from orgs where not stale and objects_crawled_at is null) as running
+	`;
+	return running;
 }
 
 /** Remembers org ids we don't have, for discovery to look up. */
@@ -146,6 +161,7 @@ const schedules: Schedule[] = [
 		async run() {
 			const n = await queuedJobs();
 			if (n > BUSY_QUEUE) return `skipped, ${n} jobs queued`;
+			if (await firstPassesRunning()) return 'skipped until the history walk and first records pass finish';
 			const orgs = await sql<{ id: string; slug: string; stored: number; repeats: number; count_mismatches: number }[]>`
 				select o.id, o.slug, o.count_mismatches,
 					(select count(*)::int from transactions t where t.org_id = o.id and t.deleted_at is null) as stored,
@@ -198,7 +214,8 @@ const schedules: Schedule[] = [
 			// While the backfill runs, most transfers are unpaired only because the
 			// other org isn't crawled yet, so skip the per-transfer lookups.
 			const n = await queuedJobs();
-			const r = await discover(Number(process.env.DISCOVER_TRANSFERS ?? 60), n <= BUSY_QUEUE);
+			const lookups = n <= BUSY_QUEUE && !(await firstPassesRunning());
+			const r = await discover(Number(process.env.DISCOVER_TRANSFERS ?? 60), lookups);
 			return `${r.transfersChecked} transfers looked up, ${r.newRefs} new org ids, ${r.orgsAdded} unlisted orgs added`;
 		}
 	},

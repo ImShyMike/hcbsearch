@@ -93,9 +93,9 @@ Quotes group words: `user:"zach latta"`. Results show totals for the current que
 | --- | --- | --- | --- |
 | org list | hour | 74 | Refresh listed orgs, re-check orgs that left the list, queue a full crawl (priority 10) for any org never crawled. The first run is the backfill. |
 | hot | minute | 1 to 3 | Read `/activities`, queue a recent crawl (priority 100, last 3 days) for orgs that changed |
-| count check | 5 minutes | 100 | ~6h cycle over all crawled orgs, skipped while the queue has 20+ jobs. A mismatch first queues a 30-day recent crawl; a second mismatch in a row queues a full crawl. |
+| count check | 5 minutes | 100 | ~6h cycle over all crawled orgs, skipped while the queue has 20+ jobs or until the history walk and first records pass finish. A mismatch first queues a 30-day recent crawl; a second mismatch in a row queues a full crawl. |
 | rescan | day | varies | Recent crawl of the last 30 days for orgs with transactions in that window (priority 20) |
-| discover | 10 minutes | up to 90 | Look up 60 unpaired transfers (skipped while the queue is busy) and fetch up to 30 new org ids |
+| discover | 10 minutes | up to 90 | Look up 60 unpaired transfers (skipped while the queue is busy or the first passes run) and fetch up to 30 new org ids |
 | unlisted | day | 1 per org | Refresh unlisted orgs directly |
 | activity history | non-stop | 30 per run | Walk `/activities` (410k events, 4,100 pages) once, newest first, 3 pages in flight, storing every event and noting org ids we don't have. Deep pages take HCB ~13s (offset paging), so the whole walk takes about 3 to 4 hours. Skipped while the queue is busy. |
 | objects | 10 minutes | 11+ per org | Top the queue up to 150 orgs whose records are missing or a week old (priority 5, so these run only when nothing else is queued, and they don't count toward "busy"). Each job fetches the per-org endpoints that can have records (orgs with no transactions: only cards and invoices, the only kinds found in 40 sampled orgs like that; otherwise donations, fees and reimbursements only when the org has that type of transaction, since none showed up without one in the first 433 orgs), marks records it didn't see as deleted when that list's `x-total` matched, and notes other org ids for discovery. The first pass is about 50k requests. |
