@@ -7,6 +7,10 @@
 
 <svelte:head><title>{t.memo || t.id} · HCB Search</title></svelte:head>
 
+{#if t.deleted_at}
+	<p class="removed">HCB no longer lists this transaction. It was last seen {when(t.last_seen_at)} and marked removed {when(t.deleted_at)}.</p>
+{/if}
+
 <p class="crumb"><a href="/org/{t.org_slug}">{t.org_name}</a></p>
 <h1>{t.memo || '(no memo)'}</h1>
 <p class="amount" class:income={t.amount_cents > 0}>
@@ -81,6 +85,13 @@
 </p>
 
 <style>
+	.removed {
+		margin: 0 0 1rem;
+		padding: 0.5rem 0.75rem;
+		background: #fff8e1;
+		border: 1px solid #ecd58a;
+		border-radius: 6px;
+	}
 	.crumb {
 		margin: 0;
 		color: var(--muted);

@@ -38,8 +38,9 @@ describe('parseQuery', () => {
 		expect(q.filters).toEqual([]);
 		expect(q.errors).toHaveLength(4);
 	});
-	test('is:anonymous is a valid filter', () => {
+	test('is:anonymous and is:deleted are valid filters', () => {
 		expect(parseQuery('is:anonymous').filters).toEqual([{ key: 'is', value: 'anonymous', neg: false }]);
+		expect(parseQuery('is:deleted').filters).toEqual([{ key: 'is', value: 'deleted', neg: false }]);
 	});
 	test('a quoted phrase is one term', () => {
 		expect(parseQuery('"grant to"').terms).toEqual([{ text: 'grant to', neg: false }]);

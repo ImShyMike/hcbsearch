@@ -19,7 +19,7 @@
 
 <p>
 	{count(data.orgs.crawled)} of {count(data.orgs.total)} organizations crawled ({pct}%),
-	{count(data.txns.total)} transactions stored.
+	{count(data.txns.total)} transactions stored{#if data.txns.deleted}, plus {count(data.txns.deleted)} HCB has removed{/if}.
 	{count(data.orgs.unlisted)} unlisted organizations found, {count(data.orgs.stale)} gone private.
 </p>
 <div class="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>

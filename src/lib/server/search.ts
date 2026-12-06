@@ -68,6 +68,8 @@ function filterCondition(f: Filter): Fragment {
 					return sql`t.amount_cents > 0`;
 				case 'anonymous':
 					return sql`t.anonymous`;
+				case 'deleted':
+					return sql`t.deleted_at is not null`;
 				default:
 					return sql`t.amount_cents < 0`;
 			}
@@ -89,6 +91,10 @@ function or(parts: Fragment[]): Fragment {
 
 export function buildWhere(q: ParsedQuery, scope: Fragment[] = []): Fragment {
 	const parts: Fragment[] = [...scope];
+
+	// Rows HCB removed stay hidden unless the query asks for is:deleted.
+	const wantsDeleted = q.filters.some((f) => f.key === 'is' && f.value.toLowerCase() === 'deleted' && !f.neg);
+	if (!wantsDeleted) parts.push(sql`t.deleted_at is null`);
 
 	for (const term of q.terms) {
 		const p = like(term.text);
@@ -144,6 +150,7 @@ export interface ResultRow {
 	tags: string[];
 	receipt_count: number;
 	comment_count: number;
+	deleted: boolean;
 	org_id: string;
 	org_slug: string;
 	org_name: string;
@@ -167,7 +174,7 @@ export async function search(params: SearchParams, scope: Fragment[] = []) {
 		sql<ResultRow[]>`
 			select t.id, t.date::text, t.amount_cents::float8 as amount_cents, t.memo, t.type, t.pending, t.user_id, t.user_name,
 				t.beneficiary, t.donor, t.tags, t.receipt_count, t.comment_count,
-				t.org_id, o.slug as org_slug, o.name as org_name
+				t.deleted_at is not null as deleted, t.org_id, o.slug as org_slug, o.name as org_name
 			from ${from} where ${where}
 			order by ${order}
 			limit ${PAGE_SIZE} offset ${(params.page - 1) * PAGE_SIZE}
