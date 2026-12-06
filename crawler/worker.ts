@@ -265,11 +265,13 @@ const schedules: Schedule[] = [
 			let stored = 0;
 			const txnIds = new Set<string>();
 			const orgIds = new Set<string>();
+			let skipped = 0;
 			await pool(pages, Number(process.env.ACTIVITY_CONCURRENCY ?? 4), async (page) => {
 				if (page > totalPages) return;
-				const res = await getPage<ApiActivity>('/activities', { page, per_page: perPage });
-				totalPages = res.totalPages ?? 0;
-				total = res.total;
+				const res = await activitiesPage(page, perPage);
+				if (res.totalPages !== null) totalPages = res.totalPages;
+				if (res.total !== null) total = res.total;
+				skipped += res.skipped;
 				if (res.total !== null) await sql`update scheduler_state set total = ${res.total} where name = 'activity-history'`;
 				const r = await upsertActivities(res.items);
 				stored += r.stored;
@@ -282,7 +284,7 @@ const schedules: Schedule[] = [
 			const nextOffset = (nextPage - 1) * perPage;
 			await sql`update scheduler_state set cursor = ${done ? 'done' : `offset:${nextOffset}`} where name = 'activity-history'`;
 			const applied = await applyActivityTimes([...txnIds]);
-			return `${done ? 'finished' : `up to event ${nextOffset} of ${total ?? '?'}`}, ${stored} events stored, ${applied} times applied`;
+			return `${done ? 'finished' : `up to event ${nextOffset} of ${total ?? '?'}`}, ${stored} events stored, ${applied} times applied${skipped ? `, ${skipped} skipped (HCB can't show them)` : ''}`;
 		}
 	},
 	{
@@ -446,6 +448,40 @@ const schedules: Schedule[] = [
 		}
 	}
 ];
+
+/**
+ * One page of the activity feed. Now and then HCB can't render one activity
+ * and the whole page fails (a 4xx, or a redirect to its login page). Then the
+ * page is fetched again as pages of 10, and a failing 10 as pages of 1, so only
+ * the broken activities are skipped.
+ */
+async function activitiesPage(
+	page: number,
+	perPage: number
+): Promise<{ items: ApiActivity[]; total: number | null; totalPages: number | null; skipped: number }> {
+	try {
+		return { ...(await getPage<ApiActivity>('/activities', { page, per_page: perPage })), skipped: 0 };
+	} catch (err) {
+		const unrenderable = (err instanceof HttpError && err.status < 500) || err instanceof SyntaxError;
+		if (!unrenderable) throw err;
+		const offset = (page - 1) * perPage;
+		if (perPage === 1) {
+			log(`activity-history: skipped the activity at offset ${offset} (${(err as Error).message})`);
+			return { items: [], total: null, totalPages: null, skipped: 1 };
+		}
+		const smaller = perPage > 10 && perPage % 10 === 0 ? 10 : 1;
+		const out = { items: [] as ApiActivity[], total: null as number | null, totalPages: null, skipped: 0 };
+		for (let o = offset; o < offset + perPage; o += smaller) {
+			const r = await activitiesPage(o / smaller + 1, smaller);
+			out.items.push(...r.items);
+			out.skipped += r.skipped;
+			out.total ??= r.total;
+			// A short page that didn't skip anything is the end of the feed.
+			if (r.items.length + r.skipped < smaller) break;
+		}
+		return out;
+	}
+}
 
 const runningSchedules = new Set<string>();
 
