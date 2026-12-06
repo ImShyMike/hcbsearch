@@ -1,0 +1,214 @@
+import type { Fragment } from 'postgres';
+import { sql } from './db';
+import { parseAmount, parseDateRange, parseQuery, type Filter, type FilterKey, type ParsedQuery } from '../search/query';
+
+export const PAGE_SIZE = 50;
+
+export const SORTS = {
+	date: sql`t.date`,
+	amount: sql`abs(t.amount_cents)`,
+	org: sql`o.name`,
+	user: sql`t.user_name`,
+	memo: sql`t.memo`
+} as const;
+export type SortKey = keyof typeof SORTS;
+export const isSortKey = (s: string | null): s is SortKey => s !== null && s in SORTS;
+
+// Positive filters with these keys are OR'd together (`type:donation type:invoice`).
+// Everything else is AND'd.
+const OR_KEYS: FilterKey[] = ['org', 'user', 'type', 'to', 'from', 'tag', 'memo'];
+
+const like = (s: string) => `%${s.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
+
+function filterCondition(f: Filter): Fragment {
+	const v = f.value;
+	switch (f.key) {
+		case 'memo':
+			return sql`t.memo ilike ${like(v)}`;
+		case 'user':
+			return v.startsWith('usr_') ? sql`t.user_id = ${v}` : sql`t.user_name ilike ${like(v)}`;
+		case 'to':
+			return sql`t.beneficiary ilike ${like(v)}`;
+		case 'from':
+			return sql`t.donor ilike ${like(v)}`;
+		case 'org':
+			if (v.startsWith('org_')) return sql`t.org_id = ${v}`;
+			// An exact slug wins; otherwise match on the org's name.
+			return sql`(o.slug = ${v.toLowerCase()} or (
+				not exists (select 1 from orgs x where x.slug = ${v.toLowerCase()}) and o.name ilike ${like(v)}
+			))`;
+		case 'type':
+			return ['unknown', 'none', 'other'].includes(v.toLowerCase())
+				? sql`t.type is null`
+				: sql`t.type = ${v.toLowerCase()}`;
+		case 'tag':
+			return sql`exists (select 1 from unnest(t.tags) tag where tag ilike ${like(v)})`;
+		case 'amount': {
+			const r = parseAmount(v)!;
+			const parts: Fragment[] = [];
+			if (r.min !== null) parts.push(sql`abs(t.amount_cents) >= ${r.min}`);
+			if (r.max !== null) parts.push(sql`abs(t.amount_cents) <= ${r.max}`);
+			return and(parts);
+		}
+		case 'after':
+			return sql`t.date >= ${parseDateRange(v)!.start}::date`;
+		case 'before':
+			return sql`t.date <= ${parseDateRange(v)!.end}::date`;
+		case 'on': {
+			const r = parseDateRange(v)!;
+			return sql`t.date between ${r.start}::date and ${r.end}::date`;
+		}
+		case 'is':
+			switch (v.toLowerCase()) {
+				case 'pending':
+					return sql`t.pending`;
+				case 'settled':
+					return sql`not t.pending`;
+				case 'income':
+					return sql`t.amount_cents > 0`;
+				default:
+					return sql`t.amount_cents < 0`;
+			}
+		case 'has':
+			if (v.toLowerCase().startsWith('receipt')) return sql`t.receipt_count > 0`;
+			if (v.toLowerCase().startsWith('comment')) return sql`t.comment_count > 0`;
+			return sql`cardinality(t.tags) > 0`;
+	}
+}
+
+function and(parts: Fragment[]): Fragment {
+	if (!parts.length) return sql`true`;
+	return parts.reduce((acc, p) => sql`${acc} and ${p}`);
+}
+
+function or(parts: Fragment[]): Fragment {
+	return parts.reduce((acc, p) => sql`${acc} or ${p}`);
+}
+
+export function buildWhere(q: ParsedQuery, scope: Fragment[] = []): Fragment {
+	const parts: Fragment[] = [...scope];
+
+	for (const term of q.terms) {
+		const p = like(term.text);
+		const cond = sql`(t.search_text ilike ${p} or o.name ilike ${p})`;
+		parts.push(term.neg ? sql`not ${cond}` : cond);
+	}
+
+	const grouped = new Map<FilterKey, Fragment[]>();
+	for (const f of q.filters) {
+		const cond = sql`(${filterCondition(f)})`;
+		if (f.neg) {
+			parts.push(sql`not coalesce(${cond}, false)`);
+		} else if (OR_KEYS.includes(f.key)) {
+			grouped.set(f.key, [...(grouped.get(f.key) ?? []), cond]);
+		} else {
+			parts.push(cond);
+		}
+	}
+	for (const conds of grouped.values()) parts.push(sql`(${or(conds)})`);
+
+	return and(parts);
+}
+
+export interface SearchParams {
+	q: string;
+	sort: SortKey;
+	dir: 'asc' | 'desc';
+	page: number;
+}
+
+export function readParams(url: URL): SearchParams {
+	const sort = url.searchParams.get('sort');
+	const page = Number(url.searchParams.get('page') ?? 1);
+	return {
+		q: url.searchParams.get('q') ?? '',
+		sort: isSortKey(sort) ? sort : 'date',
+		dir: url.searchParams.get('dir') === 'asc' ? 'asc' : 'desc',
+		page: Number.isInteger(page) && page > 0 ? Math.min(page, 1000) : 1
+	};
+}
+
+export interface ResultRow {
+	id: string;
+	date: string | null;
+	amount_cents: number;
+	memo: string | null;
+	type: string | null;
+	pending: boolean;
+	user_id: string | null;
+	user_name: string | null;
+	beneficiary: string | null;
+	donor: string | null;
+	tags: string[];
+	receipt_count: number;
+	comment_count: number;
+	org_id: string;
+	org_slug: string;
+	org_name: string;
+}
+
+export interface Facet {
+	value: string;
+	label: string;
+	count: number;
+	cents: number;
+}
+
+export async function search(params: SearchParams, scope: Fragment[] = []) {
+	const parsed = parseQuery(params.q);
+	const where = buildWhere(parsed, scope);
+	const from = sql`transactions t join orgs o on o.id = t.org_id`;
+	const dir = params.dir === 'asc' ? sql`asc` : sql`desc`;
+	const order = sql`${SORTS[params.sort]} ${dir} nulls last, t.date desc nulls last, t.id`;
+
+	const [rows, [totals], byOrg, byType, byUser, byMonth] = await Promise.all([
+		sql<ResultRow[]>`
+			select t.id, t.date::text, t.amount_cents::float8 as amount_cents, t.memo, t.type, t.pending, t.user_id, t.user_name,
+				t.beneficiary, t.donor, t.tags, t.receipt_count, t.comment_count,
+				t.org_id, o.slug as org_slug, o.name as org_name
+			from ${from} where ${where}
+			order by ${order}
+			limit ${PAGE_SIZE} offset ${(params.page - 1) * PAGE_SIZE}
+		`,
+		sql<{ count: number; net: number; income: number; expense: number }[]>`
+			select count(*)::int as count,
+				coalesce(sum(t.amount_cents), 0)::float8 as net,
+				coalesce(sum(t.amount_cents) filter (where t.amount_cents > 0), 0)::float8 as income,
+				coalesce(sum(t.amount_cents) filter (where t.amount_cents < 0), 0)::float8 as expense
+			from ${from} where ${where}
+		`,
+		sql<Facet[]>`
+			select o.slug as value, o.name as label, count(*)::int as count, sum(t.amount_cents)::float8 as cents
+			from ${from} where ${where}
+			group by o.slug, o.name order by count(*) desc limit 8
+		`,
+		sql<Facet[]>`
+			select coalesce(t.type, 'unknown') as value, coalesce(t.type, 'unknown') as label,
+				count(*)::int as count, sum(t.amount_cents)::float8 as cents
+			from ${from} where ${where}
+			group by 1, 2 order by count(*) desc limit 15
+		`,
+		sql<Facet[]>`
+			select t.user_id as value, max(t.user_name) as label, count(*)::int as count, sum(t.amount_cents)::float8 as cents
+			from ${from} where ${where} and t.user_id is not null
+			group by t.user_id order by count(*) desc limit 8
+		`,
+		sql<Facet[]>`
+			select to_char(t.date, 'YYYY-MM') as value, to_char(t.date, 'Mon YYYY') as label,
+				count(*)::int as count, sum(t.amount_cents)::float8 as cents
+			from ${from} where ${where} and t.date is not null
+			group by 1, 2 order by 1 desc limit 12
+		`
+	]);
+
+	return {
+		params,
+		errors: parsed.errors,
+		rows: [...rows],
+		totals,
+		pages: Math.max(1, Math.ceil(totals.count / PAGE_SIZE)),
+		facets: { org: [...byOrg], type: [...byType], user: [...byUser], month: [...byMonth] }
+	};
+}
+
+export type SearchResult = Awaited<ReturnType<typeof search>>;

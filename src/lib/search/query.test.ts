@@ -1,0 +1,87 @@
+import { describe, expect, test } from 'bun:test';
+import { addFilter, parseAmount, parseDateRange, parseQuery, tokenize } from './query';
+
+describe('tokenize', () => {
+	test('keeps quoted runs together', () => {
+		expect(tokenize('uber user:"zach latta" "grant to"')).toEqual(['uber', 'user:"zach latta"', '"grant to"']);
+	});
+	test('collapses extra whitespace', () => {
+		expect(tokenize('  a   b ')).toEqual(['a', 'b']);
+	});
+});
+
+describe('parseQuery', () => {
+	test('the example from the plan', () => {
+		const q = parseQuery('uber user:"zach latta" org:hq amount:>50 after:2026-11-01');
+		expect(q.errors).toEqual([]);
+		expect(q.terms).toEqual([{ text: 'uber', neg: false }]);
+		expect(q.filters).toEqual([
+			{ key: 'user', value: 'zach latta', neg: false },
+			{ key: 'org', value: 'hq', neg: false },
+			{ key: 'amount', value: '>50', neg: false },
+			{ key: 'after', value: '2026-11-01', neg: false }
+		]);
+	});
+	test('negation on terms and filters', () => {
+		const q = parseQuery('-pizza -type:transfer');
+		expect(q.terms).toEqual([{ text: 'pizza', neg: true }]);
+		expect(q.filters).toEqual([{ key: 'type', value: 'transfer', neg: true }]);
+	});
+	test('unknown keys stay free text', () => {
+		expect(parseQuery('http://x.com note:hi').terms.map((t) => t.text)).toEqual(['http://x.com', 'note:hi']);
+	});
+	test('keys are case-insensitive', () => {
+		expect(parseQuery('ORG:hq').filters[0]).toEqual({ key: 'org', value: 'hq', neg: false });
+	});
+	test('bad values become errors, not filters', () => {
+		const q = parseQuery('amount:lots after:yesterday is:weird user:');
+		expect(q.filters).toEqual([]);
+		expect(q.errors).toHaveLength(4);
+	});
+	test('a quoted phrase is one term', () => {
+		expect(parseQuery('"grant to"').terms).toEqual([{ text: 'grant to', neg: false }]);
+	});
+});
+
+describe('parseAmount', () => {
+	test('exact dollars and cents', () => {
+		expect(parseAmount('50')).toEqual({ min: 5000, max: 5000 });
+		expect(parseAmount('$1,234.5')).toEqual({ min: 123450, max: 123450 });
+	});
+	test('comparisons', () => {
+		expect(parseAmount('>50')).toEqual({ min: 5001, max: null });
+		expect(parseAmount('>=50')).toEqual({ min: 5000, max: null });
+		expect(parseAmount('<10')).toEqual({ min: null, max: 999 });
+		expect(parseAmount('<=10')).toEqual({ min: null, max: 1000 });
+	});
+	test('ranges, open or closed', () => {
+		expect(parseAmount('100..500')).toEqual({ min: 10000, max: 50000 });
+		expect(parseAmount('100..')).toEqual({ min: 10000, max: null });
+		expect(parseAmount('..5')).toEqual({ min: null, max: 500 });
+	});
+	test('rejects junk', () => {
+		for (const bad of ['', 'abc', '5..2', '..', '1.234', '-5']) expect(parseAmount(bad)).toBeNull();
+	});
+});
+
+describe('parseDateRange', () => {
+	test('day, month, year', () => {
+		expect(parseDateRange('2026-11-05')).toEqual({ start: '2026-11-05', end: '2026-11-05' });
+		expect(parseDateRange('2026-2')).toEqual({ start: '2026-02-01', end: '2026-02-28' });
+		expect(parseDateRange('2024-02')).toEqual({ start: '2024-02-01', end: '2024-02-29' });
+		expect(parseDateRange('2026')).toEqual({ start: '2026-01-01', end: '2026-12-31' });
+	});
+	test('rejects impossible dates', () => {
+		for (const bad of ['2026-13', '2026-02-30', 'nov', '26-11-01']) expect(parseDateRange(bad)).toBeNull();
+	});
+});
+
+describe('addFilter', () => {
+	test('appends, quoting when needed', () => {
+		expect(addFilter('uber', 'org', 'hq')).toBe('uber org:hq');
+		expect(addFilter('', 'user', 'zach latta')).toBe('user:"zach latta"');
+	});
+	test('does not duplicate', () => {
+		expect(addFilter('uber org:hq', 'org', 'hq')).toBe('uber org:hq');
+	});
+});
