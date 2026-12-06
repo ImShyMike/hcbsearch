@@ -15,6 +15,7 @@
 			<tr><td><code>is:missing-receipt</code></td><td>HCB requires a receipt and there isn't one yet</td></tr>
 			<tr><td><code>has:receipt</code> <code>has:comments</code> <code>tag:food</code> <code>category:shipping-postage</code></td><td>Receipts, comments, tags, categories (from HCB's CSV export, small orgs only)</td></tr>
 			<tr><td><code>grant:3OIn1m</code></td><td>A card grant's spending, by the ID in its HCB link</td></tr>
+			<tr><td><code>card:crd_0Xh1rE</code></td><td>Swipes on one card</td></tr>
 			<tr><td><code>grant-status:active</code></td><td>Spending of card grants with that status: active, invited, returned, expired, converted, frozen or fraudulent</td></tr>
 			<tr><td><code>-type:transfer</code></td><td>Leaves out matches</td></tr>
 		</tbody>

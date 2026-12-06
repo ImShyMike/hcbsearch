@@ -16,6 +16,7 @@ export const FILTER_KEYS = [
 	'category',
 	'grant',
 	'grant-status',
+	'card',
 	'after',
 	'before',
 	'on'

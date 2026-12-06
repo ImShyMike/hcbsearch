@@ -93,6 +93,7 @@ One box, free text plus filters. Unknown `key:value` pairs are treated as free t
 | `is:missing-receipt` | HCB requires a receipt and there isn't one |
 | `tag:` | tag label |
 | `grant:` | a card grant's spending and its funding row, by grant id |
+| `card:` | swipes on one card, by its `crd_` id |
 | `grant-status:` | the same for every grant with that status: `active`, `invited`, `returned`, `expired`, `converted`, `frozen`, `fraudulent` |
 | `after:` / `before:` / `on:` | date, inclusive; `2026-11` and `2026` work too |
 | `-filter:value` | negates any filter |

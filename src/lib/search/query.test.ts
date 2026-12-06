@@ -47,6 +47,9 @@ describe('parseQuery', () => {
 	test('grant takes a grant id', () => {
 		expect(parseQuery('grant:3OIn1m').filters).toEqual([{ key: 'grant', value: '3OIn1m', neg: false }]);
 	});
+	test('card takes a card id', () => {
+		expect(parseQuery('card:crd_0Xh1rE').filters).toEqual([{ key: 'card', value: 'crd_0Xh1rE', neg: false }]);
+	});
 	test('grant-status takes a status', () => {
 		expect(parseQuery('-grant-status:Active').filters).toEqual([{ key: 'grant-status', value: 'Active', neg: true }]);
 		expect(parseQuery('grant-status:pending').errors).toHaveLength(1);
