@@ -22,24 +22,33 @@ export const load: PageServerLoad = async ({ params, url }) => {
 			txn_crawled_at: Date | null;
 			objects_crawled_at: Date | null;
 			created_at: Date | null;
+			description: string | null;
+			country: string | null;
 		}[]
 	>`
-		select id, slug, name, category, website, logo, frozen, stale, listed,
+		select id, slug, name, category, website, logo, frozen, stale, listed, description, country,
 			balance_cents::float8 as balance_cents, total_raised_cents::float8 as total_raised_cents,
 			txn_total, txn_crawled_at, objects_crawled_at, created_at
 		from orgs where slug = ${params.slug} or id = ${params.slug}
 	`;
 	if (!org) error(404, 'Organization not found');
 
-	const [members, result, records, activity] = await Promise.all([
+	const [members, result, records, activity, [parent], children] = await Promise.all([
 		sql<{ id: string; full_name: string | null }[]>`
 			select u.id, u.full_name from org_members m join users u on u.id = m.user_id
 			where m.org_id = ${org.id} order by u.full_name
 		`,
 		search(readParams(url), [sql`t.org_id = ${org.id}`]),
 		orgRecords(org.id),
-		activityFor({ org: org.id }, 30)
+		activityFor({ org: org.id }, 30),
+		sql<{ slug: string; name: string }[]>`
+			select o.slug, o.name from org_parents p join orgs o on o.id = p.parent_id where p.id = ${org.id}
+		`,
+		sql<{ slug: string; name: string }[]>`
+			select o.slug, o.name from org_parents p join orgs o on o.id = p.id
+			where p.parent_id = ${org.id} and not o.stale order by o.name
+		`
 	]);
 
-	return { org, members: [...members], result, ...records, activity };
+	return { org, members: [...members], result, ...records, activity, parent: parent ?? null, children: [...children] };
 };

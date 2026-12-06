@@ -12,9 +12,12 @@
 <div class="head">
 	{#if org.logo}<img src={org.logo} alt="" width="56" height="56" />{/if}
 	<div>
+		{#if data.parent}<p class="parent">Part of <a href="/org/{data.parent.slug}">{data.parent.name}</a></p>{/if}
 		<h1>{org.name}</h1>
+		{#if org.description}<p class="description">{org.description}</p>{/if}
 		<p class="facts">
 			{#if org.category}{categoryLabel(org.category)} · {/if}
+			{#if org.country}{org.country} · {/if}
 			{#if org.balance_cents !== null}Balance {money(org.balance_cents)} · {/if}
 			{#if org.total_raised_cents !== null}Raised {money(org.total_raised_cents)} · {/if}
 			{#if org.txn_total !== null}{count(org.txn_total)} transactions · {/if}
@@ -27,6 +30,15 @@
 		{#if !org.txn_crawled_at}<p class="flag">Transactions for this organization haven't been crawled yet.</p>{/if}
 	</div>
 </div>
+
+{#if data.children.length}
+	<details class="members">
+		<summary>{count(data.children.length)} sub-organizations</summary>
+		<p>
+			{#each data.children as c, i (c.slug)}<a href="/org/{c.slug}">{c.name}</a>{i < data.children.length - 1 ? ', ' : ''}{/each}
+		</p>
+	</details>
+{/if}
 
 {#if data.members.length}
 	<details class="members">
@@ -73,6 +85,15 @@
 	h1 {
 		margin: 0;
 		font-size: 1.5rem;
+	}
+	.parent {
+		margin: 0 0 0.1rem;
+		font-size: 0.85rem;
+		color: var(--muted);
+	}
+	.description {
+		margin: 0.2rem 0 0;
+		max-width: 70ch;
 	}
 	.facts {
 		margin: 0.15rem 0 0;
