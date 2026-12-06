@@ -4,9 +4,9 @@ Refined from `HCB Search Explorer rough plan.md` on 2026-12-05, after checking H
 
 ## Decisions so far
 
-- This round is phase 1 only: a one-time snapshot crawl and the search UI. Sync loops come next.
+- Phase 1 (done): a snapshot crawl and the search UI. Phase 2 (done): an always-on worker that runs everything on its own, plus the full backfill.
 - The first crawl is a subset: the full org list plus about 100 orgs (HQ, some big ones, a random spread of small ones). The full backfill waits until search feels right.
-- Search is HCB-wide by default, including `user:`. Filters narrow it down. The "ask the HCB team before launch" gate still stands.
+- Search is HCB-wide by default, including `user:`. Filters narrow it down. The HCB team is okay with it (miggy checked, 2026-12-05).
 - Stack: Bun + TypeScript, the local Postgres 18 with `pg_trgm`, SvelteKit for the web app. No Docker (disk is tight).
 
 ## What the API actually returns
@@ -27,8 +27,8 @@ Transactions come from `/organizations/:id/transactions?per_page=100&page=N&expa
 | local currency | `wise_transfer` / `wire_transfer` `.local_currency` + `.local_amount_cents` |
 
 - `check` expands to `null` for at least some checks; the payee is only in the memo ("Check to ...").
-- Anonymous donations already come back as `"Anonymous"` (`Donation#name`). The crawler still drops the donor name and avatar from both the column and `raw` when `anonymous` is true.
-- Transfers nested in a transaction listing never show `source_organization` (the entity hides it under `Transaction`), and the standalone transfer endpoint would cost one request per transfer. Instead, both sides of a transfer share the linked `xfr_` id, so `crawl link` pairs them locally: the incoming side gets the sender as donor, the outgoing side gets the receiver as beneficiary, and both get `counterparty_org_id`. Only crawled orgs can be paired; unlisted orgs are never followed.
+- Anonymous donations already come back as `"Anonymous"` (`Donation#name`). The crawler stores donor `"Anonymous"` with `anonymous = true` (searchable with `is:anonymous`), and drops the donor avatar from `raw`.
+- Transfers nested in a transaction listing never show `source_organization` (the entity hides it under `Transaction`), and the standalone transfer endpoint would cost one request per transfer. Instead, both sides of a transfer share the linked `xfr_` id, so `crawl link` pairs them locally: the incoming side gets the sender as donor, the outgoing side gets the receiver as beneficiary, and both get `counterparty_org_id`. Only crawled orgs can be paired. Unlisted orgs are followed: `/organizations/:id` answers for any transparent org, listed or not, so the worker looks up unpaired transfers one by one (`/transfers/:id` shows both orgs) and fetches every org id it finds. Transparent ones are stored with `listed = false` and crawled; private ones (404) are remembered in `org_refs`.
 - Users have no endpoint. The `users` table is built from transaction users and org member lists (`users` on each org).
 - Transaction IDs are HcbCode public IDs (`txn_...`), shared between a pending and a settled row, so a settled card charge upserts over its pending one. HCB's web page for a transaction is `/hcb/<id without txn_>`, and it redirects signed-out visitors to the login page, even for public orgs.
 - A row on one org's ledger can name a different, unlisted org in `organization.id` (seen: a bank deposit on south-philly-community-fridge belonging to `org_5GuNQL`). Rows are stored under the ledger they were crawled from, and `raw` keeps the original.
@@ -46,7 +46,7 @@ Ordering and engines:
 - `org_members`: org_id, user_id.
 - `transactions`: id, org_id, date, amount_cents, memo, type, pending, user_id, user_name, beneficiary, donor, source_org_id, card_id, status, tags (text[]), receipt_count, receipts_missing, comment_count, local_currency, local_amount_cents, engine, raw, first/last_seen_at, plus a generated `search_text` (memo, user, beneficiary, donor) with a trigram index. Migration 002 renamed `source_org_id` to `counterparty_org_id` and added `linked_id` (the linked object's id, e.g. `xfr_...`).
 
-## Crawler (phase 1)
+## Crawler
 
 - `crawl orgs`: all 74 org list pages, upsert orgs, users and members.
 - `crawl txns --orgs a,b,c` or `--sample N`: page through each org's transactions, upsert, then record `x-total`.
@@ -75,15 +75,31 @@ One box, free text plus filters. Unknown `key:value` pairs are treated as free t
 
 Quotes group words: `user:"zach latta"`. Results show totals for the current query, facets (org, type, user, month) and link each row to HCB plus the org and user pages here. The query lives in the URL.
 
+## Worker
+
+`bun run start` (or `bun run dev`) runs migrations, the web app and the worker. The worker holds a Postgres advisory lock so only one runs, and keeps its work in a `jobs` table (one queued job per kind and org, highest priority first), so a restart resumes where it stopped.
+
+| Schedule | Every | Requests | What it does |
+| --- | --- | --- | --- |
+| org list | hour | 74 | Refresh listed orgs, re-check orgs that left the list, queue a full crawl (priority 10) for any org never crawled. The first run is the backfill. |
+| hot | minute | 1 to 3 | Read `/activities`, queue a recent crawl (priority 100, last 3 days) for orgs that changed |
+| count check | 5 minutes | 100 | ~6h cycle over all crawled orgs, skipped while the queue has 20+ jobs. A mismatch first queues a 30-day recent crawl; a second mismatch in a row queues a full crawl. |
+| rescan | day | varies | Recent crawl of the last 30 days for orgs with transactions in that window (priority 20) |
+| discover | 10 minutes | up to 90 | Look up 60 unpaired transfers (skipped while the queue is busy) and fetch up to 30 new org ids |
+| unlisted | day | 1 per org | Refresh unlisted orgs directly |
+| link | 2 minutes | 0 | Pair transfers when a crawl finished |
+
+A full crawl skips its trailing `x-total` check on single-page orgs, and deletes the org's rows it didn't see, but only when distinct ids plus repeats equal an `x-total` that held still during the crawl.
+
 ## Status (2026-12-05)
 
 - Subset crawl done: the full org list (7,312) plus 101 orgs, about 73k transactions, ~1,100 requests. HQ's 26,210 match `x-total` exactly.
 - Search, org pages and user pages work against it; eight sample queries match hand-written SQL counts.
-- Row links go to HCB's transaction page, which needs an HCB sign-in.
+- Every transaction has a page here (`/txn/<id>`), linking to the org's public HCB page and to HCB's own transaction page, which only org members can open.
+- The full backfill is running through the worker; `/status` shows progress.
 
 ## Later
 
-- Sync loops from the rough plan (hot, count check, nightly rescan, org list). The hot loop assumed the first pages hold the newest rows; with pending rows listed first, that holds for new activity but needs checking for settled edits.
-- Full backfill (~9,150 requests).
-- Privacy check with the HCB team before anything goes public.
+- HQ's `x-total` rarely holds still across a 263-page crawl, so its full crawls may never prune deleted rows. Revisit after the backfill.
+- Manual `crawl` commands use their own rate limiter, so running one alongside the worker can push past HCB's limit.
 - Hosting with one egress IP.
