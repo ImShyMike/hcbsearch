@@ -44,6 +44,14 @@ header .note {
 	font-size: 0.85rem;
 }
 
+.stale {
+	margin: 0;
+	padding: 0.4rem 1.5rem;
+	font-size: 0.85rem;
+	background: #fff8e1;
+	border-bottom: 1px solid #ecd58a;
+}
+
 main {
 	max-width: 1280px;
 	margin: 0 auto;

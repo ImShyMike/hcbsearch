@@ -1,6 +1,6 @@
 <script lang="ts">
 	import '../app.css';
-	let { children } = $props();
+	let { data, children } = $props();
 </script>
 
 <header>
@@ -9,6 +9,9 @@
 	<a href="/graph" class="status">Money between orgs</a>
 	<a href="/status" class="status">Status</a>
 </header>
+{#if data.stale.length}
+	<p class="stale">{data.stale.join(' and ')} may be out of date. <a href="/status">Status</a></p>
+{/if}
 <main>
 	{@render children()}
 </main>
