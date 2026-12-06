@@ -98,6 +98,8 @@ One box, free text plus filters. Unknown `key:value` pairs are treated as free t
 
 Quotes group words: `user:"zach latta"`. Results show totals for the current query, facets (org, type, user, month) and link each row to HCB plus the org and user pages here. The query lives in the URL.
 
+Tabs above the box switch to other modes (`?mode=orgs|users|cards|grants`), which match plain text on names: organizations (name, slug, description; biggest balance first), users (busiest first, with their orgs and spending), cards (owner or name, newest first; spending counts feed swipes too, so grant cards add up) and card grants (recipient, purpose or status word, newest first). The text carries over when switching tabs.
+
 ## Worker
 
 `bun run start` (or `bun run dev`) runs migrations, the web app and the worker. The worker holds a Postgres advisory lock so only one runs, and keeps its work in a `jobs` table (one queued job per kind and org, highest priority first), so a restart resumes where it stopped.
