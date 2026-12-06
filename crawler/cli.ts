@@ -188,9 +188,12 @@ async function check() {
 	`;
 	let ok = 0;
 	for (const r of rows) {
+		// The listing can repeat a row (a stale pending entry shows again at the
+		// top), and x-total counts both copies, so repeats aren't a crawl miss.
 		const dupes = r.rows_fetched - r.distinct_ids;
-		if (r.stored === r.txn_total && dupes === 0) {
+		if (r.stored === r.distinct_ids && r.stored + dupes === r.txn_total) {
 			ok++;
+			if (dupes) console.log(`${r.slug}: matches, API listed ${dupes} row(s) twice`);
 			continue;
 		}
 		console.log(
