@@ -101,7 +101,8 @@ function trackPage(org: OrgRef, items: ApiTransaction[], ids: Set<string>, page:
 /**
  * Every page of an org's transactions. When the crawl accounts for every row
  * (distinct ids + repeats = x-total, unchanged during the crawl), rows we
- * didn't see are gone from HCB (regrouped or removed) and get deleted.
+ * didn't see are gone from HCB (regrouped or removed) and get marked deleted.
+ * The rows stay, and get unmarked if HCB lists them again.
  */
 export async function crawlOrgFull(org: OrgRef) {
 	const [run] = await sql<{ id: number; started_at: Date }[]>`
@@ -137,7 +138,8 @@ export async function crawlOrgFull(org: OrgRef) {
 		let deleted = 0;
 		if (after === first.total && ids.size + repeats === after) {
 			const res = await sql`
-				delete from transactions where org_id = ${org.id} and last_seen_at < ${run.started_at}
+				update transactions set deleted_at = now()
+				where org_id = ${org.id} and last_seen_at < ${run.started_at} and deleted_at is null
 			`;
 			deleted = res.count;
 		}
@@ -276,7 +278,7 @@ export async function gateReport() {
 	const rows = await sql<
 		{ slug: string; txn_total: number; stored: number; rows_fetched: number; distinct_ids: number; error: string | null }[]
 	>`
-		select o.slug, o.txn_total, (select count(*)::int from transactions t where t.org_id = o.id) as stored,
+		select o.slug, o.txn_total, (select count(*)::int from transactions t where t.org_id = o.id and t.deleted_at is null) as stored,
 			r.rows_fetched, r.distinct_ids, r.error
 		from orgs o
 		join lateral (

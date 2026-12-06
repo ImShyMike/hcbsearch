@@ -119,7 +119,7 @@ const schedules: Schedule[] = [
 			if (n > BUSY_QUEUE) return `skipped, ${n} jobs queued`;
 			const orgs = await sql<{ id: string; slug: string; stored: number; repeats: number; count_mismatches: number }[]>`
 				select o.id, o.slug, o.count_mismatches,
-					(select count(*)::int from transactions t where t.org_id = o.id) as stored,
+					(select count(*)::int from transactions t where t.org_id = o.id and t.deleted_at is null) as stored,
 					coalesce((select r.rows_fetched - r.distinct_ids from crawl_runs r
 						where r.org_id = o.id and r.error is null and r.finished_at is not null
 						order by r.started_at desc limit 1), 0) as repeats
@@ -244,7 +244,7 @@ async function runJob(job: Job) {
 	try {
 		if (job.kind === 'full') {
 			const r = await crawlOrgFull(org);
-			log(`full ${org.slug}: ${r.txns} txns, ${r.pages} pages${r.deleted ? `, ${r.deleted} removed` : ''}`);
+			log(`full ${org.slug}: ${r.txns} txns, ${r.pages} pages${r.deleted ? `, ${r.deleted} marked deleted` : ''}`);
 		} else {
 			const r = await crawlOrgRecent(org, job.since ?? isoDaysAgo(3));
 			log(`recent ${org.slug}: ${r.txns} rows in ${r.pages} pages`);

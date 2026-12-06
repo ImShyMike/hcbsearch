@@ -102,6 +102,7 @@ export async function upsertTransactions(txns: ApiTransaction[], ledgerOrgId: st
 			local_currency = excluded.local_currency,
 			local_amount_cents = excluded.local_amount_cents,
 			raw = excluded.raw,
+			deleted_at = null,
 			last_seen_at = now()
 	`);
 }

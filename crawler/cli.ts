@@ -19,7 +19,7 @@ async function crawlTxns(refs: string[]) {
 	await pool(orgs, 2, async (org) => {
 		try {
 			const r = await crawlOrgFull(org);
-			console.log(`${org.slug}: ${r.txns} txns in ${r.pages} pages${r.deleted ? `, ${r.deleted} removed` : ''}`);
+			console.log(`${org.slug}: ${r.txns} txns in ${r.pages} pages${r.deleted ? `, ${r.deleted} marked deleted` : ''}`);
 		} catch (err) {
 			console.error(`${org.slug}: failed: ${err}`);
 		}
