@@ -16,15 +16,19 @@
 //                            paused while the queue is busy
 //   objects       every 10m  queue orgs whose cards, invoices, transfers... are a week old or
 //                            never fetched; these jobs run last, when nothing else is queued
+//   feed txns     every 2m   turn transactions that only the activity feed shows (card grant
+//                            spending) into searchable rows; no requests
+//   feed cards    every 2m   look up which card each of those card charges used; waits for the
+//                            first passes, then fills in about 120 a minute
 //   link          every 2m   pair both sides of transfers, when something changed
 //
 // Only one worker runs at a time (Postgres advisory lock), so `start` and `dev`
 // can't both crawl.
 
 import { sql } from '../src/lib/server/db';
-import { MAX_REQUESTS, getPage, limiter, sleep, startRequestLog } from './hcb';
+import { HttpError, MAX_REQUESTS, getOne, getPage, limiter, sleep, startRequestLog } from './hcb';
 import type { ApiActivity } from './normalize';
-import { applyActivityTimes, upsertActivities } from './store';
+import { applyActivityTimes, markLedgerDups, promoteFeedTransactions, upsertActivities } from './store';
 import {
 	crawlOrgFull,
 	crawlOrgList,
@@ -164,7 +168,7 @@ const schedules: Schedule[] = [
 			if (await firstPassesRunning()) return 'skipped until the history walk and first records pass finish';
 			const orgs = await sql<{ id: string; slug: string; stored: number; repeats: number; count_mismatches: number }[]>`
 				select o.id, o.slug, o.count_mismatches,
-					(select count(*)::int from transactions t where t.org_id = o.id and t.deleted_at is null) as stored,
+					(select count(*)::int from transactions t where t.org_id = o.id and t.source = 'ledger' and t.deleted_at is null) as stored,
 					coalesce((select r.rows_fetched - r.distinct_ids from crawl_runs r
 						where r.org_id = o.id and r.error is null and r.finished_at is not null
 						order by r.started_at desc limit 1), 0) as repeats
@@ -277,6 +281,61 @@ const schedules: Schedule[] = [
 				on conflict (kind, org_id) do nothing
 			`;
 			return `${res.count} orgs queued`;
+		}
+	},
+	{
+		name: 'feed-txns',
+		every: 2 * MIN,
+		async run() {
+			let added = 0;
+			for (let i = 0; i < 25; i++) {
+				const n = await promoteFeedTransactions(2000);
+				added += n;
+				if (n < 2000) break;
+			}
+			const dups = await markLedgerDups();
+			return `${added} feed transactions added, ${dups} duplicate flags changed`;
+		}
+	},
+	{
+		name: 'feed-cards',
+		every: 2 * MIN,
+		async run() {
+			// Looking up every swipe takes hours, so during the first passes only the
+			// unclear ones get a trickle: swipes by someone who also swipes on that
+			// org's ledger, who may hold a normal card and a grant card.
+			const early = await firstPassesRunning();
+			if (!early) {
+				const n = await queuedJobs();
+				if (n > BUSY_QUEUE) return `waiting, ${n} jobs queued`;
+			}
+			const rows = await sql<{ id: string; charge: string | null }[]>`
+				select f.id, f.raw -> 'card_charge' ->> 'id' as charge from transactions f
+				where f.source = 'feed' and f.type = 'card_charge' and f.card_checked_at is null
+					and (${!early} or exists (
+						select 1 from transactions l
+						where l.org_id = f.org_id and l.source = 'ledger' and l.user_id = f.user_id and l.type = 'card_charge'
+					))
+				order by f.date desc nulls last
+				limit ${early ? 40 : Number(process.env.FEED_CARD_LOOKUPS ?? 240)}
+			`;
+			let found = 0;
+			await pool(rows, 6, async (r) => {
+				let card: string | null = null;
+				if (r.charge) {
+					try {
+						const c = await getOne<{ card?: { id?: string } }>(`/card_charges/${r.charge}`);
+						card = c.card?.id ?? null;
+					} catch (err) {
+						if (!(err instanceof HttpError && (err.status === 404 || err.status === 403))) throw err;
+					}
+				}
+				if (card) found++;
+				await sql`update transactions set card_id = coalesce(${card}, card_id), card_checked_at = now() where id = ${r.id}`;
+			});
+			if (rows.length) await markLedgerDups();
+			if (rows.length) return `${rows.length} card charges looked up, ${found} cards found`;
+			return early ? 'unclear ones done, the rest wait for the first passes' : 'all looked up';
 		}
 	},
 	{

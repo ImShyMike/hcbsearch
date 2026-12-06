@@ -139,7 +139,7 @@ export async function crawlOrgFull(org: OrgRef) {
 		if (after === first.total && ids.size + repeats === after) {
 			const res = await sql`
 				update transactions set deleted_at = now()
-				where org_id = ${org.id} and last_seen_at < ${run.started_at} and deleted_at is null
+				where org_id = ${org.id} and source = 'ledger' and last_seen_at < ${run.started_at} and deleted_at is null
 			`;
 			deleted = res.count;
 		}
@@ -198,7 +198,7 @@ export async function crawlOrgRecent(org: OrgRef, since: string, maxPages = 50) 
  * showed up without a matching transaction, so those are skipped then.
  */
 export async function objectEndpointsFor(orgId: string) {
-	const rows = await sql<{ type: string | null }[]>`select distinct type from transactions where org_id = ${orgId}`;
+	const rows = await sql<{ type: string | null }[]>`select distinct type from transactions where org_id = ${orgId} and source = 'ledger'`;
 	if (!rows.length) return ['cards', 'invoices'];
 	const types = new Set(rows.map((r) => r.type));
 	const needsType: Record<string, string> = {
@@ -265,7 +265,7 @@ export async function discover(limit = 60, lookupTransfers = true) {
 		insert into org_refs (id, source)
 		select distinct raw -> 'organization' ->> 'id', 'ledger'
 		from transactions
-		where raw -> 'organization' ->> 'id' <> org_id
+		where source = 'ledger' and raw -> 'organization' ->> 'id' <> org_id
 		on conflict do nothing
 	`;
 
@@ -343,7 +343,7 @@ export async function gateReport() {
 	const rows = await sql<
 		{ slug: string; txn_total: number; stored: number; rows_fetched: number; distinct_ids: number; error: string | null }[]
 	>`
-		select o.slug, o.txn_total, (select count(*)::int from transactions t where t.org_id = o.id and t.deleted_at is null) as stored,
+		select o.slug, o.txn_total, (select count(*)::int from transactions t where t.org_id = o.id and t.source = 'ledger' and t.deleted_at is null) as stored,
 			r.rows_fetched, r.distinct_ids, r.error
 		from orgs o
 		join lateral (

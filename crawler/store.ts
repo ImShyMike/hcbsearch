@@ -119,6 +119,8 @@ export async function upsertTransactions(txns: ApiTransaction[], ledgerOrgId: st
 			time_source = case when excluded.occurred_at is not null then excluded.time_source
 				else transactions.time_source end,
 			raw = excluded.raw,
+			-- A feed-only row that turns up on a ledger becomes a ledger row.
+			source = 'ledger',
 			deleted_at = null,
 			last_seen_at = now()
 	`);
@@ -154,6 +156,64 @@ export async function upsertActivities(items: ApiActivity[]) {
 		txnIds: [...new Set(rows.map((r) => r.txn_id).filter((id): id is string => Boolean(id)))],
 		orgIds: [...new Set(rows.map((r) => r.org_id).filter((id): id is string => Boolean(id)))]
 	};
+}
+
+/**
+ * Turns transactions that activity events carry, but no ledger lists, into
+ * feed rows (source = 'feed'). Mostly card grant spending. Only for orgs we
+ * have; never touches a ledger row. Returns how many rows it added.
+ */
+export async function promoteFeedTransactions(limit = 2000) {
+	const events = await sql<{ org_id: string; created_at: Date; txn: ApiTransaction }[]>`
+		select distinct on (a.txn_id) a.org_id, a.created_at, a.raw -> 'transaction' as txn
+		from activities a
+		where a.key = 'raw_pending_stripe_transaction.create' and a.txn_id is not null
+			and (a.raw -> 'transaction' ->> 'amount_cents')::bigint <> 0
+			and exists (select 1 from orgs o where o.id = a.org_id)
+			and not exists (select 1 from transactions t where t.id = a.txn_id)
+		order by a.txn_id, a.created_at
+		limit ${limit}
+	`;
+	if (!events.length) return 0;
+	await upsertUsers(events.flatMap((e) => transactionUsers(e.txn)).filter((u) => u.full_name !== undefined));
+	const rows = dedupe(
+		events.map((e) => ({
+			...transactionRow(e.txn, e.org_id),
+			source: 'feed',
+			occurred_at: e.created_at.toISOString(),
+			time_source: 'activity'
+		}))
+	);
+	const res = await retryDeadlock(() => sql`insert into transactions ${sql(rows)} on conflict (id) do nothing`);
+	return res.count;
+}
+
+/**
+ * Hides feed swipes that are also on the org's ledger. Once the card is known,
+ * any card that shows up on the ledger is a normal card (grant cards never do).
+ * Before that, a ledger swipe by the same person for the same amount within
+ * 5 days counts as the same one.
+ */
+export async function markLedgerDups() {
+	const res = await sql`
+		update transactions f set ledger_dup = d.dup
+		from (
+			select f.id, case
+				when f.card_id is not null then exists (
+					select 1 from transactions l
+					where l.org_id = f.org_id and l.source = 'ledger' and l.card_id = f.card_id
+				)
+				else exists (
+					select 1 from transactions l
+					where l.org_id = f.org_id and l.source = 'ledger' and l.user_id = f.user_id
+						and l.amount_cents = f.amount_cents and l.date between f.date - 5 and f.date + 5
+				)
+			end as dup
+			from transactions f where f.source = 'feed'
+		) d
+		where f.id = d.id and f.ledger_dup <> d.dup
+	`;
+	return res.count;
 }
 
 /** Upserts one page of a per-org endpoint, plus the users it mentions. */
