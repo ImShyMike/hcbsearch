@@ -2,7 +2,35 @@
 	import { refreshAll } from '$app/navigation';
 	import { count } from '#lib/format.ts';
 	import Ago from '#lib/components/Ago.svelte';
+	import ProgressNote from '#lib/components/ProgressNote.svelte';
+	import { addSample, type Sample } from '#lib/progress.ts';
 	let { data } = $props();
+
+	// Each refresh's values, kept in sessionStorage so a reload keeps the
+	// history, for "since last update" and ETAs.
+	type Tracked = 'orgs' | 'feed' | 'records';
+	const STORAGE_KEY = 'hcbsearch-status-history';
+	let history = $state<Record<Tracked, Sample[]>>({ orgs: [], feed: [], records: [] });
+	let saved: Record<Tracked, Sample[]> | null = null;
+	$effect(() => {
+		const t = new Date(data.now).getTime();
+		const values: Record<Tracked, number> = {
+			orgs: data.orgs.crawled,
+			feed: data.extra.activities,
+			records: data.extra.objects_crawled
+		};
+		if (!saved) {
+			try {
+				saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? 'null');
+			} catch {
+				saved = null;
+			}
+			saved ??= { orgs: [], feed: [], records: [] };
+		}
+		for (const k of Object.keys(values) as Tracked[]) saved[k] = addSample(saved[k] ?? [], t, values[k]);
+		sessionStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+		history = { ...saved };
+	});
 
 	// Live updates: reload every 10s while the tab is visible and focused,
 	// and right away when you come back to it.
@@ -53,6 +81,7 @@
 	{count(data.orgs.crawled)} of {count(data.orgs.total)} organizations crawled ({pct}%),
 	{count(data.txns.total)} transactions stored{#if data.txns.deleted}, plus {count(data.txns.deleted)} HCB has removed{/if}.
 	{count(data.orgs.unlisted)} unlisted organizations found, {count(data.orgs.stale)} gone private.
+	<ProgressNote samples={history.orgs} total={data.orgs.total} />
 </p>
 <div class="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
 	<div style="width: {pct}%"></div>
@@ -60,6 +89,7 @@
 
 <p>
 	{count(data.extra.activities)}{#if data.extra.feed_total}{` of ${count(data.extra.feed_total)}`}{/if} activity feed events stored ({feedPct}%).
+	<ProgressNote samples={history.feed} total={data.extra.feed_total} />
 </p>
 <div class="bar" role="progressbar" aria-valuenow={feedPct} aria-valuemin={0} aria-valuemax={100}>
 	<div style="width: {feedPct}%"></div>
@@ -68,6 +98,7 @@
 <p>
 	Records fetched for {count(data.extra.objects_crawled)} of {count(data.orgs.total)} organizations ({recordsPct}%):
 	{count(data.extra.records)} HCB records, {count(data.extra.cards)} of them cards.
+	<ProgressNote samples={history.records} total={data.orgs.total} />
 </p>
 <div class="bar" role="progressbar" aria-valuenow={recordsPct} aria-valuemin={0} aria-valuemax={100}>
 	<div style="width: {recordsPct}%"></div>
