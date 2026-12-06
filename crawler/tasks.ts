@@ -7,6 +7,9 @@ import { linkTransfers, upsertOrgs, upsertTransactions } from './store';
 
 const PER_PAGE = 100;
 
+/** HCB answers 404 or 403 for things that exist but aren't public. */
+const notPublic = (err: unknown) => err instanceof HttpError && (err.status === 404 || err.status === 403);
+
 export interface OrgRef {
 	id: string;
 	slug: string;
@@ -59,7 +62,7 @@ export async function refreshOrg(id: string): Promise<'public' | 'private'> {
 		await upsertOrgs([org], false);
 		return 'public';
 	} catch (err) {
-		if (err instanceof HttpError && err.status === 404) {
+		if (notPublic(err)) {
 			await sql`update orgs set stale = true where id = ${id}`;
 			return 'private';
 		}
@@ -220,7 +223,7 @@ export async function discover(limit = 60, lookupTransfers = true) {
 				found += res.count;
 			}
 		} catch (err) {
-			if (!(err instanceof HttpError && err.status === 404)) throw err;
+			if (!notPublic(err)) throw err;
 		}
 		await sql`update transactions set transfer_checked_at = now() where id = ${t.id}`;
 	});
@@ -233,7 +236,7 @@ export async function discover(limit = 60, lookupTransfers = true) {
 	let added = 0;
 	await pool(pending, 4, async (r) => {
 		const status = await refreshOrg(r.id).catch((err) => {
-			if (err instanceof HttpError && err.status === 404) return 'private' as const;
+			if (notPublic(err)) return 'private' as const;
 			throw err;
 		});
 		if (status === 'public') {
