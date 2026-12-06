@@ -32,13 +32,16 @@ The worker keeps a job queue in Postgres, so stopping and starting it picks up w
 - re-crawls the last 30 days of active orgs daily, to catch settled amounts and edited memos
 - finds orgs that are public but not listed, through rows on other ledgers and transfer lookups
 - pairs both sides of transfers
+- stores every activity feed event, walking the whole history once
+- fetches each org's cards, invoices, transfers and other records weekly, once nothing else is queued
 
 Progress is at `/status`. Only one worker runs at a time, even if `start` and `dev` are both open.
 
-It stays under 600 requests per 5 minutes (HCB allows 1,000 per IP). `HCB_MAX_REQUESTS`, `HCB_CONCURRENCY`, `WORKER_JOBS` and `DISCOVER_TRANSFERS` change the pace. Manual commands, for one-offs (they use their own rate limit, so avoid them during the backfill):
+It stays under 600 requests per 5 minutes (HCB allows 1,000 per IP). `HCB_MAX_REQUESTS`, `HCB_CONCURRENCY`, `WORKER_JOBS`, `DISCOVER_TRANSFERS`, `ACTIVITY_PAGES` and `ACTIVITY_CONCURRENCY` change the pace. Manual commands, for one-offs (they use their own rate limit, so avoid them during the backfill):
 
 ```sh
 bun run crawl txns hq some-org     # full crawl of specific orgs now
+bun run crawl objects some-org     # their cards, invoices, transfers...
 bun run crawl check                # stored rows vs each org's x-total
 bun run crawl discover             # look for unlisted orgs
 bun run crawl link                 # pair transfers

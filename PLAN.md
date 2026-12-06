@@ -34,6 +34,14 @@ Transactions come from `/organizations/:id/transactions?per_page=100&page=N&expa
 - A row on one org's ledger can name a different, unlisted org in `organization.id` (seen: a bank deposit on south-philly-community-fridge belonging to `org_5GuNQL`). Rows are stored under the ledger they were crawled from, and `raw` keeps the original.
 - The listing can repeat an id across pages (flavortown: 4,206 rows fetched, 4,205 distinct, `x-total` 4,206). Both copies were identical and settled, one at the very top of page 1 where pending rows go, so it's most likely a stale pending entry rendered through its settled HcbCode. Nothing is lost; gate 1 counts repeats toward `x-total`.
 
+Other endpoints (stored too, see `objects` and `activities` below):
+
+- Each org has eleven list endpoints besides transactions: `cards, transfers, invoices, donations, ach_transfers, checks, wire_transfers, wise_transfers, check_deposits, reimbursed_expenses, hcb_fees` (`card_charges` repeats the transactions). They include records that never became a transaction, like canceled transfers and unpaid invoices, plus cards and their owners, which the transaction listing doesn't have. There are no public endpoints for card grants, sponsors, tags or followers.
+- An org's `/transfers` list shows `source_organization` only sometimes and leaves out at least some of its outgoing transfers, so it can't replace the per-transfer lookups. The same transfer can be listed under both orgs.
+- A record's `transaction.id` doesn't always match the id the org's ledger uses for the same row (`xfr_2RseQ7K` names `txn_brHQr6m`, the ledger has `txn_evHqv2P`), so records are matched to transactions by `txn_id` or by the transaction's `linked_id`.
+- `amount_cents` signs differ by kind (ACH out is positive, reimbursements negative), so records show amounts without a sign.
+- `/activities` events: id, key (`disbursement.create`, `raw_pending_stripe_transaction.create`...), created_at, and optional organization, user and transaction.
+
 Ordering and engines:
 
 - The default engine builds `pending + settled` for the whole org in memory, then pages through it. That's why big orgs are slow (HQ pages take a few seconds each). Pages can shift while an org is being crawled, so the crawler upserts on `id` and re-reads `x-total` after each org.
@@ -45,6 +53,8 @@ Ordering and engines:
 - `users`: id, full_name, photo, admin, auditor, first/last_seen_at.
 - `org_members`: org_id, user_id.
 - `transactions`: id, org_id, date, amount_cents, memo, type, pending, user_id, user_name, beneficiary, donor, source_org_id, card_id, status, tags (text[]), receipt_count, receipts_missing, comment_count, local_currency, local_amount_cents, engine, raw, first/last_seen_at, plus a generated `search_text` (memo, user, beneficiary, donor) with a trigram index. Migration 002 renamed `source_org_id` to `counterparty_org_id` and added `linked_id` (the linked object's id, e.g. `xfr_...`).
+- `activities`: every activity feed event (id, key, created_at, org_id, user_id, txn_id, raw), indexed by time, org, user, transaction and key. Transaction times come from here.
+- `objects`: records from the eleven per-org endpoints, keyed by (id, org_id): kind, txn_id, status, amount_cents, happened_at, name (card name, recipient, donor or sponsor; anonymous donors stay "Anonymous"), user, other org, raw, first/last_seen_at, deleted_at. Trigram index on name.
 
 ## Crawler
 
@@ -87,7 +97,8 @@ Quotes group words: `user:"zach latta"`. Results show totals for the current que
 | rescan | day | varies | Recent crawl of the last 30 days for orgs with transactions in that window (priority 20) |
 | discover | 10 minutes | up to 90 | Look up 60 unpaired transfers (skipped while the queue is busy) and fetch up to 30 new org ids |
 | unlisted | day | 1 per org | Refresh unlisted orgs directly |
-| activity history | non-stop | 30 per run | Walk `/activities` (410k events, 4,100 pages) once, newest first, 3 pages in flight, recording each transaction's earliest event time. Deep pages take HCB ~13s (offset paging), so the whole walk takes about 3 to 4 hours. Skipped while the queue is busy. |
+| activity history | non-stop | 30 per run | Walk `/activities` (410k events, 4,100 pages) once, newest first, 3 pages in flight, storing every event and noting org ids we don't have. Deep pages take HCB ~13s (offset paging), so the whole walk takes about 3 to 4 hours. Skipped while the queue is busy. |
+| objects | 10 minutes | 11+ per org | Queue up to 40 orgs whose records are missing or a week old (priority 5, so these run only when nothing else is queued, and they don't count toward "busy"). Each job fetches all eleven per-org endpoints, marks records it didn't see as deleted when that list's `x-total` matched, and notes other org ids for discovery. The first pass is about 80k requests, roughly half a day once the backfill is done. |
 | link | 2 minutes | 0 | Pair transfers when a crawl finished |
 
 A full crawl skips its trailing `x-total` check on single-page orgs, and marks the org's rows it didn't see as deleted (`deleted_at`; they stay searchable with `is:deleted` and get unmarked if HCB lists them again), but only when distinct ids plus repeats equal an `x-total` that held still during the crawl.
@@ -102,6 +113,10 @@ HCB's `date` is a day only, and stays the date used for filters and sorting. `oc
 
 Results only show a time under the date when it falls within about a day of it; the transaction page always shows it, with its source.
 
+## Status (2026-12-06)
+
+- Activity events and per-org records are stored. Org pages show cards, records that aren't on the ledger and recent activity; user pages show cards and activity; transaction pages show the matching records and the activity timeline. Records aren't in search yet.
+
 ## Status (2026-12-05)
 
 - Subset crawl done: the full org list (7,312) plus 101 orgs, about 73k transactions, ~1,100 requests. HQ's 26,210 match `x-total` exactly.
@@ -114,3 +129,4 @@ Results only show a time under the date when it falls within about a day of it; 
 - HQ's `x-total` rarely holds still across a 263-page crawl, so its full crawls may rarely mark removed rows. Revisit after the backfill.
 - Manual `crawl` commands use their own rate limiter, so running one alongside the worker can push past HCB's limit.
 - Hosting with one egress IP.
+- Search over records and activity (filters like `card:` or `status:canceled`).
