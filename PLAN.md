@@ -87,9 +87,20 @@ Quotes group words: `user:"zach latta"`. Results show totals for the current que
 | rescan | day | varies | Recent crawl of the last 30 days for orgs with transactions in that window (priority 20) |
 | discover | 10 minutes | up to 90 | Look up 60 unpaired transfers (skipped while the queue is busy) and fetch up to 30 new org ids |
 | unlisted | day | 1 per org | Refresh unlisted orgs directly |
+| activity history | 10 minutes | 100 | Walk `/activities` (410k events, 4,100 pages) once, newest first, recording each transaction's earliest event time. Skipped while the queue is busy. |
 | link | 2 minutes | 0 | Pair transfers when a crawl finished |
 
 A full crawl skips its trailing `x-total` check on single-page orgs, and marks the org's rows it didn't see as deleted (`deleted_at`; they stay searchable with `is:deleted` and get unmarked if HCB lists them again), but only when distinct ids plus repeats equal an `x-total` that held still during the crawl.
+
+## Times
+
+HCB's `date` is a day only, and stays the date used for filters and sorting. `occurred_at` adds the best time available, used to break ties within a day and shown in the viewer's time zone:
+
+1. the linked object's timestamp (`time_source = 'linked'`): transfers, donations, ACH, Wise and wire transfers, invoices, reimbursements, fees and some checks. It's when that object was created, which can be days before the settled date.
+2. the earliest activity feed event for the transaction (`'activity'`), from the hot loop going forward and the history walk going back. This is the only source for card charges (`raw_pending_stripe_transaction.create` is the swipe).
+3. nothing: card grants, bank transactions and anything the feed never mentioned stay date-only.
+
+Results only show a time under the date when it falls within about a day of it; the transaction page always shows it, with its source.
 
 ## Status (2026-12-05)
 
