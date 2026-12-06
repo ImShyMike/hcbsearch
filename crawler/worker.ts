@@ -344,9 +344,9 @@ const schedules: Schedule[] = [
 	{
 		// HCB's org list skips some public orgs; their parents' CSVs list them.
 		name: 'sub-orgs',
-		every: HOUR,
+		every: 10 * MIN,
 		async run() {
-			const r = await crawlSubOrgs(25);
+			const r = await crawlSubOrgs(30);
 			return r.checked ? `${r.checked} orgs checked, ${r.links} parent links, ${r.newRefs} new org refs` : 'all checked this month';
 		}
 	},
