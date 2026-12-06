@@ -16,7 +16,7 @@ export const isSortKey = (s: string | null): s is SortKey => s !== null && s in 
 
 // Positive filters with these keys are OR'd together (`type:donation type:invoice`).
 // Everything else is AND'd.
-const OR_KEYS: FilterKey[] = ['org', 'user', 'type', 'to', 'from', 'tag', 'category', 'grant', 'memo'];
+const OR_KEYS: FilterKey[] = ['org', 'user', 'type', 'to', 'from', 'tag', 'category', 'grant', 'grant-status', 'memo'];
 
 const like = (s: string) => `%${s.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 
@@ -48,6 +48,11 @@ function filterCondition(f: Filter): Fragment {
 		case 'grant':
 			// A grant's swipes plus the ledger row that funded it.
 			return sql`(t.card_grant_id = ${v} or t.id = (select g.funding_txn_id from card_grants g where g.id = ${v}))`;
+		case 'grant-status': {
+			// Swipes and funding rows of grants with that status, matched on its first word.
+			const grants = sql`select g.id, g.funding_txn_id from card_grants g where lower(split_part(g.status, ' ', 1)) = ${v.toLowerCase()}`;
+			return sql`(t.card_grant_id in (select id from (${grants}) x) or t.id in (select funding_txn_id from (${grants}) y))`;
+		}
 		case 'amount': {
 			const r = parseAmount(v)!;
 			const parts: Fragment[] = [];

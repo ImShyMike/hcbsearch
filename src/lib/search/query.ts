@@ -15,6 +15,7 @@ export const FILTER_KEYS = [
 	'tag',
 	'category',
 	'grant',
+	'grant-status',
 	'after',
 	'before',
 	'on'
@@ -74,7 +75,7 @@ export function parseQuery(input: string): ParsedQuery {
 			neg = true;
 			token = token.slice(1);
 		}
-		const m = /^([a-z]+):(.*)$/i.exec(token);
+		const m = /^([a-z][a-z-]*):(.*)$/i.exec(token);
 		if (m && isFilterKey(m[1].toLowerCase())) {
 			const key = m[1].toLowerCase() as FilterKey;
 			const value = unquote(m[2]);
@@ -94,6 +95,8 @@ export function parseQuery(input: string): ParsedQuery {
 }
 
 const IS_VALUES = ['pending', 'settled', 'income', 'expense', 'anonymous', 'deleted', 'feed', 'missing-receipt'];
+/** First word of HCB's card grant status: "Converted to reimbursement" is `converted`. */
+export const GRANT_STATUSES = ['active', 'invited', 'returned', 'expired', 'converted', 'frozen', 'fraudulent'];
 const HAS_VALUES = ['receipt', 'receipts', 'comment', 'comments', 'tag', 'tags'];
 
 function validate(key: FilterKey, value: string): string | null {
@@ -106,6 +109,8 @@ function validate(key: FilterKey, value: string): string | null {
 			return parseDateRange(value) ? null : `${key}:${value} isn't a date (use YYYY-MM-DD, YYYY-MM or YYYY)`;
 		case 'is':
 			return IS_VALUES.includes(value.toLowerCase()) ? null : `is: takes ${IS_VALUES.join(', ')}`;
+		case 'grant-status':
+			return GRANT_STATUSES.includes(value.toLowerCase()) ? null : `grant-status: takes ${GRANT_STATUSES.join(', ')}`;
 		case 'has':
 			return HAS_VALUES.includes(value.toLowerCase()) ? null : 'has: takes receipt, comments or tag';
 		default:

@@ -47,6 +47,10 @@ describe('parseQuery', () => {
 	test('grant takes a grant id', () => {
 		expect(parseQuery('grant:3OIn1m').filters).toEqual([{ key: 'grant', value: '3OIn1m', neg: false }]);
 	});
+	test('grant-status takes a status', () => {
+		expect(parseQuery('-grant-status:Active').filters).toEqual([{ key: 'grant-status', value: 'Active', neg: true }]);
+		expect(parseQuery('grant-status:pending').errors).toHaveLength(1);
+	});
 
 	test('category takes a slug or a quoted label', () => {
 		expect(parseQuery('category:shipping-postage').filters).toEqual([{ key: 'category', value: 'shipping-postage', neg: false }]);
