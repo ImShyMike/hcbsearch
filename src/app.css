@@ -34,12 +34,12 @@ header .name {
 }
 
 header .status {
-	margin-left: auto;
 	font-size: 0.85rem;
 	color: var(--muted);
 }
 
 header .note {
+	margin-right: auto;
 	color: var(--muted);
 	font-size: 0.85rem;
 }
