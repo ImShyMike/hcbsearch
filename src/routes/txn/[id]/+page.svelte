@@ -94,8 +94,8 @@
 		{@const g = data.grant}
 		<dt>Card grant</dt>
 		<dd>
-			<a href="https://hcb.hackclub.com/grants/{g.id}/spending">{g.purpose || 'Card grant'}</a>
-			{#if g.recipient && !g.purpose?.includes(g.recipient)}to {g.recipient}{/if}:
+			<a href="https://hcb.hackclub.com/grants/{g.id}/spending">{g.purpose || 'Card grant'}</a
+			>{#if g.recipient && !g.purpose?.includes(g.recipient)}{` to ${g.recipient}`}{/if}:
 			{money(g.amount_cents)}, {money(g.balance_cents)} left{#if g.status}, {g.status.toLowerCase()}{/if}.
 			<a href="/?q={encodeURIComponent(`grant:${g.id}`)}">All its spending</a>
 		</dd>
