@@ -91,7 +91,7 @@ export function parseQuery(input: string): ParsedQuery {
 	return out;
 }
 
-const IS_VALUES = ['pending', 'settled', 'income', 'expense', 'anonymous', 'deleted'];
+const IS_VALUES = ['pending', 'settled', 'income', 'expense', 'anonymous', 'deleted', 'feed'];
 const HAS_VALUES = ['receipt', 'receipts', 'comment', 'comments', 'tag', 'tags'];
 
 function validate(key: FilterKey, value: string): string | null {

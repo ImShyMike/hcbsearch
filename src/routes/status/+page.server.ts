@@ -10,8 +10,9 @@ export const load: PageServerLoad = async () => {
 				count(*) filter (where stale)::int as stale
 			from orgs
 		`,
-		sql<{ total: number; deleted: number; expected: number }[]>`
-			select (select count(*)::int from transactions where deleted_at is null) as total,
+		sql<{ total: number; feed: number; deleted: number; expected: number }[]>`
+			select (select count(*)::int from transactions where deleted_at is null and source = 'ledger') as total,
+				(select count(*)::int from transactions where source = 'feed' and not ledger_dup) as feed,
 				(select count(*)::int from transactions where deleted_at is not null) as deleted,
 				(select coalesce(sum(txn_total), 0)::int from orgs where not stale) as expected
 		`,

@@ -14,6 +14,18 @@
 	<p class="removed">HCB no longer lists this transaction. It was last seen {when(t.last_seen_at)} and marked removed {when(t.deleted_at)}.</p>
 {/if}
 
+{#if t.source === 'feed' && t.ledger_dup}
+	<p class="removed">
+		This is HCB's pending copy of a card swipe. The card is on {t.org_name}'s public ledger, so the swipe is listed there too,
+		under a different ID.
+	</p>
+{:else if t.source === 'feed'}
+	<p class="removed">
+		This isn't on {t.org_name}'s public ledger. It comes from HCB's activity feed and shows the transaction as it was then,
+		so it may have settled for a different amount since. Most of these are card grant spending: grants have their own ledger, which isn't public.
+	</p>
+{/if}
+
 <p class="crumb"><a href="/org/{t.org_slug}">{t.org_name}</a></p>
 <h1>{t.memo || '(no memo)'}</h1>
 <p class="amount" class:income={t.amount_cents > 0}>

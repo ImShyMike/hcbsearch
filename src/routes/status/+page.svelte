@@ -79,7 +79,7 @@
 
 <p>
 	{count(data.orgs.crawled)} of {count(data.orgs.total)} organizations crawled ({pct}%),
-	{count(data.txns.total)} transactions stored{#if data.txns.deleted}, plus {count(data.txns.deleted)} HCB has removed{/if}.
+	{count(data.txns.total)} transactions stored{#if data.txns.deleted}, plus {count(data.txns.deleted)} HCB has removed{/if}{#if data.txns.feed}, plus {count(data.txns.feed)} seen only in the activity feed (mostly card grant spending){/if}.
 	{count(data.orgs.unlisted)} unlisted organizations found, {count(data.orgs.stale)} gone private.
 	<ProgressNote samples={history.orgs} total={data.orgs.total} />
 </p>

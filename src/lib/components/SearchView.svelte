@@ -70,6 +70,13 @@
 	{result.totals.net < 0 ? 'net out' : 'net in'} across {count(result.totals.count)}
 	{result.totals.count === 1 ? 'transaction' : 'transactions'}
 	<span class="muted">({money(result.totals.income)} in, {money(Math.abs(result.totals.expense))} out)</span>
+	{#if result.totals.feed}
+		<br /><span class="muted">
+			{count(result.totals.feed)} of these {result.totals.feed === 1 ? 'is' : 'are'} spending seen only in HCB's activity feed, mostly
+			card grants. Grants are also counted when they're sent, so totals can count that money twice.
+			{#if !/(^|\s)is:feed(\s|$)/.test(p.q)}<a href={href({ q: `${p.q.trim()} -is:feed`.trim() })}>Ledgers only</a>{/if}
+		</span>
+	{/if}
 </p>
 
 <div class="layout">
@@ -114,7 +121,7 @@
 							<td class="memo">
 								<a href="/txn/{r.id}">{r.memo || '(no memo)'}</a>
 								<div class="meta">
-									{#if r.deleted}removed from HCB, {/if}{typeLabel(r.type)}{#if r.pending}, pending{/if}{#if r.beneficiary}, to {r.beneficiary}{/if}{#if r.donor}, from {r.donor}{/if}{#if r.tags.length}, tagged {r.tags.join(', ')}{/if}{#if r.receipt_count}, {r.receipt_count} {r.receipt_count === 1 ? 'receipt' : 'receipts'}{/if}{#if r.comment_count}, {r.comment_count} {r.comment_count === 1 ? 'comment' : 'comments'}{/if}
+									{#if r.deleted}removed from HCB, {/if}{#if r.feed}from the activity feed, {/if}{typeLabel(r.type)}{#if r.pending}, pending{/if}{#if r.beneficiary}, to {r.beneficiary}{/if}{#if r.donor}, from {r.donor}{/if}{#if r.tags.length}, tagged {r.tags.join(', ')}{/if}{#if r.receipt_count}, {r.receipt_count} {r.receipt_count === 1 ? 'receipt' : 'receipts'}{/if}{#if r.comment_count}, {r.comment_count} {r.comment_count === 1 ? 'comment' : 'comments'}{/if}
 								</div>
 							</td>
 							{#if !hide.includes('user')}

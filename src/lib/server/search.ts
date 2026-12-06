@@ -70,6 +70,8 @@ function filterCondition(f: Filter): Fragment {
 					return sql`t.anonymous`;
 				case 'deleted':
 					return sql`t.deleted_at is not null`;
+				case 'feed':
+					return sql`t.source = 'feed'`;
 				default:
 					return sql`t.amount_cents < 0`;
 			}
@@ -95,6 +97,8 @@ export function buildWhere(q: ParsedQuery, scope: Fragment[] = []): Fragment {
 	// Rows HCB removed stay hidden unless the query asks for is:deleted.
 	const wantsDeleted = q.filters.some((f) => f.key === 'is' && f.value.toLowerCase() === 'deleted' && !f.neg);
 	if (!wantsDeleted) parts.push(sql`t.deleted_at is null`);
+	// Feed copies of swipes that are already on a ledger.
+	parts.push(sql`not t.ledger_dup`);
 
 	for (const term of q.terms) {
 		const p = like(term.text);
@@ -151,6 +155,7 @@ export interface ResultRow {
 	receipt_count: number;
 	comment_count: number;
 	deleted: boolean;
+	feed: boolean;
 	occurred_at: Date | null;
 	org_id: string;
 	org_slug: string;
@@ -179,13 +184,14 @@ export async function search(params: SearchParams, scope: Fragment[] = []) {
 		sql<ResultRow[]>`
 			select t.id, t.date::text, t.amount_cents::float8 as amount_cents, t.memo, t.type, t.pending, t.user_id, t.user_name,
 				t.beneficiary, t.donor, t.tags, t.receipt_count, t.comment_count,
-				t.deleted_at is not null as deleted, t.occurred_at, t.org_id, o.slug as org_slug, o.name as org_name
+				t.deleted_at is not null as deleted, t.source = 'feed' as feed, t.occurred_at, t.org_id, o.slug as org_slug, o.name as org_name
 			from ${from} where ${where}
 			order by ${order}
 			limit ${PAGE_SIZE} offset ${(params.page - 1) * PAGE_SIZE}
 		`,
-		sql<{ count: number; net: number; income: number; expense: number }[]>`
+		sql<{ count: number; feed: number; net: number; income: number; expense: number }[]>`
 			select count(*)::int as count,
+				(count(*) filter (where t.source = 'feed'))::int as feed,
 				coalesce(sum(t.amount_cents), 0)::float8 as net,
 				coalesce(sum(t.amount_cents) filter (where t.amount_cents > 0), 0)::float8 as income,
 				coalesce(sum(t.amount_cents) filter (where t.amount_cents < 0), 0)::float8 as expense

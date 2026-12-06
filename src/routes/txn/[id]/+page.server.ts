@@ -31,6 +31,8 @@ export const load: PageServerLoad = async ({ params }) => {
 			deleted_at: Date | null;
 			occurred_at: Date | null;
 			time_source: string | null;
+			source: string;
+			ledger_dup: boolean;
 			org_slug: string;
 			org_name: string;
 			org_listed: boolean;
@@ -41,7 +43,7 @@ export const load: PageServerLoad = async ({ params }) => {
 		select t.id, t.date::text, t.amount_cents::float8 as amount_cents, t.memo, t.type, t.pending, t.status,
 			t.user_id, t.user_name, t.beneficiary, t.donor, t.anonymous, t.card_id, t.tags,
 			t.receipt_count, t.receipts_missing, t.comment_count, t.local_currency,
-			t.local_amount_cents::float8 as local_amount_cents, t.linked_id, t.first_seen_at, t.last_seen_at, t.deleted_at, t.occurred_at, t.time_source,
+			t.local_amount_cents::float8 as local_amount_cents, t.linked_id, t.first_seen_at, t.last_seen_at, t.deleted_at, t.occurred_at, t.time_source, t.source, t.ledger_dup,
 			o.slug as org_slug, o.name as org_name, o.listed as org_listed,
 			c.slug as counterparty_slug, c.name as counterparty_name
 		from transactions t
