@@ -9,8 +9,8 @@
 //   rescan        daily      last 30 days for orgs with recent activity, to catch settled
 //                            amounts and edited memos
 //   discover      every 10m  find transparent orgs that aren't listed
-//   activity      every 10m  walk the activity feed's history once, for exact transaction times;
-//   history                  paused while the queue is busy
+//   activity      non-stop   walk the activity feed's history once, for exact transaction times,
+//   history                  30 pages per run with 3 in flight; paused while the queue is busy
 //   link          every 2m   pair both sides of transfers, when something changed
 //
 // Only one worker runs at a time (Postgres advisory lock), so `start` and `dev`
@@ -26,6 +26,7 @@ import {
 	discover,
 	enqueue,
 	linkTransfers,
+	pool,
 	refreshUnlistedOrgs,
 	type JobKind
 } from './tasks';
@@ -179,7 +180,9 @@ const schedules: Schedule[] = [
 	},
 	{
 		name: 'activity-history',
-		every: 10 * MIN,
+		// Each run takes a few minutes (deep pages take HCB ~13s), so with a
+		// one-minute interval the next run starts as soon as one finishes.
+		every: MIN,
 		async run() {
 			const [state] = await sql<{ cursor: string | null }[]>`
 				select cursor from scheduler_state where name = 'activity-history'
@@ -188,20 +191,24 @@ const schedules: Schedule[] = [
 			const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from jobs`;
 			if (n > BUSY_QUEUE) return `waiting, ${n} jobs queued`;
 			// Newest first. New activity pushes rows to later pages, so walking
-			// forward can only see a row twice, never skip one.
-			let page = Number(state?.cursor ?? 1);
-			const last = page + Number(process.env.ACTIVITY_PAGES ?? 100);
+			// forward can only see a row twice, never skip one. The cursor only
+			// moves once the whole chunk worked, so a failure retries the chunk.
+			const first = Number(state?.cursor ?? 1);
+			const chunk = Number(process.env.ACTIVITY_PAGES ?? 30);
+			const pages = Array.from({ length: chunk }, (_, i) => first + i);
 			let totalPages = Infinity;
 			let recorded = 0;
-			for (; page < last && page <= totalPages; page++) {
+			await pool(pages, Number(process.env.ACTIVITY_CONCURRENCY ?? 3), async (page) => {
+				if (page > totalPages) return;
 				const res = await getPage<Activity>('/activities', { page, per_page: 100 });
 				totalPages = res.totalPages ?? 0;
 				recorded += await recordActivityTimes(res.items);
-			}
-			const done = page > totalPages;
-			await sql`update scheduler_state set cursor = ${done ? 'done' : String(page)} where name = 'activity-history'`;
+			});
+			const next = first + chunk;
+			const done = next > totalPages;
+			await sql`update scheduler_state set cursor = ${done ? 'done' : String(next)} where name = 'activity-history'`;
 			const applied = await applyActivityTimes();
-			return `${done ? 'finished' : `up to page ${page - 1} of ${totalPages}`}, ${recorded} times recorded, ${applied} applied`;
+			return `${done ? 'finished' : `up to page ${next - 1} of ${totalPages}`}, ${recorded} times recorded, ${applied} applied`;
 		}
 	},
 	{
