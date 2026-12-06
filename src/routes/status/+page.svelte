@@ -10,7 +10,11 @@
 		return `${Math.round(s / 3600)}h ago`;
 	};
 	const queued = $derived(data.jobs.reduce((n, j) => n + j.count, 0));
-	const percent = (n: number, of: number | null) => (of ? Math.min(100, Math.floor((n / of) * 100)) : 0);
+	// One decimal below 10%, so early progress doesn't read as 0%.
+	const percent = (n: number, of: number | null) => {
+		const p = of ? Math.min(100, (n / of) * 100) : 0;
+		return p < 10 ? Math.floor(p * 10) / 10 : Math.floor(p);
+	};
 	const pct = $derived(percent(data.orgs.crawled, data.orgs.total));
 	const feedPct = $derived(percent(data.extra.activities, data.extra.feed_total));
 	const recordsPct = $derived(percent(data.extra.objects_crawled, data.orgs.total));
@@ -25,6 +29,10 @@
 	{count(data.txns.total)} transactions stored{#if data.txns.deleted}, plus {count(data.txns.deleted)} HCB has removed{/if}.
 	{count(data.orgs.unlisted)} unlisted organizations found, {count(data.orgs.stale)} gone private.
 </p>
+<div class="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+	<div style="width: {pct}%"></div>
+</div>
+
 <p>
 	{count(data.extra.activities)}{#if data.extra.feed_total}{` of ${count(data.extra.feed_total)}`}{/if} activity feed events stored ({feedPct}%).
 </p>
@@ -38,9 +46,6 @@
 </p>
 <div class="bar" role="progressbar" aria-valuenow={recordsPct} aria-valuemin={0} aria-valuemax={100}>
 	<div style="width: {recordsPct}%"></div>
-</div>
-<div class="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-	<div style="width: {pct}%"></div>
 </div>
 
 <h2>Queue</h2>
