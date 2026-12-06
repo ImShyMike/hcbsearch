@@ -349,7 +349,8 @@ export async function crawlSubOrgs(limit = 25) {
 		try {
 			csv = await getText(`https://hcb.hackclub.com/${o.slug}/sub_organizations.csv`, 'text/csv');
 		} catch (err) {
-			if (!notPublic(err)) throw err;
+			// 400 for orgs that can't have sub-orgs, 403/404 for ones that aren't public.
+			if (!(err instanceof HttpError && err.status < 500)) throw err;
 		}
 		const rows = csv ? subOrgLinks(csv) : [];
 		if (rows.length) {
