@@ -7,13 +7,15 @@
     "#lib/*": "./src/lib/*"
   },
   "scripts": {
-    "dev": "vite dev",
+    "dev": "bun scripts/dev.ts",
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "test": "bun test",
     "migrate": "bun crawler/migrate.ts",
-    "crawl": "bun crawler/cli.ts"
+    "crawl": "bun crawler/cli.ts",
+    "start": "vite build && bun scripts/start.ts",
+    "worker": "bun crawler/worker.ts"
   },
   "dependencies": {
     "postgres": "^4.1.1"
