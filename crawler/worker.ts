@@ -1,0 +1,315 @@
+// The always-on worker: runs scheduled loops and works through the job queue.
+//
+// Schedules (all through the same rate limiter):
+//   org list      hourly     refresh every listed org, queue a full crawl for new ones
+//   unlisted      daily      refresh orgs found outside the list
+//   hot           every 60s  read /activities, queue a recent crawl for orgs that changed
+//   count check   every 5m   100 orgs per round (~6h cycle), compare x-total to what we store;
+//                            paused while the queue is busy (e.g. during the backfill)
+//   rescan        daily      last 30 days for orgs with recent activity, to catch settled
+//                            amounts and edited memos
+//   discover      every 10m  find transparent orgs that aren't listed
+//   link          every 2m   pair both sides of transfers, when something changed
+//
+// Only one worker runs at a time (Postgres advisory lock), so `start` and `dev`
+// can't both crawl.
+
+import { sql } from '../src/lib/server/db';
+import { getPage, limiter, sleep } from './hcb';
+import {
+	crawlOrgFull,
+	crawlOrgList,
+	crawlOrgRecent,
+	discover,
+	enqueue,
+	linkTransfers,
+	refreshUnlistedOrgs,
+	type JobKind
+} from './tasks';
+
+const LOCK_ID = 7_313_001;
+const JOB_SLOTS = Number(process.env.WORKER_JOBS ?? 3);
+const BUSY_QUEUE = 20;
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+
+const isoDaysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+
+let stopping = false;
+let needsLink = false;
+
+function log(msg: string) {
+	console.log(`[worker ${new Date().toISOString().slice(11, 19)}] ${msg}`);
+}
+
+// ---------------------------------------------------------------- schedules
+
+interface Schedule {
+	name: string;
+	every: number;
+	run: () => Promise<string>;
+}
+
+const schedules: Schedule[] = [
+	{
+		name: 'org-list',
+		every: HOUR,
+		async run() {
+			const res = await crawlOrgList();
+			// Backfill: every org we've never crawled gets a full crawl.
+			const queued = await sql`
+				insert into jobs (kind, org_id, priority)
+				select 'full', id, 10 from orgs where txn_crawled_at is null and not stale
+				on conflict (kind, org_id) do nothing
+			`;
+			return `${res.listed} listed, ${res.gone} gone from the list, ${queued.count} queued for backfill`;
+		}
+	},
+	{
+		name: 'unlisted',
+		every: 24 * HOUR,
+		async run() {
+			return `${await refreshUnlistedOrgs()} unlisted orgs refreshed`;
+		}
+	},
+	{
+		name: 'hot',
+		every: MIN,
+		async run() {
+			const [state] = await sql<{ cursor: string | null }[]>`select cursor from scheduler_state where name = 'hot'`;
+			const cursor = state?.cursor ?? null;
+			let newest = cursor;
+			const orgs = new Map<string, string>();
+			for (let page = 1; page <= 3; page++) {
+				const res = await getPage<{ created_at: string; organization?: { id?: string } }>('/activities', {
+					page,
+					per_page: 50
+				});
+				const fresh = res.items.filter((a) => !cursor || a.created_at > cursor);
+				for (const a of fresh) {
+					if (!newest || a.created_at > newest) newest = a.created_at;
+					const id = a.organization?.id;
+					if (id && !orgs.has(id)) orgs.set(id, a.created_at);
+				}
+				// First run, or everything on this page was older: no need to go further.
+				if (!cursor || fresh.length < res.items.length) break;
+			}
+			if (newest !== cursor) await sql`update scheduler_state set cursor = ${newest} where name = 'hot'`;
+			if (!cursor) return 'cursor set';
+
+			let queued = 0;
+			for (const [id, at] of orgs) {
+				const [known] = await sql`update orgs set last_activity_at = ${at} where id = ${id} returning txn_crawled_at`;
+				if (!known) {
+					await sql`insert into org_refs (id, source) values (${id}, 'activity') on conflict do nothing`;
+				} else if (known.txn_crawled_at) {
+					await enqueue('recent', id, 100, isoDaysAgo(3));
+					queued++;
+				}
+			}
+			return `${orgs.size} orgs active, ${queued} queued`;
+		}
+	},
+	{
+		name: 'count-check',
+		every: 5 * MIN,
+		async run() {
+			const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from jobs`;
+			if (n > BUSY_QUEUE) return `skipped, ${n} jobs queued`;
+			const orgs = await sql<{ id: string; slug: string; stored: number; repeats: number; count_mismatches: number }[]>`
+				select o.id, o.slug, o.count_mismatches,
+					(select count(*)::int from transactions t where t.org_id = o.id) as stored,
+					coalesce((select r.rows_fetched - r.distinct_ids from crawl_runs r
+						where r.org_id = o.id and r.error is null and r.finished_at is not null
+						order by r.started_at desc limit 1), 0) as repeats
+				from orgs o
+				where not o.stale and o.txn_crawled_at is not null
+				order by o.count_checked_at nulls first
+				limit 100
+			`;
+			let mismatched = 0;
+			const check = async (o: (typeof orgs)[number]) => {
+				const res = await getPage(`/organizations/${o.id}/transactions`, { per_page: 1 });
+				const total = res.total ?? 0;
+				if (total === o.stored + o.repeats) {
+					await sql`update orgs set count_checked_at = now(), txn_total = ${total}, count_mismatches = 0 where id = ${o.id}`;
+					return;
+				}
+				mismatched++;
+				// First mismatch: a cheap look at recent pages. Twice in a row: crawl it all.
+				if (o.count_mismatches === 0) await enqueue('recent', o.id, 50, isoDaysAgo(30));
+				else await enqueue('full', o.id, 50);
+				await sql`update orgs set count_checked_at = now(), txn_total = ${total},
+					count_mismatches = count_mismatches + 1 where id = ${o.id}`;
+			};
+			await Promise.all(orgs.map(check));
+			return `${orgs.length} checked, ${mismatched} mismatched`;
+		}
+	},
+	{
+		name: 'rescan',
+		every: 24 * HOUR,
+		async run() {
+			const since = isoDaysAgo(30);
+			const res = await sql`
+				insert into jobs (kind, org_id, priority, since)
+				select distinct 'recent', t.org_id, 20, ${since}::date
+				from transactions t join orgs o on o.id = t.org_id
+				where t.date >= ${since}::date and not o.stale
+				on conflict (kind, org_id) do update set since = least(jobs.since, excluded.since)
+			`;
+			return `${res.count} orgs queued for a 30-day rescan`;
+		}
+	},
+	{
+		name: 'discover',
+		every: 10 * MIN,
+		async run() {
+			// While the backfill runs, most transfers are unpaired only because the
+			// other org isn't crawled yet, so skip the per-transfer lookups.
+			const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from jobs`;
+			const r = await discover(Number(process.env.DISCOVER_TRANSFERS ?? 60), n <= BUSY_QUEUE);
+			return `${r.transfersChecked} transfers looked up, ${r.newRefs} new org ids, ${r.orgsAdded} unlisted orgs added`;
+		}
+	},
+	{
+		name: 'link',
+		every: 2 * MIN,
+		async run() {
+			if (!needsLink) return 'nothing new';
+			needsLink = false;
+			return `${await linkTransfers()} transfer sides linked`;
+		}
+	}
+];
+
+const runningSchedules = new Set<string>();
+
+async function tickSchedules() {
+	const state = new Map(
+		(await sql<{ name: string; last_run_at: Date | null }[]>`select name, last_run_at from scheduler_state`).map((s) => [
+			s.name,
+			s.last_run_at
+		])
+	);
+	for (const s of schedules) {
+		const last = state.get(s.name);
+		if (runningSchedules.has(s.name) || (last && Date.now() - last.getTime() < s.every)) continue;
+		runningSchedules.add(s.name);
+		await sql`insert into scheduler_state (name) values (${s.name}) on conflict do nothing`;
+		s.run()
+			.then(async (result) => {
+				await sql`update scheduler_state set last_run_at = now(), last_result = ${result} where name = ${s.name}`;
+				if (s.name !== 'hot' || !result.startsWith('0 orgs')) log(`${s.name}: ${result}`);
+			})
+			.catch(async (err) => {
+				log(`${s.name} failed: ${err}`);
+				// Retry in a few minutes rather than waiting a whole interval.
+				await sql`update scheduler_state set last_result = ${'failed: ' + String(err)},
+					last_run_at = now() - ${s.every}::int * interval '1 millisecond' + interval '3 minutes'
+					where name = ${s.name}`.catch(() => {});
+			})
+			.finally(() => runningSchedules.delete(s.name));
+	}
+}
+
+// ---------------------------------------------------------------- jobs
+
+interface Job {
+	id: number;
+	kind: JobKind;
+	org_id: string;
+	slug: string;
+	since: string | null;
+	attempts: number;
+}
+
+async function claimJob(): Promise<Job | null> {
+	const [job] = await sql<Job[]>`
+		update jobs j set started_at = now(), attempts = attempts + 1
+		from orgs o
+		where o.id = j.org_id and j.id = (
+			select id from jobs where started_at is null and run_after <= now()
+			order by priority desc, run_after, id
+			limit 1 for update skip locked
+		)
+		returning j.id, j.kind, j.org_id, o.slug, j.since::text, j.attempts
+	`;
+	return job ?? null;
+}
+
+async function runJob(job: Job) {
+	const org = { id: job.org_id, slug: job.slug };
+	try {
+		if (job.kind === 'full') {
+			const r = await crawlOrgFull(org);
+			log(`full ${org.slug}: ${r.txns} txns, ${r.pages} pages${r.deleted ? `, ${r.deleted} removed` : ''}`);
+		} else {
+			const r = await crawlOrgRecent(org, job.since ?? isoDaysAgo(3));
+			log(`recent ${org.slug}: ${r.txns} rows in ${r.pages} pages`);
+		}
+		await sql`delete from jobs where id = ${job.id}`;
+		needsLink = true;
+	} catch (err) {
+		const backoff = Math.min(60, 2 ** job.attempts);
+		log(`${job.kind} ${org.slug} failed (attempt ${job.attempts}), retrying in ${backoff}m: ${err}`);
+		await sql`
+			update jobs set started_at = null, last_error = ${String(err)},
+				run_after = now() + ${backoff}::int * interval '1 minute'
+			where id = ${job.id}
+		`;
+	}
+}
+
+async function jobSlot() {
+	while (!stopping) {
+		const job = await claimJob().catch((err) => {
+			log(`claim failed: ${err}`);
+			return null;
+		});
+		if (!job) {
+			await sleep(5000);
+			continue;
+		}
+		await runJob(job);
+	}
+}
+
+// ---------------------------------------------------------------- main
+
+export async function startWorker() {
+	const lock = await sql.reserve();
+	const [{ ok }] = await lock<{ ok: boolean }[]>`select pg_try_advisory_lock(${LOCK_ID}) as ok`;
+	if (!ok) {
+		lock.release();
+		log('another worker is already running, this one stays idle');
+		return;
+	}
+	// We hold the lock, so any job marked started belongs to a worker that died.
+	const reset = await sql`update jobs set started_at = null where started_at is not null`;
+	if (reset.count) log(`requeued ${reset.count} interrupted jobs`);
+	log(`started: ${JOB_SLOTS} job slots, ${process.env.HCB_MAX_REQUESTS ?? 600} requests per 5 minutes`);
+
+	const stop = () => {
+		if (stopping) process.exit(0);
+		stopping = true;
+		log('stopping (in-flight jobs get requeued on next start; press again to quit now)');
+		setTimeout(() => process.exit(0), 2000);
+	};
+	process.on('SIGINT', stop);
+	process.on('SIGTERM', stop);
+
+	for (let i = 0; i < JOB_SLOTS; i++) void jobSlot();
+	setInterval(() => log(`${limiter.total} HCB requests so far`), 15 * MIN).unref();
+	while (!stopping) {
+		await tickSchedules().catch((err) => log(`schedule tick failed: ${err}`));
+		await sleep(15_000);
+	}
+}
+
+if (import.meta.main) {
+	const { migrate } = await import('./migrate');
+	await migrate();
+	await startWorker();
+}

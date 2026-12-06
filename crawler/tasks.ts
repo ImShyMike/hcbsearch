@@ -1,0 +1,298 @@
+// Every crawl operation, used by both the worker and the CLI.
+
+import { sql } from '../src/lib/server/db';
+import { EXPAND, HttpError, getPage, getOne, limiter } from './hcb';
+import type { ApiOrg, ApiTransaction } from './normalize';
+import { linkTransfers, upsertOrgs, upsertTransactions } from './store';
+
+const PER_PAGE = 100;
+
+export interface OrgRef {
+	id: string;
+	slug: string;
+}
+
+export async function pool<T>(items: T[], size: number, fn: (item: T) => Promise<void>) {
+	const queue = [...items];
+	await Promise.all(
+		Array.from({ length: Math.min(size, queue.length) }, async () => {
+			for (let item = queue.shift(); item !== undefined; item = queue.shift()) await fn(item);
+		})
+	);
+}
+
+// ---------------------------------------------------------------- orgs
+
+/** The public org list. Listed orgs that vanish get re-checked one by one. */
+export async function crawlOrgList() {
+	const first = await getPage<ApiOrg>('/organizations', { page: 1, per_page: PER_PAGE });
+	const seen = new Set(first.items.map((o) => o.id));
+	await upsertOrgs(first.items);
+	const pages = first.totalPages ?? 1;
+	await pool(
+		Array.from({ length: Math.max(0, pages - 1) }, (_, i) => i + 2),
+		6,
+		async (page) => {
+			const res = await getPage<ApiOrg>('/organizations', { page, per_page: PER_PAGE });
+			await upsertOrgs(res.items);
+			for (const o of res.items) seen.add(o.id);
+		}
+	);
+	if (first.total !== null && seen.size < first.total * 0.95) {
+		throw new Error(`org list looks incomplete (${seen.size} of ${first.total}), skipping stale checks`);
+	}
+	const gone = await sql<{ id: string }[]>`
+		select id from orgs where listed and not stale and not (id = any(${[...seen]}))
+	`;
+	for (const o of gone) await refreshOrg(o.id);
+	return { listed: seen.size, gone: gone.length };
+}
+
+/**
+ * Re-fetches one org by id. Transparent-but-unlisted orgs still answer, and
+ * get listed = false. A 404 means it went private: keep the data, mark it stale.
+ */
+export async function refreshOrg(id: string): Promise<'public' | 'private'> {
+	try {
+		const org = await getOne<ApiOrg>(`/organizations/${id}`);
+		// Anything fetched one by one isn't on the public list.
+		await upsertOrgs([org], false);
+		return 'public';
+	} catch (err) {
+		if (err instanceof HttpError && err.status === 404) {
+			await sql`update orgs set stale = true where id = ${id}`;
+			return 'private';
+		}
+		throw err;
+	}
+}
+
+/** Unlisted orgs aren't in the list crawl, so refresh them directly. */
+export async function refreshUnlistedOrgs() {
+	const orgs = await sql<{ id: string }[]>`select id from orgs where not listed and not stale`;
+	await pool(orgs, 4, async (o) => {
+		await refreshOrg(o.id);
+	});
+	return orgs.length;
+}
+
+// ---------------------------------------------------------------- transactions
+
+export async function txnCount(orgId: string): Promise<number> {
+	const res = await getPage(`/organizations/${orgId}/transactions`, { per_page: 1 });
+	return res.total ?? 0;
+}
+
+function trackPage(org: OrgRef, items: ApiTransaction[], ids: Set<string>, page: number) {
+	let repeats = 0;
+	for (const t of items) {
+		if (ids.has(t.id)) {
+			repeats++;
+			console.warn(`${org.slug}: ${t.id} listed twice (page ${page})`);
+		}
+		ids.add(t.id);
+	}
+	return repeats;
+}
+
+/**
+ * Every page of an org's transactions. When the crawl accounts for every row
+ * (distinct ids + repeats = x-total, unchanged during the crawl), rows we
+ * didn't see are gone from HCB (regrouped or removed) and get deleted.
+ */
+export async function crawlOrgFull(org: OrgRef) {
+	const [run] = await sql<{ id: number; started_at: Date }[]>`
+		insert into crawl_runs (org_id) values (${org.id}) returning id, started_at
+	`;
+	const ids = new Set<string>();
+	let rows = 0;
+	let repeats = 0;
+	let pages = 0;
+	try {
+		const fetchPage = async (page: number) => {
+			const res = await getPage<ApiTransaction>(`/organizations/${org.id}/transactions`, {
+				page,
+				per_page: PER_PAGE,
+				expand: EXPAND
+			});
+			await upsertTransactions(res.items, org.id);
+			rows += res.items.length;
+			pages++;
+			repeats += trackPage(org, res.items, ids, page);
+			return res;
+		};
+		const first = await fetchPage(1);
+		await pool(
+			Array.from({ length: Math.max(0, (first.totalPages ?? 1) - 1) }, (_, i) => i + 2),
+			4,
+			async (page) => {
+				await fetchPage(page);
+			}
+		);
+		// A single page can't shift mid-crawl, so its x-total still holds.
+		const after = (first.totalPages ?? 1) <= 1 ? (first.total ?? 0) : await txnCount(org.id);
+		let deleted = 0;
+		if (after === first.total && ids.size + repeats === after) {
+			const res = await sql`
+				delete from transactions where org_id = ${org.id} and last_seen_at < ${run.started_at}
+			`;
+			deleted = res.count;
+		}
+		await sql`
+			update crawl_runs set finished_at = now(), pages = ${pages}, rows_fetched = ${rows},
+				distinct_ids = ${ids.size}, total_before = ${first.total}, total_after = ${after}
+			where id = ${run.id}
+		`;
+		await sql`
+			update orgs set txn_total = ${after}, txn_crawled_at = now(), count_checked_at = now()
+			where id = ${org.id}
+		`;
+		return { txns: ids.size, pages, deleted, moved: after !== first.total };
+	} catch (err) {
+		await sql`
+			update crawl_runs set finished_at = now(), pages = ${pages}, rows_fetched = ${rows},
+				distinct_ids = ${ids.size}, error = ${String(err)} where id = ${run.id}
+		`;
+		throw err;
+	}
+}
+
+/**
+ * The newest pages only, until rows are older than `since`. Pending rows come
+ * first in HCB's listing, then settled rows newest first.
+ */
+export async function crawlOrgRecent(org: OrgRef, since: string, maxPages = 50) {
+	let pages = 0;
+	let txns = 0;
+	let total: number | null = null;
+	for (let page = 1; page <= maxPages; page++) {
+		const res = await getPage<ApiTransaction>(`/organizations/${org.id}/transactions`, {
+			page,
+			per_page: PER_PAGE,
+			expand: EXPAND
+		});
+		await upsertTransactions(res.items, org.id);
+		if (page === 1) total = res.total;
+		pages++;
+		txns += res.items.length;
+		const settled = res.items.filter((t) => !t.pending && t.date);
+		const reachedOld = settled.length > 0 && settled.every((t) => t.date! < since);
+		if (reachedOld || page >= (res.totalPages ?? 1)) break;
+	}
+	if (total !== null) await sql`update orgs set txn_total = ${total} where id = ${org.id}`;
+	return { pages, txns };
+}
+
+// ---------------------------------------------------------------- discovery
+
+/**
+ * Finds orgs we don't have yet: ids named by rows on other ledgers, and the
+ * other side of unpaired transfers (one lookup per transfer, `limit` per run).
+ * Then fetches each new id; transparent ones become unlisted orgs.
+ */
+export async function discover(limit = 60, lookupTransfers = true) {
+	await sql`
+		insert into org_refs (id, source)
+		select distinct raw -> 'organization' ->> 'id', 'ledger'
+		from transactions
+		where raw -> 'organization' ->> 'id' <> org_id
+		on conflict do nothing
+	`;
+
+	const transfers = await sql<{ id: string; linked_id: string; org_id: string }[]>`
+		select id, linked_id, org_id from transactions
+		where type = 'transfer' and counterparty_org_id is null and transfer_checked_at is null
+			and linked_id is not null
+		order by date desc nulls last
+		limit ${lookupTransfers ? limit : 0}
+	`;
+	let found = 0;
+	await pool(transfers, 4, async (t) => {
+		try {
+			const x = await getOne<{ organization?: { id?: string }; source_organization?: { id?: string } }>(
+				`/transfers/${t.linked_id}`
+			);
+			const others = [x.organization?.id, x.source_organization?.id].filter(
+				(id): id is string => Boolean(id) && id !== t.org_id
+			);
+			for (const id of others) {
+				const res = await sql`insert into org_refs (id, source) values (${id}, 'transfer') on conflict do nothing`;
+				found += res.count;
+			}
+		} catch (err) {
+			if (!(err instanceof HttpError && err.status === 404)) throw err;
+		}
+		await sql`update transactions set transfer_checked_at = now() where id = ${t.id}`;
+	});
+
+	const pending = await sql<{ id: string }[]>`
+		select r.id from org_refs r
+		where r.status = 'pending' and not exists (select 1 from orgs o where o.id = r.id)
+		limit 30
+	`;
+	let added = 0;
+	await pool(pending, 4, async (r) => {
+		const status = await refreshOrg(r.id).catch((err) => {
+			if (err instanceof HttpError && err.status === 404) return 'private' as const;
+			throw err;
+		});
+		if (status === 'public') {
+			added++;
+			await enqueue('full', r.id, 40);
+		}
+		await sql`update org_refs set status = ${status}, checked_at = now() where id = ${r.id}`;
+	});
+	// Refs that are already orgs (listed) are just resolved.
+	await sql`update org_refs r set status = 'public', checked_at = now()
+		where status = 'pending' and exists (select 1 from orgs o where o.id = r.id)`;
+
+	return { transfersChecked: transfers.length, newRefs: found, orgsAdded: added };
+}
+
+// ---------------------------------------------------------------- jobs
+
+export type JobKind = 'full' | 'recent';
+
+/** Queues a job, or bumps an already queued one to the higher priority. */
+export async function enqueue(kind: JobKind, orgId: string, priority: number, since?: string) {
+	await sql`
+		insert into jobs (kind, org_id, priority, since)
+		values (${kind}, ${orgId}, ${priority}, ${since ?? null})
+		on conflict (kind, org_id) do update set
+			priority = greatest(jobs.priority, excluded.priority),
+			since = least(jobs.since, excluded.since),
+			run_after = least(jobs.run_after, now())
+	`;
+}
+
+export { linkTransfers, limiter };
+
+// ---------------------------------------------------------------- gate 1
+
+export async function gateReport() {
+	const rows = await sql<
+		{ slug: string; txn_total: number; stored: number; rows_fetched: number; distinct_ids: number; error: string | null }[]
+	>`
+		select o.slug, o.txn_total, (select count(*)::int from transactions t where t.org_id = o.id) as stored,
+			r.rows_fetched, r.distinct_ids, r.error
+		from orgs o
+		join lateral (
+			select rows_fetched, distinct_ids, error from crawl_runs
+			where org_id = o.id and finished_at is not null
+			order by started_at desc limit 1
+		) r on true
+		order by o.txn_total desc nulls last
+	`;
+	const problems: string[] = [];
+	let ok = 0;
+	for (const r of rows) {
+		if (r.error) {
+			problems.push(`${r.slug}: last crawl failed: ${r.error}`);
+			continue;
+		}
+		const repeats = r.rows_fetched - r.distinct_ids;
+		if (r.stored === r.distinct_ids && r.stored + repeats === r.txn_total) ok++;
+		else problems.push(`${r.slug}: stored ${r.stored}, x-total ${r.txn_total}, repeats ${repeats}`);
+	}
+	return { ok, attempted: rows.length, problems };
+}

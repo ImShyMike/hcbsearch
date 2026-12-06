@@ -93,14 +93,35 @@ export interface Page<T> {
 	totalPages: number | null;
 }
 
+export async function getOne<T>(path: string, params: Record<string, string | number> = {}): Promise<T> {
+	const res = await request(path, params);
+	return (await res.json()) as T;
+}
+
 export async function getPage<T>(path: string, params: Record<string, string | number> = {}): Promise<Page<T>> {
+	const res = await request(path, params);
+	const header = (name: string) => {
+		const v = res.headers.get(name);
+		return v === null ? null : Number(v);
+	};
+	return {
+		items: (await res.json()) as T[],
+		total: header('x-total'),
+		totalPages: header('x-total-pages')
+	};
+}
+
+async function request(path: string, params: Record<string, string | number>): Promise<Response> {
 	const url = new URL(API + path);
 	for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
 
 	for (let attempt = 0; ; attempt++) {
 		try {
 			const res = await limiter.run(() =>
-				fetch(url, { headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' } })
+				fetch(url, {
+					headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+					signal: AbortSignal.timeout(60_000)
+				})
 			);
 			if (res.status === 429) {
 				const wait = Number(res.headers.get('retry-after') ?? 60) * 1000;
@@ -109,15 +130,7 @@ export async function getPage<T>(path: string, params: Record<string, string | n
 				continue;
 			}
 			if (!res.ok) throw new HttpError(res.status, url.toString());
-			const header = (name: string) => {
-				const v = res.headers.get(name);
-				return v === null ? null : Number(v);
-			};
-			return {
-				items: (await res.json()) as T[],
-				total: header('x-total'),
-				totalPages: header('x-total-pages')
-			};
+			return res;
 		} catch (err) {
 			const retryable = !(err instanceof HttpError) || err.status >= 500;
 			if (!retryable || attempt >= 4) throw err;

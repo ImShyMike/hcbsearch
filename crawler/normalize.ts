@@ -57,6 +57,7 @@ export interface TransactionRow {
 	user_name: string | null;
 	beneficiary: string | null;
 	donor: string | null;
+	anonymous: boolean;
 	counterparty_org_id: string | null;
 	linked_id: string | null;
 	card_id: string | null;
@@ -70,13 +71,14 @@ export interface TransactionRow {
 	raw: ApiTransaction;
 }
 
-export function orgRow(o: ApiOrg) {
+export function orgRow(o: ApiOrg, listed = true) {
 	const raw = { ...o };
 	delete raw.users; // members live in org_members
 	return {
 		id: o.id,
 		slug: o.slug,
 		name: o.name,
+		listed,
 		category: o.category ?? null,
 		website: o.website ?? null,
 		logo: o.logo ?? null,
@@ -138,7 +140,7 @@ export function transactionRow(input: ApiTransaction, ledgerOrgId?: string): Tra
 			beneficiary = nameOf(linked?.beneficiary);
 			break;
 		case 'donation':
-			donor = anonymous ? null : nameOf(linked?.donor);
+			donor = anonymous ? 'Anonymous' : nameOf(linked?.donor);
 			break;
 		case 'invoice':
 			donor = nameOf(linked?.sponsor);
@@ -163,6 +165,7 @@ export function transactionRow(input: ApiTransaction, ledgerOrgId?: string): Tra
 		user_name: user?.full_name ?? null,
 		beneficiary,
 		donor,
+		anonymous,
 		counterparty_org_id: sourceOrgId,
 		linked_id: typeof linked?.id === 'string' ? linked.id : null,
 		card_id: (linked?.card as { id?: string } | undefined)?.id ?? null,

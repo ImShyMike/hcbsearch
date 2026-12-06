@@ -19,8 +19,8 @@ export async function upsertUsers(users: ApiUser[]) {
 	`;
 }
 
-export async function upsertOrgs(orgs: ApiOrg[]) {
-	const rows = dedupe(orgs).map(orgRow);
+export async function upsertOrgs(orgs: ApiOrg[], listed = true) {
+	const rows = dedupe(orgs).map((o) => orgRow(o, listed));
 	if (!rows.length) return;
 	await sql`
 		insert into orgs ${sql(rows)}
@@ -39,6 +39,7 @@ export async function upsertOrgs(orgs: ApiOrg[]) {
 			total_raised_cents = excluded.total_raised_cents,
 			created_at = excluded.created_at,
 			raw = excluded.raw,
+			listed = excluded.listed,
 			last_seen_at = now(),
 			stale = false
 	`;
@@ -76,6 +77,7 @@ export async function upsertTransactions(txns: ApiTransaction[], ledgerOrgId: st
 			counterparty_org_id = case when excluded.type = 'transfer'
 				then coalesce(excluded.counterparty_org_id, transactions.counterparty_org_id) else excluded.counterparty_org_id end,
 			linked_id = excluded.linked_id,
+			anonymous = excluded.anonymous,
 			card_id = excluded.card_id,
 			status = excluded.status,
 			tags = excluded.tags,
