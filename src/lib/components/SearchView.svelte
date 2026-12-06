@@ -3,6 +3,7 @@
 	import { addFilter, type FilterKey } from '#lib/search/query.ts';
 	import { count, date, money, signedMoney, typeLabel } from '#lib/format.ts';
 	import SyntaxHelp from './SyntaxHelp.svelte';
+	import LocalTime from './LocalTime.svelte';
 
 	let {
 		result,
@@ -33,6 +34,12 @@
 		href({ sort: key, dir: p.sort === key && p.dir === 'desc' ? 'asc' : 'desc' });
 	const sortMark = (key: string) => (p.sort === key ? (p.dir === 'desc' ? ' ↓' : ' ↑') : '');
 	const filterHref = (key: FilterKey, value: string) => href({ q: addFilter(p.q, key, value) });
+
+	// Only show the time under the date when it's from about the same day; a
+	// transfer created days before it settled would read wrong otherwise.
+	const sameDay = (r: { date: string | null; occurred_at: Date | null }) =>
+		r.date !== null && r.occurred_at !== null &&
+		Math.abs(new Date(r.occurred_at).getTime() - new Date(r.date + 'T12:00:00Z').getTime()) < 36 * 3600 * 1000;
 
 	const facetGroups = $derived(
 		[
@@ -99,7 +106,10 @@
 				<tbody>
 					{#each result.rows as r (r.id)}
 						<tr>
-							<td class="date">{date(r.date)}</td>
+							<td class="date">
+								{date(r.date)}
+								{#if sameDay(r)}<div class="time"><LocalTime at={r.occurred_at!} /></div>{/if}
+							</td>
 							{#if !hide.includes('org')}<td><a href="/org/{r.org_slug}">{r.org_name}</a></td>{/if}
 							<td class="memo">
 								<a href="/txn/{r.id}">{r.memo || '(no memo)'}</a>
@@ -255,6 +265,9 @@
 		white-space: nowrap;
 		color: var(--muted);
 		font-variant-numeric: tabular-nums;
+	}
+	.time {
+		font-size: 0.8rem;
 	}
 	.memo a {
 		text-decoration: none;

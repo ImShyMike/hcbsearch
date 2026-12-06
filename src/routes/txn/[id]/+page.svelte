@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LocalTime from '#lib/components/LocalTime.svelte';
 	import { date, hcbOrgUrl, hcbTxnUrl, money, signedMoney, typeLabel } from '#lib/format.ts';
 	let { data } = $props();
 	const t = $derived(data.txn);
@@ -23,6 +24,16 @@
 <dl>
 	<dt>Date</dt>
 	<dd>{date(t.date)}{#if t.pending}, pending{/if}</dd>
+
+	{#if t.occurred_at}
+		<dt>Time</dt>
+		<dd>
+			<LocalTime at={t.occurred_at} withDate />
+			<span class="muted">
+				(your time zone, {t.time_source === 'activity' ? 'from the HCB activity feed' : `when the ${typeLabel(t.type)} was created`})
+			</span>
+		</dd>
+	{/if}
 
 	<dt>Type</dt>
 	<dd>{typeLabel(t.type)}{#if t.status}, {t.status.replace(/_/g, ' ')}{/if}</dd>

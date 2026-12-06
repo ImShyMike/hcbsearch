@@ -151,6 +151,7 @@ export interface ResultRow {
 	receipt_count: number;
 	comment_count: number;
 	deleted: boolean;
+	occurred_at: Date | null;
 	org_id: string;
 	org_slug: string;
 	org_name: string;
@@ -168,13 +169,17 @@ export async function search(params: SearchParams, scope: Fragment[] = []) {
 	const where = buildWhere(parsed, scope);
 	const from = sql`transactions t join orgs o on o.id = t.org_id`;
 	const dir = params.dir === 'asc' ? sql`asc` : sql`desc`;
-	const order = sql`${SORTS[params.sort]} ${dir} nulls last, t.date desc nulls last, t.id`;
+	// HCB's date first, then the best time we have to break ties within a day.
+	const order =
+		params.sort === 'date'
+			? sql`t.date ${dir} nulls last, t.occurred_at ${dir} nulls last, t.id`
+			: sql`${SORTS[params.sort]} ${dir} nulls last, t.date desc nulls last, t.occurred_at desc nulls last, t.id`;
 
 	const [rows, [totals], byOrg, byType, byUser, byMonth] = await Promise.all([
 		sql<ResultRow[]>`
 			select t.id, t.date::text, t.amount_cents::float8 as amount_cents, t.memo, t.type, t.pending, t.user_id, t.user_name,
 				t.beneficiary, t.donor, t.tags, t.receipt_count, t.comment_count,
-				t.deleted_at is not null as deleted, t.org_id, o.slug as org_slug, o.name as org_name
+				t.deleted_at is not null as deleted, t.occurred_at, t.org_id, o.slug as org_slug, o.name as org_name
 			from ${from} where ${where}
 			order by ${order}
 			limit ${PAGE_SIZE} offset ${(params.page - 1) * PAGE_SIZE}
