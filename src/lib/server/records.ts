@@ -35,8 +35,9 @@ export interface ActivityRow {
 const LIMIT = 200;
 
 /**
- * The matching transaction, when we have it. HCB sometimes gives a record a
- * different transaction id than the org's ledger uses for the same row, so the
+ * The matching transaction on the record's own org, when we have it. HCB
+ * sometimes gives a record a different transaction id than the org's ledger
+ * uses for the same row, or the other org's row for a transfer, so the
  * record's own id (a transaction's linked_id) is tried too.
  */
 const recordSelect = sql`
@@ -49,7 +50,7 @@ const recordSelect = sql`
 	left join orgs x on x.id = r.other_org_id
 	left join lateral (
 		select t.id from transactions t
-		where t.id = r.txn_id or (t.linked_id = r.id and t.org_id = r.org_id)
+		where t.org_id = r.org_id and (t.id = r.txn_id or t.linked_id = r.id)
 		order by t.id = r.txn_id desc limit 1
 	) t on true
 `;
