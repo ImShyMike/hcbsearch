@@ -180,15 +180,25 @@ export async function getPage<T>(path: string, params: Record<string, string | n
 	};
 }
 
-async function request(path: string, params: Record<string, string | number>): Promise<Response> {
-	const url = new URL(API + path);
+/**
+ * A non-API page on HCB, like an org's sub_organizations.csv. Returns null when
+ * HCB answers with something else (an HTML page for orgs that aren't public).
+ */
+export async function getText(url: string, type: string): Promise<string | null> {
+	const res = await request(url, {}, type);
+	if (!res.headers.get('content-type')?.includes(type)) return null;
+	return res.text();
+}
+
+async function request(path: string, params: Record<string, string | number>, accept = 'application/json'): Promise<Response> {
+	const url = new URL(path.startsWith('https://') ? path : API + path);
 	for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
 
 	for (let attempt = 0; ; attempt++) {
 		try {
 			const res = await limiter.run(() =>
 				fetch(url, {
-					headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+					headers: { 'User-Agent': USER_AGENT, Accept: accept },
 					signal: AbortSignal.timeout(60_000)
 				})
 			);

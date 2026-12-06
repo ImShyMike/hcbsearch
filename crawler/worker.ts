@@ -34,6 +34,8 @@ import {
 	crawlOrgList,
 	crawlOrgObjects,
 	crawlOrgRecent,
+	crawlDirectory,
+	crawlSubOrgs,
 	discover,
 	enqueue,
 	linkTransfers,
@@ -336,6 +338,23 @@ const schedules: Schedule[] = [
 			if (rows.length) await markLedgerDups();
 			if (rows.length) return `${rows.length} card charges looked up, ${found} cards found`;
 			return early ? 'unclear ones done, the rest wait for the first passes' : 'all looked up';
+		}
+	},
+	{
+		// HCB's org list skips some public orgs; their parents' CSVs list them.
+		name: 'sub-orgs',
+		every: HOUR,
+		async run() {
+			const r = await crawlSubOrgs(25);
+			return r.checked ? `${r.checked} orgs checked, ${r.links} parent links, ${r.newRefs} new org refs` : 'all checked this month';
+		}
+	},
+	{
+		name: 'directory',
+		every: 24 * HOUR,
+		async run() {
+			const r = await crawlDirectory();
+			return `${r.updated} orgs updated, ${r.newRefs} new org refs`;
 		}
 	},
 	{

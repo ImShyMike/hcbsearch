@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { activityRow, objectRow, objectUsers } from './normalize';
+import { activityRow, directoryRow, objectRow, objectUsers, parseCsv, subOrgLinks } from './normalize';
 
 describe('objectRow', () => {
 	test('drops anonymous donors, raw included', () => {
@@ -58,4 +58,43 @@ test('activityRow', () => {
 			transaction: null
 		})
 	).toMatchObject({ id: 'act_1', org_id: 'org_a', user_id: null, txn_id: null });
+});
+
+describe('csv', () => {
+	test('quotes, commas, doubled quotes and CRLF', () => {
+		const rows = parseCsv('ID,Name,Parent ID\r\norg_a,"Hack Club, ""Mail"" Team",org_hq\r\norg_b,Plain,org_a\r\n');
+		expect(rows).toEqual([
+			{ ID: 'org_a', Name: 'Hack Club, "Mail" Team', 'Parent ID': 'org_hq' },
+			{ ID: 'org_b', Name: 'Plain', 'Parent ID': 'org_a' }
+		]);
+	});
+
+	test('subOrgLinks skips header-only and junk rows', () => {
+		expect(subOrgLinks('ID,Name,Slug,Balance,Tags,Parent ID\n')).toEqual([]);
+		expect(subOrgLinks('ID,Name,Slug,Balance,Tags,Parent ID\norg_a,A,a,1.00,"",org_hq\n,,,,,\n')).toEqual([
+			{ id: 'org_a', parent_id: 'org_hq' }
+		]);
+	});
+});
+
+test('directoryRow', () => {
+	expect(
+		directoryRow({
+			id: 'org_a',
+			description: '  ',
+			location: { country_code: 'PT', country: 'Portugal', continent: 'Europe' },
+			missions: ['education', { name: 'climate' }],
+			climate: true,
+			partners: {}
+		})
+	).toEqual({
+		id: 'org_a',
+		description: null,
+		country_code: 'PT',
+		country: 'Portugal',
+		continent: 'Europe',
+		missions: ['education', 'climate'],
+		climate: true,
+		partners: null
+	});
 });

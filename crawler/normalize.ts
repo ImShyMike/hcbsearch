@@ -278,3 +278,72 @@ export function activityRow(a: ApiActivity) {
 		raw: a
 	};
 }
+
+/** Minimal RFC 4180 CSV: quoted fields, doubled quotes, commas and newlines inside quotes. */
+export function parseCsv(text: string): Record<string, string>[] {
+	const rows: string[][] = [];
+	let row: string[] = [];
+	let field = '';
+	let quoted = false;
+	for (let i = 0; i < text.length; i++) {
+		const ch = text[i];
+		if (quoted) {
+			if (ch === '"' && text[i + 1] === '"') {
+				field += '"';
+				i++;
+			} else if (ch === '"') quoted = false;
+			else field += ch;
+		} else if (ch === '"') quoted = true;
+		else if (ch === ',') {
+			row.push(field);
+			field = '';
+		} else if (ch === '\n' || ch === '\r') {
+			if (ch === '\r' && text[i + 1] === '\n') i++;
+			row.push(field);
+			rows.push(row);
+			row = [];
+			field = '';
+		} else field += ch;
+	}
+	if (field || row.length) {
+		row.push(field);
+		rows.push(row);
+	}
+	const [header, ...body] = rows;
+	if (!header) return [];
+	return body
+		.filter((r) => r.some((f) => f !== ''))
+		.map((r) => Object.fromEntries(header.map((h, i) => [h.trim(), r[i] ?? ''])));
+}
+
+/** Child → parent links from an org's sub_organizations.csv. */
+export function subOrgLinks(csv: string): { id: string; parent_id: string }[] {
+	return parseCsv(csv)
+		.filter((r) => r['ID']?.startsWith('org_') && r['Parent ID']?.startsWith('org_'))
+		.map((r) => ({ id: r['ID'], parent_id: r['Parent ID'] }));
+}
+
+export interface ApiDirectoryOrg {
+	id: string;
+	description?: string | null;
+	location?: { country_code?: string | null; country?: string | null; continent?: string | null } | null;
+	missions?: unknown[] | null;
+	climate?: boolean | null;
+	partners?: Record<string, unknown> | null;
+}
+
+export function directoryRow(o: ApiDirectoryOrg) {
+	const missions = (o.missions ?? [])
+		.map((m) => (typeof m === 'string' ? m : ((m as { name?: string })?.name ?? null)))
+		.filter((m): m is string => Boolean(m));
+	return {
+		id: o.id,
+		description: o.description?.trim() || null,
+		country_code: o.location?.country_code ?? null,
+		country: o.location?.country ?? null,
+		continent: o.location?.continent ?? null,
+		missions,
+		climate: o.climate ?? null,
+		partners: o.partners && Object.keys(o.partners).length ? o.partners : null
+	};
+}

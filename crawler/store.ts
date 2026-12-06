@@ -21,7 +21,7 @@ function dedupe<T extends { id: string }>(items: T[]): T[] {
 }
 
 /** Retries a statement that lost a deadlock (40P01) a few times. */
-async function retryDeadlock<T>(fn: () => Promise<T>): Promise<T> {
+export async function retryDeadlock<T>(fn: () => Promise<T>): Promise<T> {
 	for (let attempt = 0; ; attempt++) {
 		try {
 			return await fn();

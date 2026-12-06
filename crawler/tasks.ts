@@ -1,9 +1,18 @@
 // Every crawl operation, used by both the worker and the CLI.
 
 import { sql } from '../src/lib/server/db';
-import { EXPAND, HttpError, getPage, getOne, limiter } from './hcb';
-import { OBJECT_ENDPOINTS, objectKind, type ApiObject, type ApiOrg, type ApiTransaction } from './normalize';
-import { linkTransfers, upsertObjects, upsertOrgs, upsertTransactions } from './store';
+import { EXPAND, HttpError, getPage, getOne, getText, limiter } from './hcb';
+import {
+	OBJECT_ENDPOINTS,
+	directoryRow,
+	objectKind,
+	subOrgLinks,
+	type ApiDirectoryOrg,
+	type ApiObject,
+	type ApiOrg,
+	type ApiTransaction
+} from './normalize';
+import { linkTransfers, retryDeadlock, upsertObjects, upsertOrgs, upsertTransactions } from './store';
 
 const PER_PAGE = 100;
 
@@ -317,6 +326,85 @@ export async function discover(limit = 60, lookupTransfers = true) {
 		where status = 'pending' and exists (select 1 from orgs o where o.id = r.id)`;
 
 	return { transfersChecked: transfers.length, newRefs: found, orgsAdded: added };
+}
+
+// ---------------------------------------------------------------- org tree and directory
+
+/**
+ * Reads sub_organizations.csv for orgs not checked in 30 days, biggest first.
+ * HCB's org list leaves out some public orgs, but their parents list them.
+ * New ids go to org_refs, where discover() looks them up.
+ */
+export async function crawlSubOrgs(limit = 25) {
+	const orgs = await sql<{ id: string; slug: string }[]>`
+		select id, slug from orgs
+		where not stale and (sub_orgs_checked_at is null or sub_orgs_checked_at < now() - interval '30 days')
+		order by sub_orgs_checked_at nulls first, txn_total desc nulls last
+		limit ${limit}
+	`;
+	let links = 0;
+	let refs = 0;
+	await pool(orgs, 2, async (o) => {
+		let csv: string | null = null;
+		try {
+			csv = await getText(`https://hcb.hackclub.com/${o.slug}/sub_organizations.csv`, 'text/csv');
+		} catch (err) {
+			if (!notPublic(err)) throw err;
+		}
+		const rows = csv ? subOrgLinks(csv) : [];
+		if (rows.length) {
+			await sql`
+				insert into org_parents ${sql(rows)}
+				on conflict (id) do update set parent_id = excluded.parent_id, seen_at = now()
+			`;
+			const ids = rows.map((r) => r.id).sort();
+			const res = await retryDeadlock(
+				() => sql`
+					insert into org_refs (id, source)
+					select r.id, 'sub_org' from unnest(${ids}::text[]) as r (id)
+					where not exists (select 1 from orgs o where o.id = r.id)
+					on conflict do nothing
+				`
+			);
+			links += rows.length;
+			refs += res.count;
+		}
+		await sql`update orgs set sub_orgs_checked_at = now() where id = ${o.id}`;
+	});
+	return { checked: orgs.length, links, newRefs: refs };
+}
+
+/** Pages through /directory/organizations for fields the org endpoint lacks. */
+export async function crawlDirectory() {
+	let updated = 0;
+	let refs = 0;
+	for (let page = 1; ; page++) {
+		const { items, totalPages } = await getPage<ApiDirectoryOrg>('/directory/organizations', { page, per_page: 100 });
+		const rows = items.filter((o) => o?.id?.startsWith('org_')).map(directoryRow);
+		for (const r of rows) {
+			const res = await sql`
+				update orgs set description = ${r.description}, country_code = ${r.country_code}, country = ${r.country},
+					continent = ${r.continent}, missions = ${r.missions}, climate = ${r.climate},
+					partners = ${r.partners ? sql.json(r.partners as never) : null}, directory_seen_at = now()
+				where id = ${r.id}
+			`;
+			updated += res.count;
+		}
+		if (rows.length) {
+			const ids = rows.map((r) => r.id).sort();
+			const res = await retryDeadlock(
+				() => sql`
+					insert into org_refs (id, source)
+					select r.id, 'directory' from unnest(${ids}::text[]) as r (id)
+					where not exists (select 1 from orgs o where o.id = r.id)
+					on conflict do nothing
+				`
+			);
+			refs += res.count;
+		}
+		if (!items.length || (totalPages !== null && page >= totalPages)) break;
+	}
+	return { updated, newRefs: refs };
 }
 
 // ---------------------------------------------------------------- jobs
