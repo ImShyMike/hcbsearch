@@ -36,7 +36,7 @@
 import { sql } from '../src/lib/server/db';
 import { HttpError, MAX_REQUESTS, getOne, getPage, limiter, sleep, startRequestLog } from './hcb';
 import type { ApiActivity } from './normalize';
-import { applyActivityTimes, markLedgerDups, pairGrantCards, promoteFeedTransactions, upsertActivities } from './store';
+import { applyActivityTimes, markLedgerDups, pairGrantCards, refreshMerchantNames, promoteFeedTransactions, upsertActivities } from './store';
 import {
 	crawlOrgFull,
 	crawlOrgList,
@@ -645,6 +645,10 @@ export async function startWorker() {
 	process.on('SIGTERM', stop);
 
 	for (let i = 0; i < JOB_SLOTS; i++) void jobSlot();
+	// The cleanup rules may have changed since the last start.
+	void refreshMerchantNames()
+		.then((n) => n && log(`${n} card swipes got new merchant names`))
+		.catch((err) => log(`merchant names failed: ${err}`));
 	setInterval(() => log(`${limiter.total} HCB requests so far`), 15 * MIN).unref();
 	while (!stopping) {
 		await tickSchedules().catch((err) => log(`schedule tick failed: ${err}`));

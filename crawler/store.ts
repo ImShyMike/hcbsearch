@@ -17,6 +17,7 @@ import {
 	type ApiTransaction,
 	type ApiUser
 } from './normalize';
+import { merchantKey, merchantName } from '../src/lib/merchant-name';
 
 // Sorted by id so concurrent upserts lock shared rows (users, mostly) in the
 // same order, which keeps Postgres from deadlocking.
@@ -99,6 +100,8 @@ export async function upsertTransactions(txns: ApiTransaction[], ledgerOrgId: st
 			memo = excluded.memo,
 			type = excluded.type,
 			pending = excluded.pending,
+			merchant = excluded.merchant,
+			merchant_key = excluded.merchant_key,
 			user_id = excluded.user_id,
 			user_name = excluded.user_name,
 			-- Transfer counterparties come from linkTransfers(), not the API, so keep them.
@@ -191,6 +194,29 @@ export async function promoteFeedTransactions(limit = 2000) {
 	);
 	const res = await retryDeadlock(() => sql`insert into transactions ${sql(rows)} on conflict (id) do nothing`);
 	return res.count;
+}
+
+/**
+ * Fills in card swipes' merchant names, and redoes them when the cleanup rules
+ * change. Goes by distinct memo, so it's quick when nothing changed.
+ */
+export async function refreshMerchantNames() {
+	const rows = await sql<{ memo: string; merchant: string | null; merchant_key: string | null }[]>`
+		select distinct memo, merchant, merchant_key from transactions where type = 'card_charge' and memo is not null
+	`;
+	const memos = [...new Set(rows.filter((r) => r.merchant !== merchantName(r.memo) || r.merchant_key !== merchantKey(r.memo)).map((r) => r.memo))];
+	let updated = 0;
+	for (let i = 0; i < memos.length; i += 1000) {
+		const chunk = memos.slice(i, i + 1000);
+		const res = await retryDeadlock(() => sql`
+			update transactions t set merchant = v.merchant, merchant_key = v.merchant_key
+			from unnest(${chunk}::text[], ${chunk.map(merchantName)}::text[], ${chunk.map(merchantKey)}::text[]) as v(memo, merchant, merchant_key)
+			where t.type = 'card_charge' and t.memo = v.memo
+				and (t.merchant is distinct from v.merchant or t.merchant_key is distinct from v.merchant_key)
+		`);
+		updated += res.count;
+	}
+	return updated;
 }
 
 /**

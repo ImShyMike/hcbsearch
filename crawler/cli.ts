@@ -6,9 +6,11 @@
 //   bun crawler/cli.ts discover [N]         look for unlisted orgs (N transfer lookups)
 //   bun crawler/cli.ts link                 pair both sides of transfers
 //   bun crawler/cli.ts check                gate 1: stored rows vs each org's x-total
+//   bun crawler/cli.ts merchants            redo card swipes' merchant names
 
 import { sql } from '../src/lib/server/db';
 import { limiter, startRequestLog } from './hcb';
+import { refreshMerchantNames } from './store';
 import { crawlOrgFull, crawlOrgList, crawlOrgObjects, discover, gateReport, linkGrantReturns, linkTransfers, pool } from './tasks';
 
 async function findOrgs(refs: string[]) {
@@ -48,11 +50,12 @@ try {
 	else if (cmd === 'objects') await crawlObjects(args);
 	else if (cmd === 'discover') console.log(await discover(Number(args[0] ?? 60)));
 	else if (cmd === 'link') console.log(`linked ${await linkTransfers()} transfer sides, ${await linkGrantReturns()} canceled grant returns`);
+	else if (cmd === 'merchants') console.log(`${await refreshMerchantNames()} card swipes got new merchant names`);
 	else if (cmd === 'check') {
 		const r = await gateReport();
 		for (const p of r.problems) console.log(p);
 		console.log(`gate 1: ${r.ok}/${r.attempted} crawled orgs match exactly`);
-	} else console.log('usage: bun crawler/cli.ts orgs | txns <slug...> | objects <slug...> | discover [N] | link | check');
+	} else console.log('usage: bun crawler/cli.ts orgs | txns <slug...> | objects <slug...> | discover [N] | link | check | merchants');
 } finally {
 	await requestLog.flush();
 	await sql.end();

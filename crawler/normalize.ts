@@ -1,5 +1,7 @@
 // Turns HCB v3 API objects into rows for our tables.
 
+import { merchantKey, merchantName } from '../src/lib/merchant-name';
+
 export interface ApiUser {
 	id: string;
 	full_name?: string | null;
@@ -53,6 +55,9 @@ export interface TransactionRow {
 	memo: string | null;
 	type: string | null;
 	pending: boolean;
+	/** Card swipes only: the memo as a merchant name, and the key its spellings share. */
+	merchant: string | null;
+	merchant_key: string | null;
 	user_id: string | null;
 	user_name: string | null;
 	beneficiary: string | null;
@@ -167,6 +172,8 @@ export function transactionRow(input: ApiTransaction, ledgerOrgId?: string): Tra
 		memo: t.memo ?? null,
 		type: t.type ?? null,
 		pending: Boolean(t.pending),
+		merchant: t.type === 'card_charge' ? merchantName(t.memo ?? null) : null,
+		merchant_key: t.type === 'card_charge' ? merchantKey(t.memo ?? null) : null,
 		user_id: user?.id ?? null,
 		user_name: user?.full_name ?? null,
 		beneficiary,
