@@ -28,6 +28,7 @@
 	--row-wait: light-dark(#fcf7e6, #221e14);
 	--row-off: light-dark(#f2f3f5, #202328);
 	--row-in: light-dark(#f0f8f2, #14201a);
+	--row-out: light-dark(#fdf4f4, #231719);
 	--chart-out: light-dark(#d7baff, #7752b3);
 	--graph-node: light-dark(#aab2bb, #59626c);
 	--graph-node-dim: light-dark(#dfe3e8, #2c3138);
@@ -307,9 +308,13 @@ tr.tone-off td a {
 	color: var(--muted);
 }
 
-/* Money coming in. */
+/* Transactions, like HCB: money in is green, money out is red. */
 tbody tr.tone-in:not(:hover) td {
 	background: var(--row-in);
+}
+
+tbody tr.tone-out:not(:hover) td {
+	background: var(--row-out);
 }
 
 /* A short label next to a name, like "HCB admin". */

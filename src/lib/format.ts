@@ -89,11 +89,12 @@ export function statusTone(status: string | null | undefined, kind?: string): To
 	return null;
 }
 
-/** The class for a transaction row: removed or canceled ones are off, pending ones wait, money coming in is tinted. */
+/** The class for a transaction row: removed or canceled ones are off, pending ones wait, then green in and red out. */
 export function txnClass(t: { amount_cents: number | null; pending?: boolean; deleted?: boolean; canceled?: boolean }) {
 	if (t.deleted || t.canceled) return 'tone-off';
 	if (t.pending) return 'tone-wait';
-	return (t.amount_cents ?? 0) > 0 ? 'tone-in' : '';
+	const cents = t.amount_cents ?? 0;
+	return cents > 0 ? 'tone-in' : cents < 0 ? 'tone-out' : '';
 }
 
 /** The class for a table row with this status. */
