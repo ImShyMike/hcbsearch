@@ -30,3 +30,16 @@ test('a memo that is only a code keeps its text', () => {
 	expect(merchantName('')).toBeNull();
 	expect(merchantName(null)).toBeNull();
 });
+
+test('a rewritten memo counts at the merchant it names after "from"', () => {
+	expect(merchantName('🔧 Soldering Iron Kit from Amazon')).toBe('Amazon');
+	expect(merchantName('Supplies from Costco for HQ offices')).toBe('Costco');
+	expect(merchantName('Lyft ride from Shelburne to Burlington office')).toBe('Lyft ride from Shelburne to Burlington office');
+});
+
+test("Amazon's country sites and services", () => {
+	for (const s of ['AMAZON.CO.JP', 'WWW.AMAZON.ES', 'IYZICO *AMAZON.COM.T', 'Amazon Prime']) expect(merchantKey(s)).toBe(merchantKey('Amazon'));
+	expect(merchantName('pay.amazon.com')).toBe('Amazon Pay');
+	expect(merchantName('AMAZONAWSESC')).toBe('AWS');
+	expect(merchantKey('TST* MARINATION - AMAZON')).not.toBe(merchantKey('Amazon'));
+});
