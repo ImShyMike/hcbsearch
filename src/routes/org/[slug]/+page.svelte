@@ -80,7 +80,8 @@
 	{#if data.months.length >= 3}
 		<section class="money">
 			<MonthChart months={data.months} unit={data.unit} href={(m) => `/org/${org.slug}?q=${encodeURIComponent(periodFilter(m, data.unit))}`} />
-			{#if Math.abs(chartGap) >= 10_000}
+			<!-- Only when it's off by enough to see: money still on its way in leaves small gaps. -->
+			{#if Math.abs(chartGap) >= Math.max(10_000, (org.total_raised_cents ?? 0) / 100)}
 				<p class="muted gap">Money in on the chart adds up to {money(Math.abs(chartGap))} {chartGap < 0 ? 'less' : 'more'} than Raised.</p>
 			{/if}
 		</section>
