@@ -60,6 +60,7 @@
 	<div class="bar">
 		<span>Not affiliated with <a href="https://hcb.hackclub.com" rel="noopener" target="_blank">HCB<ExternalLink class="after" size={13} /></a>.</span>
 		<div class="end">
+			<a href="/mcp">MCP</a>
 			<a href="/status">Status</a>
 		</div>
 	</div>
