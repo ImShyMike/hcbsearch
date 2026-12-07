@@ -71,8 +71,7 @@
 			{ title: 'Month', key: 'on' as FilterKey, items: result.facets.month, show: result.facets.month.length > 1 && (dateSpanDays(p.q) ?? Infinity) > 31 }
 		].filter((g) => g.show && g.items.length)
 	);
-	// A handful of rows doesn't need narrowing down.
-	const showFacets = $derived(result.totals.count >= 20 && facetGroups.length > 0);
+	const showFacets = $derived(facetGroups.length > 0);
 </script>
 
 <form method="GET" action={base} class="searchbar">
