@@ -33,7 +33,7 @@
 		<span class="tagline">{count(data.totals.orgs)} organizations · {count(data.totals.txns)} transactions</span>
 		<nav aria-label="Site">
 			{#each links as l (l.href)}
-				<a href={l.href} aria-current={here(l.href) ? 'page' : undefined}>{l.label}</a>
+				<a href={l.href} aria-current={here(l.href) ? 'page' : undefined}><span class="steady" data-label={l.label}>{l.label}</span></a>
 			{/each}
 		</nav>
 		<CommandPalette />
@@ -60,7 +60,7 @@
 		<div class="end">
 			<div class="theme" role="group" aria-label="Theme">
 				{#each THEMES as t (t.value)}
-					<button type="button" aria-pressed={theme.choice === t.value} onclick={() => setTheme(t.value)}>{t.label}</button>
+					<button type="button" aria-pressed={theme.choice === t.value} onclick={() => setTheme(t.value)}><span class="steady" data-label={t.label}>{t.label}</span></button>
 				{/each}
 			</div>
 			<a href="/status">Status</a>

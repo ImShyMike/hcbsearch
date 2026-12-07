@@ -16,7 +16,7 @@
 <nav class="tabs" aria-label={label}>
 	{#each tabs as t (t.href)}
 		<a href={t.href} aria-current={t.current ? 'page' : undefined} data-sveltekit-noscroll>
-			{#if t.icon}<t.icon class={t.current ? 'ink' : ''} />{/if}{t.label}{#if t.count != null}<span class="count">{fmt(t.count)}</span>{/if}
+			{#if t.icon}<t.icon class={t.current ? 'ink' : ''} />{/if}<span class="steady" data-label={t.label}>{t.label}</span>{#if t.count != null}<span class="count">{fmt(t.count)}</span>{/if}
 		</a>
 	{/each}
 </nav>

@@ -50,6 +50,11 @@
 	accent-color: var(--accent-ink);
 }
 
+/* Short pages keep the scrollbar's space, so the centered layout doesn't jump between pages. */
+html {
+	scrollbar-gutter: stable;
+}
+
 :root[data-theme='light'] {
 	color-scheme: light;
 }
@@ -269,6 +274,21 @@ th a {
 }
 
 /* Rows are full of links, so they read as text and only show up on hover. */
+/* Text that turns bold when picked (tabs, nav) keeps its width: a hidden bold copy holds the space. */
+.steady {
+	display: inline-flex;
+	flex-direction: column;
+}
+.steady::after {
+	content: attr(data-label) / '';
+	height: 0;
+	overflow: hidden;
+	visibility: hidden;
+	font-weight: 600;
+	pointer-events: none;
+	user-select: none;
+}
+
 td a {
 	color: var(--text);
 }
