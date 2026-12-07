@@ -18,6 +18,8 @@ export const typeLabel = (t: string | null) => (t && TYPE_LABELS[t]) ?? (t ?? 'u
 /** HCB's own page for a transaction. Needs an HCB sign-in. */
 export const hcbTxnUrl = (id: string) => `https://hcb.hackclub.com/hcb/${id.replace(/^txn_/, '')}`;
 
+export const merchantHref = (name: string) => `/merchant/${encodeURIComponent(name)}`;
+
 export const hcbOrgUrl = (slug: string) => `https://hcb.hackclub.com/${slug}`;
 
 const CATEGORIES: Record<string, string> = {

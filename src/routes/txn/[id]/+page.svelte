@@ -4,7 +4,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import RecordTable from '#lib/components/RecordTable.svelte';
 	import ActivityList from '#lib/components/ActivityList.svelte';
-	import { date, hcbOrgUrl, hcbTxnUrl, money, signedMoney, typeLabel } from '#lib/format.ts';
+	import { date, hcbOrgUrl, hcbTxnUrl, merchantHref, money, signedMoney, typeLabel } from '#lib/format.ts';
 	let { data } = $props();
 	const t = $derived(data.txn);
 	const when = (d: Date) => new Date(d).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
@@ -133,6 +133,11 @@
 			{[p.purpose && `For ${p.purpose}`, p.status?.toLowerCase()].filter(Boolean).join(', ')}
 			<span class="muted">(created <LocalTime at={p.created_at} withDate />)</span>
 		</dd>
+	{/if}
+
+	{#if t.type === 'card_charge' && t.memo}
+		<dt>Merchant</dt>
+		<dd><a href={merchantHref(t.memo)}>{t.memo}</a></dd>
 	{/if}
 
 	{#if t.category_label}

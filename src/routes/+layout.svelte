@@ -14,10 +14,15 @@
 	setLucideProps({ size: 16, strokeWidth: 1.75, class: 'icon' });
 	const links = [
 		{ href: '/feed', label: 'Feed' },
+		{ href: '/merchants', label: 'Merchants' },
 		{ href: '/graph', label: 'Graph' },
 		{ href: '/stats', label: 'Stats' }
 	];
-	const here = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
+	// A merchant's own page sits under /merchant/, next to the list at /merchants.
+	const here = (href: string) =>
+		page.url.pathname === href ||
+		page.url.pathname.startsWith(href + '/') ||
+		(href === '/merchants' && page.url.pathname.startsWith('/merchant/'));
 	onMount(initTheme);
 </script>
 
@@ -202,6 +207,21 @@
 			flex-direction: column;
 			align-items: flex-start;
 			gap: 0.4rem;
+		}
+	}
+	/* Small phones: the footer's theme switch stands in for the button, and the links scroll before the page does. */
+	@media (max-width: 480px) {
+		.bar {
+			gap: 0.75rem;
+		}
+		nav {
+			gap: 0.8rem;
+			min-width: 0;
+			overflow-x: auto;
+			scrollbar-width: none;
+		}
+		header .flip {
+			display: none;
 		}
 	}
 </style>

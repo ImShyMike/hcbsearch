@@ -1,0 +1,108 @@
+// Card swipes grouped by merchant. HCB has no merchant field, but a swipe's memo is the merchant's name.
+import { sql } from './db.ts';
+import { fillMonths } from '../months.ts';
+
+const SWIPES = sql`t.type = 'card_charge' and t.deleted_at is null and not t.ledger_dup`;
+
+export interface MerchantRow {
+	name: string;
+	swipes: number;
+	spent: number;
+	orgs: number;
+	last: string | null;
+}
+
+const like = (s: string) => `%${s.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
+
+// The full list takes a while to group, and barely changes between visits.
+let cached: { at: number; rows: MerchantRow[] } | null = null;
+const CACHE_MS = 10 * 60_000;
+
+/** Merchants by how many organizations swipe there, optionally narrowed to names containing `q`. */
+export async function merchants(q: string, limit = 100): Promise<MerchantRow[]> {
+	if (!q && cached && Date.now() - cached.at < CACHE_MS) return cached.rows.slice(0, limit);
+	const rows = await sql<MerchantRow[]>`
+		select mode() within group (order by t.memo) as name, count(*)::int as swipes,
+			(-sum(t.amount_cents))::float8 as spent, count(distinct t.org_id)::int as orgs, max(t.date)::text as last
+		from transactions t
+		where ${SWIPES} and t.memo <> '' ${q ? sql`and t.memo ilike ${like(q)}` : sql``}
+		group by lower(t.memo)
+		order by orgs desc, swipes desc
+		limit ${q ? limit : 500}
+	`;
+	if (!q) cached = { at: Date.now(), rows: [...rows] };
+	return [...rows].slice(0, limit);
+}
+
+export interface MerchantSummary {
+	name: string;
+	swipes: number;
+	spent: number;
+	orgs: number;
+	first: string | null;
+}
+
+export interface MerchantOrg {
+	slug: string;
+	name: string;
+	logo: string | null;
+	swipes: number;
+	spent: number;
+	last: string | null;
+}
+
+export interface MerchantSwipe {
+	id: string;
+	date: string | null;
+	amount_cents: number;
+	org_slug: string;
+	org_name: string;
+	user_id: string | null;
+	user_name: string | null;
+}
+
+export async function merchant(name: string) {
+	const key = name.toLowerCase();
+	const where = sql`${SWIPES} and lower(t.memo) = ${key}`;
+	const [[summary], months, orgs, biggest] = await Promise.all([
+		sql<MerchantSummary[]>`
+			select mode() within group (order by t.memo) as name, count(*)::int as swipes,
+				(-sum(t.amount_cents))::float8 as spent, count(distinct t.org_id)::int as orgs, min(t.date)::text as first
+			from transactions t where ${where}
+			having count(*) > 0
+		`,
+		sql<{ month: string; spent: number }[]>`
+			select to_char(t.date, 'YYYY-MM') as month, (-sum(t.amount_cents))::float8 as spent
+			from transactions t where ${where} and t.date is not null
+			group by 1 order by 1
+		`,
+		sql<MerchantOrg[]>`
+			select o.slug, o.name, o.logo, count(*)::int as swipes, (-sum(t.amount_cents))::float8 as spent, max(t.date)::text as last
+			from transactions t join orgs o on o.id = t.org_id
+			where ${where}
+			group by o.slug, o.name, o.logo
+			order by spent desc
+			limit 12
+		`,
+		sql<MerchantSwipe[]>`
+			select t.id, t.date::text, t.amount_cents::float8 as amount_cents, o.slug as org_slug, o.name as org_name,
+				t.user_id, t.user_name
+			from transactions t join orgs o on o.id = t.org_id
+			where ${where}
+			order by t.amount_cents asc
+			limit 12
+		`
+	]);
+	if (!summary) return null;
+	const end = new Date().toISOString().slice(0, 7);
+	return {
+		summary,
+		// Refunds can leave a month below zero; the chart only shows spending.
+		months: fillMonths(
+			months.map((m) => ({ month: m.month, inflow: 0, outflow: Math.max(0, m.spent) })),
+			end
+		),
+		orgs: [...orgs],
+		biggest: [...biggest]
+	};
+}

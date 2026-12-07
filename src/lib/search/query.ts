@@ -4,6 +4,7 @@
 
 export const FILTER_KEYS = [
 	'memo',
+	'merchant',
 	'user',
 	'to',
 	'from',
