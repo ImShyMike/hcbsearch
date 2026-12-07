@@ -53,9 +53,17 @@ async function compute() {
 			select country, count(*)::int as n from orgs
 			where not stale and country is not null group by 1 order by 2 desc, 1 limit 10
 		`,
-		sql<{ status: string | null; n: number; given: number; balance: number }[]>`
-			select status, count(*)::int as n, sum(amount_cents)::float8 as given, sum(balance_cents)::float8 as balance
-			from card_grants group by 1 order by 2 desc
+		// Money goes back to the organization as negative grant rows on the spending page: canceled or
+		// expired grants, and early returns. Whatever isn't back or still on the card was spent.
+		sql<{ status: string | null; n: number; given: number; back: number; balance: number }[]>`
+			with back as (
+				select grant_id, -sum(amount_cents) as cents from card_grant_items
+				where kind = 'Card grant' and amount_cents < 0 group by 1
+			)
+			select g.status, count(*)::int as n, sum(g.amount_cents)::float8 as given,
+				coalesce(sum(b.cents), 0)::float8 as back, sum(g.balance_cents)::float8 as balance
+			from card_grants g left join back b on b.grant_id = g.id
+			group by 1 order by 2 desc
 		`
 	]);
 	const byType = new Map(types.map((t) => [t.type, t]));

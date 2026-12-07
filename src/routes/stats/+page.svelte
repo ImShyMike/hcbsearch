@@ -22,8 +22,23 @@
 	// Whole dollars: cents are noise at this size.
 	const dollars = (cents: number) => money(Math.round(cents / 100) * 100).replace(/\.00$/, '');
 	const yearMax = $derived(Math.max(1, ...data.years.flatMap((y) => [y.inflow, y.outflow])));
-	const given = $derived(data.grants.reduce((n, g) => n + g.given, 0));
-	const grantCount = $derived(data.grants.reduce((n, g) => n + g.n, 0));
+	const sum = (key: 'n' | 'given' | 'back' | 'balance', status?: string) =>
+		data.grants.filter((g) => !status || g.status === status).reduce((n, g) => n + g[key], 0);
+	const given = $derived(sum('given'));
+	const grantCount = $derived(sum('n'));
+	const grantParts = $derived.by(() => {
+		const active = sum('balance', 'Active');
+		const invited = sum('balance', 'Invited');
+		const back = sum('back');
+		const left = sum('balance');
+		return [
+			{ label: 'Spent', cents: given - back - left },
+			{ label: 'Came back to the organization', cents: back },
+			{ label: 'Still on active grants', cents: active },
+			{ label: 'On invites nobody has accepted yet', cents: invited },
+			{ label: 'On frozen cards', cents: left - active - invited }
+		];
+	});
 	const figures = $derived([
 		{ label: 'Held by public organizations', value: dollars(data.totals.balance) },
 		{ label: 'Organizations', value: count(data.totals.orgs) },
@@ -120,9 +135,20 @@
 		<p>{count(grantCount)} grants, {dollars(given)} given.</p>
 		<table>
 			<tbody>
+				{#each grantParts as part (part.label)}
+					<tr><td>{part.label}</td><td class="num">{dollars(part.cents)}</td></tr>
+				{/each}
+			</tbody>
+		</table>
+		<p class="muted small note">Money comes back when a grant is canceled or expires, or when the organization takes some back early.</p>
+		<table>
+			<thead>
+				<tr><th>Status</th><th class="num">Grants</th><th class="num">Given</th></tr>
+			</thead>
+			<tbody>
 				{#each data.grants as g}
 					<tr>
-						<td>{g.status ?? 'Unknown'}</td>
+						<td>{g.status === 'Returned' ? 'Returned (canceled)' : (g.status ?? 'Unknown')}</td>
 						<td class="num muted">{count(g.n)}</td>
 						<td class="num">{dollars(g.given)}</td>
 					</tr>
@@ -156,6 +182,9 @@
 	}
 	.small {
 		font-size: var(--fs-sm);
+	}
+	.note {
+		margin: 0.5rem 0 1.25rem;
 	}
 	.years td:first-child {
 		font-weight: 600;
