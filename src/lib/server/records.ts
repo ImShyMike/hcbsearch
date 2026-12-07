@@ -241,10 +241,9 @@ export interface DonorRow {
 	anonymous: boolean;
 	donations: number;
 	total: number;
-	/** When their monthly donations started, if one came in the last 35 days. */
-	monthly_since: Date | null;
-	/** When their monthly donations stopped, if they gave monthly before but not lately. */
-	monthly_until: Date | null;
+	/** Their first and latest monthly donation, not counting refunds. */
+	monthly_first: Date | null;
+	monthly_last: Date | null;
 	last: Date | null;
 }
 
@@ -258,34 +257,38 @@ export interface DonationRow {
 	txn_id: string | null;
 }
 
-/** How many donors an org has, for the tab. */
+/** How many donors an org has who gave their name, and whether any gave anonymously, for the tab. */
 export async function orgDonorCount(orgId: string) {
-	const [{ n }] = await sql<{ n: number }[]>`
-		select count(distinct ${donorKey})::int as n from objects d where d.org_id = ${orgId} and d.kind = 'donation' and d.deleted_at is null
+	const [row] = await sql<{ named: number; anonymous: boolean }[]>`
+		select count(distinct ${donorKey}) filter (where not (d.raw->'donor'->>'anonymous')::boolean)::int as named,
+			coalesce(bool_or((d.raw->'donor'->>'anonymous')::boolean), false) as anonymous
+		from objects d where d.org_id = ${orgId} and d.kind = 'donation' and d.deleted_at is null
 	`;
-	return n;
+	return row;
 }
 
-/** An org's donors, biggest givers first, with their newest donations. Refunded donations don't count toward totals. */
+/**
+ * An org's donors, biggest givers first, with their newest donations. Refunded donations don't count toward totals.
+ * Anonymous donors come last as one row, since they aren't one person.
+ */
 export async function orgDonors(orgId: string) {
-	const donors = await sql<DonorRow[]>`
+	const rows = await sql<DonorRow[]>`
 		select ${donorKey} as id,
 			trim(mode() within group (order by d.raw->'donor'->>'name')) as name,
 			mode() within group (order by d.raw->'donor'->>'avatar') as avatar,
 			bool_or((d.raw->'donor'->>'anonymous')::boolean) as anonymous,
 			count(*) filter (where d.status <> 'refunded')::int as donations,
 			coalesce(sum(d.amount_cents) filter (where d.status <> 'refunded'), 0)::float8 as total,
-			case when max(d.happened_at) filter (where (d.raw->>'recurring')::boolean and d.status <> 'refunded') > now() - interval '35 days'
-				then min(d.happened_at) filter (where (d.raw->>'recurring')::boolean) end as monthly_since,
-			case when max(d.happened_at) filter (where (d.raw->>'recurring')::boolean and d.status <> 'refunded') <= now() - interval '35 days'
-				then max(d.happened_at) filter (where (d.raw->>'recurring')::boolean and d.status <> 'refunded') end as monthly_until,
+			min(d.happened_at) filter (where (d.raw->>'recurring')::boolean and d.status <> 'refunded') as monthly_first,
+			max(d.happened_at) filter (where (d.raw->>'recurring')::boolean and d.status <> 'refunded') as monthly_last,
 			max(d.happened_at) as last
 		from objects d
 		where d.org_id = ${orgId} and d.kind = 'donation' and d.deleted_at is null
 		group by 1
-		order by total desc, last desc nulls last
-		limit ${DONORS_SHOWN}
+		order by bool_or((d.raw->'donor'->>'anonymous')::boolean) desc, total desc, last desc nulls last
+		limit ${DONORS_SHOWN + 1}
 	`;
+	const donors = [...rows.filter((d) => !d.anonymous).slice(0, DONORS_SHOWN), ...rows.filter((d) => d.anonymous)];
 	const ids = donors.map((d) => d.id);
 	const donations = ids.length
 		? await sql<DonationRow[]>`
@@ -302,7 +305,7 @@ export async function orgDonors(orgId: string) {
 				order by happened_at desc nulls last, id
 			`
 		: [];
-	return { donors: [...donors], donations: [...donations] };
+	return { donors, donations: [...donations] };
 }
 
 /** Money in and out of an org per month, from its ledger. Like HCB's totals, a repayment comes off money out instead of counting as money in. */

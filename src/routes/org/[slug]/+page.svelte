@@ -20,8 +20,20 @@
 	const invoicesOf = $derived(Map.groupBy(data.invoices, (i) => i.sponsor_id));
 	const donationsOf = $derived(Map.groupBy(data.donations, (d) => d.donor_id));
 	const monthOf = (d: Date) => new Date(d).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-	const donationNote = (d: { recurring: boolean; status: string | null }) =>
-		[d.recurring && 'Monthly', d.status === 'refunded' && 'Refunded', d.status === 'in_transit' && 'On its way'].filter(Boolean).join(', ');
+	const named = $derived(data.donors.filter((d) => !d.anonymous).length);
+	// "Monthly since" while monthly donations still come in, else when they ran.
+	function monthlyNote(d: { monthly_first: Date | null; monthly_last: Date | null }) {
+		if (!d.monthly_first || !d.monthly_last) return null;
+		const from = monthOf(d.monthly_first);
+		const to = monthOf(d.monthly_last);
+		if (Date.now() - new Date(d.monthly_last).getTime() < 35 * 86_400_000) return `Monthly since ${from}`;
+		return from === to ? `Gave monthly once, in ${to}` : `Gave monthly, ${from} to ${to}`;
+	}
+	function donationNote(d: { recurring: boolean; status: string | null }) {
+		const state = d.status === 'refunded' ? 'refunded' : d.status === 'in_transit' ? 'pending' : null;
+		if (d.recurring) return state ? `Monthly (${state})` : 'Monthly';
+		return state ? state.charAt(0).toUpperCase() + state.slice(1) : '';
+	}
 	const invoiceStatus = (s: string | null) => (s === 'void' ? 'Void (canceled)' : s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
 	const day = (d: Date | null) => (d ? date(new Date(d).toISOString().slice(0, 10)) : '');
 	const org = $derived(data.org);
@@ -57,7 +69,7 @@
 			{ key: 'grants', label: 'Card grants', count: data.grantTotal, show: data.grantTotal > 0 },
 			{ key: 'cards', label: 'Cards', count: data.cards.length, show: data.cards.length > 0 },
 			{ key: 'payments', label: 'Payments', count: data.paymentTotal, show: data.paymentTotal > 0 },
-			{ key: 'donors', label: 'Donors', count: data.donorCount, show: data.donorCount > 0 },
+			{ key: 'donors', label: 'Donors', count: data.donorCount.named, show: data.donorCount.named > 0 || data.donorCount.anonymous },
 			{ key: 'sponsors', label: 'Sponsors', count: data.sponsors.length, show: data.sponsors.length > 0 },
 			{ key: 'members', label: 'Members', count: data.members.length, show: data.members.length > 0 },
 			{ key: 'activity', label: 'Activity', count: null, show: data.activity.length > 0 },
@@ -125,13 +137,13 @@
 				{#each data.donors as d (d.id)}
 					{@const shown = opened[d.id] ?? false}
 					{@const list = donationsOf.get(d.id) ?? []}
-					<tr>
+					{@const note = d.anonymous ? 'Donors who hid their names, counted together' : monthlyNote(d)}
+					<tr class:anon={d.anonymous}>
 						<td class="sponsor">
 							<button type="button" class="expand" aria-expanded={shown} onclick={() => (opened[d.id] = !shown)}>
-								<ChevronRight size={14} />{#if d.avatar && !d.anonymous}<img class="avatar" src={d.avatar} alt="" width="20" height="20" loading="lazy" />{/if}{d.anonymous ? 'Anonymous' : d.name}
+								<ChevronRight size={14} />{#if d.avatar && !d.anonymous}<img class="avatar" src={d.avatar} alt="" width="20" height="20" loading="lazy" />{/if}{d.anonymous ? 'Anonymous donors' : d.name}
+								{#if note}<span class="monthly">{note}</span>{/if}
 							</button>
-							{#if d.monthly_since}<div class="monthly">Monthly since {monthOf(d.monthly_since)}</div>
-							{:else if d.monthly_until}<div class="monthly">Gave monthly until {monthOf(d.monthly_until)}</div>{/if}
 						</td>
 						<td class="num">{count(d.donations)}</td>
 						<td class="num">{money(d.total)}</td>
@@ -158,7 +170,7 @@
 			</tbody>
 		</table>
 	</div>
-	{#if data.donorCount > data.donors.length}<p class="muted gap">The {data.donors.length} who gave the most, of {count(data.donorCount)}.</p>{/if}
+	{#if data.donorCount.named > named}<p class="muted gap">The {named} who gave the most, of {count(data.donorCount.named)}.</p>{/if}
 {:else if data.tab === 'sponsors'}
 	<p class="muted">Who this organization sent invoices to. Open a sponsor to see its invoices.</p>
 	<div class="scroll">
@@ -303,7 +315,20 @@
 		border-radius: 50%;
 		object-fit: cover;
 	}
+	/* Not a person, so it sits apart at the bottom and isn't bold. */
+	tr.anon td {
+		border-top: 1px solid var(--border-strong);
+	}
+	tr.anon .expand {
+		font-weight: 400;
+		color: var(--muted);
+	}
+	/* Under the name, inside the same button so it opens the donor too. */
+	.expand {
+		flex-wrap: wrap;
+	}
 	.monthly {
+		flex-basis: 100%;
 		margin: 0.1rem 0 0 1.2rem;
 		font-size: var(--fs-sm);
 		font-weight: 400;
