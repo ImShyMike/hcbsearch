@@ -135,6 +135,23 @@ HCB's `date` is a day only, and stays the date used for filters and sorting. `oc
 
 Results only show a time under the date when it falls within about a day of it; the transaction page always shows it, with its source.
 
+## Design system
+
+Restrained and conventional. Color only where it means something. No pills, gradients, shadows-as-decoration or eyebrow labels. System font.
+
+- **Type scale** (`--fs-*` in app.css, base 15px): xs 12px (table headers, labels under figures), sm 13px (meta lines, nav, tabs), md 15px (body), lg 18px (section headings, figures), xl 24px (page title). Weights 400 and 600 only.
+- **Spacing:** rem steps 0.25, 0.5, 0.75, 1, 1.5, 2, 3. More space above a heading than below it.
+- **Width:** `main` caps at 1160px. The graph page is full width.
+- **Lavender** (`--accent` #D7BAFF, `--accent-ink` #3F0A87 text) only marks state or the main action: current nav item and tab (ink underline), primary button, row hover tint (`--hover`), focus ring (ink), text selection, the palette's highlighted row. Never decoration.
+- **Links:** one style everywhere, accent-ink with no underline, underlined on hover. Links inside sentences (`p a`, `dd a`) keep an underline.
+- **Focus:** a 2px ink outline on `:focus-visible`. Inputs get an ink border plus a lavender halo.
+- **Tables:** one global style. Horizontal hairlines only, header 12px 600 muted, right-aligned tabular `.num` cells, lavender hover tint on rows. Components don't restyle `th`/`td`. Wide tables sit in `.scroll` so the page never scrolls sideways.
+- **Tabs** (`Tabs.svelte`): plain text links, count after the label in muted text, ink underline on the current one. Used for search kinds, feed kinds, org and user pages.
+- **Page header** (`PageHeader.svelte`): a breadcrumb link (no icon), the title (with logo or photo when there is one), one facts line, then up to 4 figures as plain label/value pairs (value 18px 600 tabular, label 12px muted below). No boxes, no accent.
+- **Icons** only for types, kinds, warnings, external links and loading.
+- **Phone** (under 720px): header in one row with the tagline hidden. Transaction rows become two lines (memo and amount, then date, org and person). Filters go behind a "Filters" button.
+- **Words:** "card swipe" for card charges. Rows only seen in the activity feed are "from the activity feed", never "not on the ledger".
+
 ## Stats
 
 `/stats` sums public orgs only, cached for 5 minutes. Traps to keep out of any total:
