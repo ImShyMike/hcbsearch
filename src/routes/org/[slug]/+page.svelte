@@ -10,7 +10,8 @@
 	import GrantTable from '#lib/components/GrantTable.svelte';
 	import PaymentTable from '#lib/components/PaymentTable.svelte';
 	import ActivityList from '#lib/components/ActivityList.svelte';
-	import { categoryLabel, count, hcbOrgUrl, money } from '#lib/format.ts';
+	import { categoryLabel, count, date, hcbOrgUrl, money } from '#lib/format.ts';
+	import { addFilter } from '#lib/search/query.ts';
 	let { data } = $props();
 	const org = $derived(data.org);
 
@@ -34,6 +35,7 @@
 			{ key: 'grants', label: 'Card grants', count: data.grantTotal, show: data.grantTotal > 0 },
 			{ key: 'cards', label: 'Cards', count: data.cards.length, show: data.cards.length > 0 },
 			{ key: 'payments', label: 'Payments', count: data.paymentTotal, show: data.paymentTotal > 0 },
+			{ key: 'sponsors', label: 'Sponsors', count: data.sponsors.length, show: data.sponsors.length > 0 },
 			{ key: 'members', label: 'Members', count: data.members.length, show: data.members.length > 0 },
 			{ key: 'activity', label: 'Activity', count: null, show: data.activity.length > 0 },
 			{ key: 'suborgs', label: 'Sub-organizations', count: data.children.length, show: data.children.length > 0 },
@@ -80,6 +82,34 @@
 		{#if data.paymentTotal > data.payments.length}The {count(data.payments.length)} newest of {count(data.paymentTotal)}.{/if}
 	</p>
 	<PaymentTable rows={data.payments} />
+{:else if data.tab === 'sponsors'}
+	<p class="muted">Who this organization sent invoices to. Void invoices were canceled and never paid.</p>
+	<div class="scroll">
+		<table>
+			<thead>
+				<tr>
+					<th>Sponsor</th>
+					<th class="num">Invoices</th>
+					<th class="num">Paid</th>
+					<th class="num">Open</th>
+					<th class="num">Void</th>
+					<th>Last invoice</th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each data.sponsors as s (s.id)}
+					<tr>
+						<td class="sponsor">{#if s.txns}<a href="/org/{org.slug}?q={encodeURIComponent(addFilter('', 'sponsor', s.name))}">{s.name}</a>{:else}{s.name}{/if}</td>
+						<td class="num">{count(s.invoices)}</td>
+						<td class="num">{s.paid ? money(s.paid) : ''}</td>
+						<td class="num">{s.open ? money(s.open) : ''}</td>
+						<td class="num muted">{s.void ? money(s.void) : ''}</td>
+						<td class="date">{s.last ? date(new Date(s.last).toISOString().slice(0, 10)) : ''}</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
 {:else if data.tab === 'members'}
 	<ul class="names">
 		{#each data.members as m (m.id)}
@@ -116,6 +146,9 @@
 <style>
 	.money {
 		margin: 0 0 1.75rem;
+	}
+	.sponsor {
+		font-weight: 600;
 	}
 	.description {
 		max-width: 70ch;

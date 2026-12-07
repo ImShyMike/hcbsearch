@@ -174,6 +174,37 @@ export async function orgPayments(orgId: string) {
 	return { payments: [...rows], paymentTotal: total };
 }
 
+export interface SponsorRow {
+	id: string;
+	name: string;
+	invoices: number;
+	paid: number;
+	open: number;
+	void: number;
+	/** Paid invoices that have a transaction, which is what the sponsor: search finds. */
+	txns: number;
+	last: Date | null;
+}
+
+/** An org's sponsors from its invoices, biggest payers first. Void invoices are kept apart, since they were never owed. */
+export async function orgSponsors(orgId: string) {
+	const rows = await sql<SponsorRow[]>`
+		select d.raw->'sponsor'->>'id' as id, trim(mode() within group (order by d.raw->'sponsor'->>'name')) as name,
+			count(*)::int as invoices,
+			coalesce(sum(d.amount_cents) filter (where d.status = 'paid'), 0)::float8 as paid,
+			coalesce(sum(d.amount_cents) filter (where d.status = 'open'), 0)::float8 as open,
+			coalesce(sum(d.amount_cents) filter (where d.status = 'void'), 0)::float8 as void,
+			count(t.id)::int as txns,
+			max(d.happened_at) as last
+		from objects d
+		left join transactions t on t.id = d.txn_id and t.deleted_at is null and t.type = 'invoice'
+		where d.org_id = ${orgId} and d.kind = 'invoice' and d.deleted_at is null and d.raw->'sponsor'->>'id' is not null
+		group by 1
+		order by paid desc, open desc, invoices desc
+	`;
+	return [...rows];
+}
+
 /** Money in and out of an org per month, from its ledger. */
 export async function orgMonths(orgId: string) {
 	const rows = await sql<{ month: string; inflow: number; outflow: number; recurring: number }[]>`

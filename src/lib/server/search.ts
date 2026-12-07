@@ -19,7 +19,7 @@ export const isSortKey = (s: string | null): s is SortKey => s !== null && s in 
 // HCB marks monthly donations on its donation records, not on the transaction.
 export const RECURRING = sql`exists (select 1 from objects d where d.txn_id = t.id and d.kind = 'donation' and (d.raw->>'recurring')::boolean)`;
 
-const OR_KEYS: FilterKey[] = ['org', 'user', 'type', 'to', 'from', 'tag', 'category', 'grant', 'grant-status', 'card', 'memo', 'merchant'];
+const OR_KEYS: FilterKey[] = ['org', 'user', 'type', 'to', 'from', 'tag', 'category', 'grant', 'grant-status', 'card', 'memo', 'merchant', 'sponsor'];
 
 const like = (s: string) => `%${s.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 
@@ -31,6 +31,11 @@ function filterCondition(f: Filter): Fragment {
 		case 'merchant':
 			// Card swipes whose memo is exactly the merchant's name.
 			return sql`t.type = 'card_charge' and lower(t.memo) = ${v.toLowerCase()}`;
+		case 'sponsor':
+			// Paid invoices, by the sponsor's ID or its exact name.
+			return v.startsWith('spr_')
+				? sql`t.id in (select d.txn_id from objects d where d.kind = 'invoice' and d.raw->'sponsor'->>'id' = ${v})`
+				: sql`t.type = 'invoice' and lower(trim(t.donor)) = ${v.trim().toLowerCase()}`;
 		case 'user':
 			return v.startsWith('usr_') ? sql`t.user_id = ${v}` : sql`t.user_name ilike ${like(v)}`;
 		case 'to':

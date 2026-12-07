@@ -9,6 +9,7 @@
 			<tr><td><code>"grant to"</code></td><td>Exact phrase</td></tr>
 			<tr><td><code>memo:uber</code></td><td>Memo only</td></tr>
 			<tr><td><code>merchant:jlcpcb</code></td><td>Card swipes at a merchant, by its exact name</td></tr>
+			<tr><td><code>sponsor:"jane street"</code></td><td>Paid invoices from a sponsor, by its exact name</td></tr>
 			<tr><td><code>user:"zach latta"</code></td><td>User name or <code>usr_</code> ID</td></tr>
 			<tr><td><code>to:airtable</code> <code>from:acme</code></td><td>Recipient, or donor, sponsor or sending organization</td></tr>
 			<tr><td><code>org:hq</code></td><td>Organization slug, name or <code>org_</code> ID</td></tr>
@@ -26,7 +27,7 @@
 			<tr><td><code>-type:transfer</code></td><td>Leaves out matches</td></tr>
 		</tbody>
 	</table>
-	<p>Repeating <code>org:</code>, <code>user:</code>, <code>type:</code>, <code>to:</code>, <code>from:</code>, <code>memo:</code>, <code>merchant:</code>, <code>tag:</code> or <code>category:</code> matches any of the values. Everything else must all match.</p>
+	<p>Repeating <code>org:</code>, <code>user:</code>, <code>type:</code>, <code>to:</code>, <code>from:</code>, <code>memo:</code>, <code>merchant:</code>, <code>sponsor:</code>, <code>tag:</code> or <code>category:</code> matches any of the values. Everything else must all match.</p>
 </details>
 
 <style>

@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.ts';
-import { activityFor, orgGrants, orgMonths, orgPayments, orgRecords } from '#lib/server/records.ts';
+import { activityFor, orgGrants, orgMonths, orgPayments, orgRecords, orgSponsors } from '#lib/server/records.ts';
 import { readParams, search } from '#lib/server/search.ts';
 import { withBalance, type Month } from '#lib/months.ts';
 import type { PageServerLoad } from './$types';
@@ -13,7 +13,7 @@ function balanceFits(months: Month[], balance: number | null) {
 	return Math.abs(balance - ledger) <= Math.max(10_000, Math.abs(balance) * 0.01);
 }
 
-const ORG_TABS = ['transactions', 'grants', 'cards', 'payments', 'members', 'activity', 'suborgs', 'records'] as const;
+const ORG_TABS = ['transactions', 'grants', 'cards', 'payments', 'sponsors', 'members', 'activity', 'suborgs', 'records'] as const;
 
 export const load: PageServerLoad = async ({ params, url }) => {
 	const [org] = await sql<
@@ -48,7 +48,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 
 	const tab = ORG_TABS.find((t) => t === url.searchParams.get('tab')) ?? 'transactions';
 
-	const [members, result, records, grants, payments, activity, [parent], children, [{ txns }], months, [{ monthly }]] = await Promise.all([
+	const [members, result, records, grants, payments, activity, [parent], children, [{ txns }], months, [{ monthly }], sponsors] = await Promise.all([
 		sql<{ id: string; full_name: string | null; photo: string | null; admin: boolean | null; auditor: boolean | null }[]>`
 			select u.id, u.full_name, u.photo, u.admin, u.auditor from org_members m join users u on u.id = m.user_id
 			where m.org_id = ${org.id} order by u.full_name
@@ -74,7 +74,8 @@ export const load: PageServerLoad = async ({ params, url }) => {
 			select count(*)::int as monthly from objects
 			where org_id = ${org.id} and kind = 'donation' and (raw->>'recurring')::boolean and status <> 'refunded'
 				and deleted_at is null and happened_at > now() - interval '30 days'
-		`
+		`,
+		orgSponsors(org.id)
 	]);
 
 	return {
@@ -82,6 +83,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		tab,
 		txns,
 		monthly,
+		sponsors,
 		members: [...members],
 		result,
 		...records,
