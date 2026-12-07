@@ -37,7 +37,7 @@
 </main>
 <footer class="site">
 	<div class="bar">
-		<span>Public data from <a href="https://hcb.hackclub.com" rel="noopener">HCB</a>, Hack Club's fiscal sponsorship platform.</span>
+		<span>Not affiliated with HCB.</span>
 		<a href="/status">Status</a>
 	</div>
 </footer>
