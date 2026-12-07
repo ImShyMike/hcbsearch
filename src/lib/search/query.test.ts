@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { addFilter, filterTokens, isPlainText, orgFilters, parseAmount, parseDateRange, parseQuery, tokenize, withoutToken } from './query';
+import { addFilter, dateSpanDays, filterTokens, isPlainText, orgFilters, parseAmount, parseDateRange, parseQuery, tokenize, withoutToken } from './query';
 
 describe('tokenize', () => {
 	test('keeps quoted runs together', () => {
@@ -94,6 +94,16 @@ describe('parseDateRange', () => {
 	});
 	test('rejects impossible dates', () => {
 		for (const bad of ['2026-13', '2026-02-30', 'nov', '26-11-01']) expect(parseDateRange(bad)).toBeNull();
+	});
+});
+
+describe('dateSpanDays', () => {
+	test('a week, a month, or no limit', () => {
+		expect(dateSpanDays('after:2026-09-28 before:2026-10-04')).toBe(7);
+		expect(dateSpanDays('on:2026-02')).toBe(28);
+		expect(dateSpanDays('uber on:2026')).toBe(365);
+		expect(dateSpanDays('after:2026-01-01')).toBeNull();
+		expect(dateSpanDays('-on:2026-02')).toBeNull();
 	});
 });
 

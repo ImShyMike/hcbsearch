@@ -185,6 +185,21 @@ export function parseDateRange(value: string): DateRange | null {
 	return { start: day, end: day };
 }
 
+/** How many days the query's date filters leave, or null when they don't limit dates. */
+export function dateSpanDays(q: string): number | null {
+	let start: string | null = null;
+	let end: string | null = null;
+	for (const f of parseQuery(q).filters) {
+		if (f.neg || (f.key !== 'on' && f.key !== 'after' && f.key !== 'before')) continue;
+		const r = parseDateRange(f.value);
+		if (!r) continue;
+		if (f.key !== 'before' && (!start || r.start > start)) start = r.start;
+		if (f.key !== 'after' && (!end || r.end < end)) end = r.end;
+	}
+	if (!start || !end) return null;
+	return Math.max(0, (Date.parse(end) - Date.parse(start)) / 86_400_000 + 1);
+}
+
 /** Pulls category: and country: out of an org search, leaving the words to match on names. */
 export function orgFilters(q: string) {
 	const filters: { key: 'category' | 'country'; value: string }[] = [];

@@ -6,7 +6,7 @@
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import { typeIcon } from '#lib/icons.ts';
 	import type { SearchResult } from '#lib/server/search.ts';
-	import { addFilter, filterTokens, tokenize, withoutToken, type FilterKey } from '#lib/search/query.ts';
+	import { addFilter, dateSpanDays, filterTokens, tokenize, withoutToken, type FilterKey } from '#lib/search/query.ts';
 	import { count, date, money, signedMoney, txnClass, typeLabel } from '#lib/format.ts';
 	import SyntaxHelp from './SyntaxHelp.svelte';
 	import LocalTime from './LocalTime.svelte';
@@ -67,7 +67,8 @@
 			{ title: 'Organization', key: 'org' as FilterKey, items: result.facets.org, show: !hide.includes('org') },
 			{ title: 'Type', key: 'type' as FilterKey, items: result.facets.type, show: true },
 			{ title: 'User', key: 'user' as FilterKey, items: result.facets.user, show: !hide.includes('user') },
-			{ title: 'Month', key: 'on' as FilterKey, items: result.facets.month, show: true }
+			// Not worth picking from inside a single week or month.
+			{ title: 'Month', key: 'on' as FilterKey, items: result.facets.month, show: result.facets.month.length > 1 && (dateSpanDays(p.q) ?? Infinity) > 31 }
 		].filter((g) => g.show && g.items.length)
 	);
 	// A handful of rows doesn't need narrowing down.
