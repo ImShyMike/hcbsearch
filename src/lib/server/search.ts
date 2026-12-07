@@ -159,6 +159,8 @@ export interface SearchParams {
 	sort: SortKey;
 	dir: 'asc' | 'desc';
 	page: number;
+	/** Rows a page, when not PAGE_SIZE. */
+	size?: number;
 }
 
 export function readParams(url: URL): SearchParams {
@@ -210,6 +212,7 @@ export interface Facet {
 
 export async function search(params: SearchParams, scope: Fragment[] = []) {
 	const parsed = parseQuery(params.q);
+	const size = params.size ?? PAGE_SIZE;
 	const where = buildWhere(parsed, scope);
 	const from = sql`transactions t join orgs o on o.id = t.org_id`;
 	const dir = params.dir === 'asc' ? sql`asc` : sql`desc`;
@@ -231,7 +234,7 @@ export async function search(params: SearchParams, scope: Fragment[] = []) {
 				t.occurred_at, t.org_id, o.slug as org_slug, o.name as org_name
 			from ${from} where ${where}
 			order by ${order}
-			limit ${PAGE_SIZE} offset ${(params.page - 1) * PAGE_SIZE}
+			limit ${size} offset ${(params.page - 1) * size}
 		`,
 		sql<{ count: number; feed: number; net: number; income: number; expense: number }[]>`
 			select count(*)::int as count,
@@ -270,7 +273,7 @@ export async function search(params: SearchParams, scope: Fragment[] = []) {
 		errors: parsed.errors,
 		rows: [...rows],
 		totals,
-		pages: Math.max(1, Math.ceil(totals.count / PAGE_SIZE)),
+		pages: Math.max(1, Math.ceil(totals.count / size)),
 		facets: { org: [...byOrg], type: [...byType], user: [...byUser], month: [...byMonth] }
 	};
 }

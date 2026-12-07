@@ -1,0 +1,102 @@
+// One organization: its row, team, place among other orgs, and money per month.
+import { sql } from './db.ts';
+import { orgPeriods } from './records.ts';
+import { withBalance, type Month } from '../months.ts';
+
+export interface OrgRow {
+	id: string;
+	slug: string;
+	name: string;
+	category: string | null;
+	website: string | null;
+	logo: string | null;
+	frozen: boolean | null;
+	stale: boolean;
+	listed: boolean;
+	balance_cents: number | null;
+	total_raised_cents: number | null;
+	incoming_balance_cents: number | null;
+	txn_total: number | null;
+	txn_crawled_at: Date | null;
+	objects_crawled_at: Date | null;
+	created_at: Date | null;
+	description: string | null;
+	country: string | null;
+}
+
+/** An org by its slug or `org_` ID. */
+export async function findOrg(slugOrId: string): Promise<OrgRow | null> {
+	const [org] = await sql<OrgRow[]>`
+		select id, slug, name, category, website, logo, frozen, stale, listed, description, country,
+			balance_cents::float8 as balance_cents, total_raised_cents::float8 as total_raised_cents,
+			incoming_balance_cents::float8 as incoming_balance_cents,
+			txn_total, txn_crawled_at, objects_crawled_at, created_at
+		from orgs where slug = ${slugOrId} or id = ${slugOrId}
+	`;
+	return org ?? null;
+}
+
+export interface MemberRow {
+	id: string;
+	full_name: string | null;
+	photo: string | null;
+	admin: boolean | null;
+	auditor: boolean | null;
+}
+
+export async function orgMembers(orgId: string) {
+	return [
+		...(await sql<MemberRow[]>`
+			select u.id, u.full_name, u.photo, u.admin, u.auditor from org_members m join users u on u.id = m.user_id
+			where m.org_id = ${orgId} order by u.full_name
+		`)
+	];
+}
+
+/** The org this one is part of, and its own sub-organizations. */
+export async function orgFamily(orgId: string) {
+	const [[parent], children] = await Promise.all([
+		sql<{ slug: string; name: string }[]>`
+			select o.slug, o.name from org_parents p join orgs o on o.id = p.parent_id where p.id = ${orgId}
+		`,
+		sql<{ slug: string; name: string; logo: string | null }[]>`
+			select o.slug, o.name, o.logo from org_parents p join orgs o on o.id = p.id
+			where p.parent_id = ${orgId} and not o.stale order by o.name
+		`
+	]);
+	return { parent: parent ?? null, children: [...children] };
+}
+
+/** Transactions on the org's ledger, not counting removed ones. */
+export async function orgTxnCount(orgId: string) {
+	const [{ txns }] = await sql<{ txns: number }[]>`
+		select count(*)::int as txns from transactions t where t.org_id = ${orgId} and t.deleted_at is null and not t.ledger_dup
+	`;
+	return txns;
+}
+
+/** Donors giving monthly. HCB's recurring donations come once a month, so the last 30 days hold about one per donor. */
+export async function orgMonthlyDonors(orgId: string) {
+	const [{ monthly }] = await sql<{ monthly: number }[]>`
+		select count(*)::int as monthly from objects
+		where org_id = ${orgId} and kind = 'donation' and (raw->>'recurring')::boolean and status <> 'refunded'
+			and deleted_at is null and happened_at > now() - interval '30 days'
+	`;
+	return monthly;
+}
+
+// The balance line is worked back from today's balance, so it's only drawn when the ledger adds up to it.
+// Otherwise money the ledger doesn't show would shift the whole line. A gap too small to see next to
+// the line's highest point (money still on its way in, say) is fine.
+function balanceFits(months: Month[], balance: number | null) {
+	if (balance === null) return false;
+	const ledger = months.reduce((n, m) => n + m.inflow - m.outflow, 0);
+	const peak = Math.max(...withBalance(months, balance).map((m) => Math.abs(m.balance!)), 0);
+	return Math.abs(balance - ledger) <= Math.max(10_000, peak * 0.01);
+}
+
+/** Money in and out per month (or week), with the balance at the end of each when the ledger adds up to today's. */
+export async function orgCashflow(org: Pick<OrgRow, 'id' | 'balance_cents'>) {
+	const { unit, months } = await orgPeriods(org.id);
+	return { unit, months: balanceFits(months, org.balance_cents) ? withBalance(months, org.balance_cents!) : months };
+}
