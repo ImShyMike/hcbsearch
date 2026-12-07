@@ -1,7 +1,8 @@
 import { error } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.ts';
-import { activityFor, orgGrants, orgPayments, orgRecords } from '#lib/server/records.ts';
+import { activityFor, orgGrants, orgMonths, orgPayments, orgRecords } from '#lib/server/records.ts';
 import { readParams, search } from '#lib/server/search.ts';
+import { withBalance } from '#lib/months.ts';
 import type { PageServerLoad } from './$types';
 
 const ORG_TABS = ['transactions', 'grants', 'cards', 'payments', 'members', 'activity', 'suborgs', 'records'] as const;
@@ -39,7 +40,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 
 	const tab = ORG_TABS.find((t) => t === url.searchParams.get('tab')) ?? 'transactions';
 
-	const [members, result, records, grants, payments, activity, [parent], children, [{ txns }]] = await Promise.all([
+	const [members, result, records, grants, payments, activity, [parent], children, [{ txns }], months] = await Promise.all([
 		sql<{ id: string; full_name: string | null; photo: string | null; admin: boolean | null; auditor: boolean | null }[]>`
 			select u.id, u.full_name, u.photo, u.admin, u.auditor from org_members m join users u on u.id = m.user_id
 			where m.org_id = ${org.id} order by u.full_name
@@ -58,7 +59,8 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		`,
 		sql<{ txns: number }[]>`
 			select count(*)::int as txns from transactions t where t.org_id = ${org.id} and t.deleted_at is null and not t.ledger_dup
-		`
+		`,
+		tab === 'transactions' ? orgMonths(org.id) : []
 	]);
 
 	return {
@@ -72,6 +74,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		...payments,
 		activity,
 		parent: parent ?? null,
-		children: [...children]
+		children: [...children],
+		months: org.balance_cents === null ? months : withBalance(months, org.balance_cents)
 	};
 };

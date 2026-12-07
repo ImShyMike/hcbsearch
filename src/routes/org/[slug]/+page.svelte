@@ -5,6 +5,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
 	import SearchView from '#lib/components/SearchView.svelte';
+	import MonthChart from '#lib/components/MonthChart.svelte';
 	import RecordTable from '#lib/components/RecordTable.svelte';
 	import GrantTable from '#lib/components/GrantTable.svelte';
 	import PaymentTable from '#lib/components/PaymentTable.svelte';
@@ -61,6 +62,11 @@
 <Tabs {tabs} label="{org.name} sections" />
 
 {#if data.tab === 'transactions' && data.result}
+	{#if data.months.length >= 3}
+		<section class="money">
+			<MonthChart months={data.months} href={(m) => `/org/${org.slug}?q=${encodeURIComponent(`on:${m}`)}`} />
+		</section>
+	{/if}
 	<SearchView result={data.result} base="/org/{org.slug}" placeholder="Search {org.name}" hide={['org']} />
 {:else if data.tab === 'grants'}
 	{#if data.grantTotal > data.grants.length}<p class="muted">The {count(data.grants.length)} newest of {count(data.grantTotal)}.</p>{/if}
@@ -107,6 +113,9 @@
 {/if}
 
 <style>
+	.money {
+		margin: 0 0 1.75rem;
+	}
 	.description {
 		max-width: 70ch;
 		margin: 0.6rem 0 0;
