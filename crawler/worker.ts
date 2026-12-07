@@ -633,6 +633,11 @@ export async function startWorker() {
 	const reset = await sql`update jobs set started_at = null where started_at is not null`;
 	if (reset.count) log(`requeued ${reset.count} interrupted jobs`);
 	await sql`update scheduler_state set started_at = null where started_at is not null`;
+	// Every schedule's interval, so the status page can say when each runs next before it has run here.
+	await sql`
+		insert into scheduler_state ${sql(schedules.map((s) => ({ name: s.name, every_ms: s.every })))}
+		on conflict (name) do update set every_ms = excluded.every_ms
+	`;
 	const { seeded } = await startRequestLog();
 	log(
 		`started: ${JOB_SLOTS} job slots, ${MAX_REQUESTS} requests per 5 minutes` +
