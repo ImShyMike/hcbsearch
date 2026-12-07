@@ -37,7 +37,7 @@
 </main>
 <footer class="site">
 	<div class="bar">
-		<span>Not affiliated with HCB.</span>
+		<span>Not affiliated with <a href="https://hcb.hackclub.com" rel="noopener">HCB</a>.</span>
 		<a href="/status">Status</a>
 	</div>
 </footer>
