@@ -1,0 +1,271 @@
+// Across organizations: money between them, side by side figures, rankings, merchants, totals and the live feed.
+import * as z from 'zod';
+import { sql } from '../db.ts';
+import { transferEdges } from '../transfers.ts';
+import { orgCashflow, orgTxnCount } from '../orgs.ts';
+import { merchant } from '../merchants.ts';
+import { IN_TYPES, OUT_TYPES, siteStats } from '../stats.ts';
+import { cursorOf, feedRows, parseCursor } from '../feed.ts';
+import { ACTIVITY_GROUPS, activityLabel, type ActivityGroup } from '../../activity.ts';
+import { parseDateRange } from '../../search/query.ts';
+import { compact, Miss, orgArg, orgHead, orgRef, usd, type Kit } from './kit.ts';
+
+const ORG = z.string().trim().min(1).max(300).describe('Slug, org_ ID, HCB link or exact name');
+const DATE = z.string().trim().max(10).describe('A year (2025), month (2025-06) or day (2025-06-01)');
+
+function dateBound(v: string | undefined, end: 'start' | 'end') {
+	if (!v) return null;
+	const r = parseDateRange(v);
+	if (!r) throw new Miss(`"${v}" isn't a date. Use a year (2025), a month (2025-06) or a day (2025-06-01).`);
+	return end === 'start' ? r.start : r.end;
+}
+
+export function registerAcross(k: Kit) {
+	k.tool(
+		'money_flow',
+		'Money between organizations',
+		'HCB transfers between organizations. With one org: who sent it money and who it sent money to, biggest first. With two: the totals each way and their transfers. A transfer shows on both ledgers, so each direction counts the larger of the two sides instead of adding them.',
+		z.object({ org: ORG, other_org: ORG.optional(), limit: z.number().int().min(1).max(100).default(20) }),
+		async ({ org: arg, other_org, limit }) => {
+			const org = await orgArg(arg);
+			const other = other_org ? await orgArg(other_org) : null;
+			if (other?.id === org.id) throw new Miss('Those are the same organization.');
+			const edges = await transferEdges(other ? [org.id, other.id] : [org.id]);
+			const ids = [...new Set(edges.flatMap((e) => [e.source, e.target]))];
+			const names = new Map(
+				(await sql<{ id: string; slug: string; name: string }[]>`select id, slug, name from orgs where id = any(${ids})`).map((o) => [o.id, o])
+			);
+			const side = (id: string) => {
+				const o = names.get(id);
+				return o ? orgRef(k, o) : { id };
+			};
+			if (other) {
+				const out = edges.find((e) => e.source === org.id && e.target === other.id);
+				const back = edges.find((e) => e.source === other.id && e.target === org.id);
+				// Both ledgers, the sender's side first, one row per transfer.
+				const transfers = await sql<{ id: string; date: string | null; amount_cents: number; memo: string | null; org_slug: string; linked_id: string | null }[]>`
+					select distinct on (coalesce(t.linked_id, t.id)) t.id, t.date::text, t.amount_cents::float8 as amount_cents, t.memo, o.slug as org_slug, t.linked_id
+					from transactions t join orgs o on o.id = t.org_id
+					where t.source = 'ledger' and t.deleted_at is null and t.type = 'transfer'
+						and ((t.org_id = ${org.id} and t.counterparty_org_id = ${other.id}) or (t.org_id = ${other.id} and t.counterparty_org_id = ${org.id}))
+					order by coalesce(t.linked_id, t.id), t.amount_cents < 0 desc
+				`;
+				const rows = [...transfers].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).slice(0, limit);
+				return {
+					org: orgRef(k, org),
+					other_org: orgRef(k, other),
+					sent_usd: usd(out?.amount ?? 0),
+					sent_count: out?.count ?? 0,
+					received_usd: usd(back?.amount ?? 0),
+					received_count: back?.count ?? 0,
+					transfers: rows.map((t) => {
+						const sentByOrg = (t.org_slug === org.slug) === t.amount_cents < 0;
+						return compact({ id: t.id, date: t.date, direction: sentByOrg ? 'sent' : 'received', amount_usd: usd(Math.abs(t.amount_cents)), memo: t.memo, url: k.link(`/txn/${t.id}`) });
+					})
+				};
+			}
+			const sent = edges.filter((e) => e.source === org.id).sort((a, b) => b.amount - a.amount);
+			const received = edges.filter((e) => e.target === org.id).sort((a, b) => b.amount - a.amount);
+			const total = (list: typeof edges) => usd(list.reduce((n, e) => n + e.amount, 0));
+			return {
+				org: orgRef(k, org),
+				received_usd: total(received),
+				received_from: received.slice(0, limit).map((e) => ({ ...side(e.source), amount_usd: usd(e.amount), transfers: e.count })),
+				received_from_total: received.length,
+				sent_usd: total(sent),
+				sent_to: sent.slice(0, limit).map((e) => ({ ...side(e.target), amount_usd: usd(e.amount), transfers: e.count })),
+				sent_to_total: sent.length
+			};
+		}
+	);
+
+	k.tool(
+		'compare_orgs',
+		'Compare organizations',
+		'Two to five organizations side by side: figures plus money in and out per year, worked out the same way as org_cashflow.',
+		z.object({ orgs: z.array(ORG).min(2).max(5) }),
+		async ({ orgs: args }) => {
+			const orgs = await Promise.all(args.map(orgArg));
+			return {
+				orgs: await Promise.all(
+					orgs.map(async (org) => {
+						const [{ months }, txns] = await Promise.all([orgCashflow(org), orgTxnCount(org.id)]);
+						const years = new Map<string, { in: number; out: number }>();
+						for (const m of months) {
+							const y = years.get(m.month.slice(0, 4)) ?? { in: 0, out: 0 };
+							y.in += m.inflow;
+							y.out += m.outflow;
+							years.set(m.month.slice(0, 4), y);
+						}
+						const { description: _description, ...head } = orgHead(k, org);
+						return {
+							...head,
+							transactions: txns,
+							per_year: [...years].map(([year, v]) => ({ year, in_usd: usd(v.in), out_usd: usd(v.out) }))
+						};
+					})
+				)
+			};
+		}
+	);
+
+	k.tool(
+		'leaderboard',
+		'Top organizations',
+		`Ranks organizations by money raised, money spent, transactions or balance, optionally within dates, a category or a country. Raised counts donations and invoices (${IN_TYPES.join(', ')}); spent counts ${OUT_TYPES.join(', ')}. Transfers between organizations count as neither. Balance is today's and ignores dates. Ranks organizations only, never people.`,
+		z.object({
+			by: z.enum(['raised', 'spent', 'transactions', 'balance']),
+			after: DATE.optional(),
+			before: DATE.optional(),
+			category: z.string().max(60).optional(),
+			country: z.string().max(60).optional(),
+			limit: z.number().int().min(1).max(50).default(10)
+		}),
+		async ({ by, after, before, category, country, limit }) => {
+			const from = dateBound(after, 'start');
+			const to = dateBound(before, 'end');
+			let orgWhere = sql`not o.stale and not coalesce(o.demo_mode, false)`;
+			if (category) orgWhere = sql`${orgWhere} and o.category = ${category.toLowerCase().replace(/[\s-]+/g, '_')}`;
+			if (country) orgWhere = sql`${orgWhere} and o.country ilike ${country.replace(/[\\%_]/g, (c) => '\\' + c)}`;
+			let rows: { slug: string; name: string; category: string | null; country: string | null; value: number }[];
+			if (by === 'balance') {
+				rows = await sql`
+					select o.slug, o.name, o.category, o.country, o.balance_cents::float8 as value from orgs o
+					where ${orgWhere} and o.balance_cents is not null order by o.balance_cents desc limit ${limit}
+				`;
+			} else {
+				const types = by === 'raised' ? IN_TYPES : by === 'spent' ? OUT_TYPES : null;
+				const value = by === 'raised' ? sql`sum(t.amount_cents)` : by === 'spent' ? sql`-sum(t.amount_cents)` : sql`count(*)`;
+				rows = await sql`
+					select o.slug, o.name, o.category, o.country, ${value}::float8 as value
+					from transactions t join orgs o on o.id = t.org_id
+					where ${orgWhere} and t.source = 'ledger' and t.deleted_at is null
+						${types ? sql`and t.type in ${sql(types)}` : sql``}
+						${from ? sql`and t.date >= ${from}::date` : sql``}
+						${to ? sql`and t.date <= ${to}::date` : sql``}
+					group by o.id, o.slug, o.name, o.category, o.country
+					order by value desc limit ${limit}
+				`;
+			}
+			return {
+				by,
+				from,
+				to,
+				rows: rows.map((r, i) =>
+					compact({
+						rank: i + 1,
+						...orgRef(k, r),
+						category: r.category,
+						country: r.country,
+						[by === 'transactions' ? 'transactions' : `${by}_usd`]: by === 'transactions' ? r.value : usd(r.value)
+					})
+				)
+			};
+		}
+	);
+
+	k.tool(
+		'merchant',
+		'A merchant',
+		'Card spending at one merchant (every spelling of its name, or exact=true for one spelling): totals, the organizations spending most there, the biggest swipes, spending per month and the spellings seen.',
+		z.object({ name: z.string().trim().min(1).max(200), exact: z.boolean().default(false), periods: z.number().int().min(1).max(120).default(24) }),
+		async ({ name, exact, periods }) => {
+			const m = await merchant(name, exact);
+			if (!m) throw new Miss(`No card swipes at "${name}". Try search_merchants.`);
+			return {
+				name: m.summary.name,
+				swipes: m.summary.swipes,
+				spent_usd: usd(m.summary.spent),
+				orgs: m.summary.orgs,
+				first_swipe: m.summary.first,
+				url: k.link(`/merchant/${encodeURIComponent(name)}${exact ? '?exact' : ''}`),
+				top_orgs: m.orgs.map((o) => ({ ...orgRef(k, o), swipes: o.swipes, spent_usd: usd(o.spent), last_swipe: o.last })),
+				biggest_swipes: m.biggest.map((s) => compact({ id: s.id, date: s.date, amount_usd: usd(s.amount_cents), org: s.org_slug, person: s.user_name })),
+				unit: m.unit,
+				spent_per_period: m.months.slice(-periods).map((p) => ({ period: p.month, spent_usd: usd(p.outflow) })),
+				spellings: m.spellings.slice(0, 10).map((s) => ({ name: s.name, swipes: s.swipes }))
+			};
+		}
+	);
+
+	k.tool(
+		'stats',
+		'Totals across HCB',
+		`Totals across every public organization: money in by type (${IN_TYPES.join(', ')}) and out by type, per year, the biggest balances, organizations per category and country, and card grants by status. Transfers between organizations are left out.`,
+		z.object({}),
+		async () => {
+			const s = await siteStats();
+			const byType = (t: { type: string; n: number; total: number }) => ({ type: t.type, count: t.n, total_usd: usd(t.total) });
+			return {
+				organizations: s.totals.orgs,
+				total_balance_usd: usd(s.totals.balance),
+				transactions: s.totals.txns,
+				first_transaction: s.totals.first,
+				money_in: s.incoming.map(byType),
+				money_out: s.outgoing.map(byType),
+				per_year: s.years.map((y) => ({ year: y.year, in_usd: usd(y.inflow), out_usd: usd(y.outflow), transactions: y.n })),
+				biggest_balances: s.top.map((o) => ({ ...orgRef(k, o), balance_usd: usd(o.balance) })),
+				categories: s.categories.map((c) => ({ category: c.category, orgs: c.n, balance_usd: usd(c.balance) })),
+				countries: s.countries.map((c) => ({ country: c.country, orgs: c.n })),
+				card_grants: s.grants.map((g) => ({ status: g.status, count: g.n, given_usd: usd(g.given), returned_usd: usd(g.back), unspent_usd: usd(g.balance) })),
+				worked_out_at: s.at
+			};
+		}
+	);
+
+	const kinds = Object.keys(ACTIVITY_GROUPS) as [ActivityGroup, ...ActivityGroup[]];
+	k.tool(
+		'feed',
+		'Live activity',
+		`What just happened across all public organizations, newest first. Kinds: ${kinds.map((g) => `${g} (${ACTIVITY_GROUPS[g].label})`).join(', ')}. Pass next_cursor back as before to page.`,
+		z.object({ kind: z.enum(kinds).optional(), before: z.string().max(100).optional(), limit: z.number().int().min(1).max(100).default(30) }),
+		async ({ kind, before, limit }) => {
+			const cursor = before ? parseCursor(before) : null;
+			if (before && !cursor) throw new Miss('That cursor is not one this tool gave out.');
+			const rows = await feedRows({ kind: kind ?? null, before: cursor, limit: limit + 1 });
+			const page = rows.slice(0, limit);
+			return {
+				rows: page.map((a) =>
+					compact({
+						at: a.created_at,
+						what: activityLabel(a.key),
+						org: a.org_slug,
+						person: a.user_name,
+						transaction: a.txn_id,
+						memo: a.txn_memo,
+						amount_usd: usd(a.amount_cents)
+					})
+				),
+				next_cursor: rows.length > limit && page.length ? cursorOf(page[page.length - 1]) : null
+			};
+		}
+	);
+
+	k.tool(
+		'data_freshness',
+		'How fresh the data is',
+		'How up to date this copy of HCB\'s public data is: organizations checked, how long ago ledgers were last read, and the newest activity seen. get_org gives the times for one organization.',
+		z.object({}),
+		async () => {
+			const [row] = await sql<{ orgs: number; checked: number; median_s: number | null; oldest: Date | null; newest_activity: Date | null; txns: number }[]>`
+				select count(*) filter (where not stale)::int as orgs,
+					count(*) filter (where not stale and txn_crawled_at is not null)::int as checked,
+					percentile_cont(0.5) within group (order by extract(epoch from now() - txn_crawled_at))
+						filter (where not stale and txn_crawled_at is not null) as median_s,
+					min(txn_crawled_at) filter (where not stale) as oldest,
+					(select max(created_at) from activities) as newest_activity,
+					(select count(*)::int from transactions where deleted_at is null and source = 'ledger') as txns
+				from orgs
+			`;
+			return {
+				public_orgs: row.orgs,
+				orgs_with_ledger_read: row.checked,
+				ledger_transactions: row.txns,
+				median_hours_since_ledger_read: row.median_s === null ? null : Math.round(row.median_s / 360) / 10,
+				oldest_ledger_read: row.oldest,
+				newest_activity_seen: row.newest_activity,
+				now: new Date()
+			};
+		}
+	);
+}

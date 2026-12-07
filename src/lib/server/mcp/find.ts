@@ -1,0 +1,294 @@
+// Finding things: everything at once, transactions with the search box syntax, orgs, people,
+// card grants, merchants, and any HCB ID or link.
+import * as z from 'zod';
+import { sql } from '../db.ts';
+import { search, type ResultRow, type SearchResult } from '../search.ts';
+import { preview, searchMode, type GrantHit, type UserHit } from '../modes.ts';
+import { merchants, type MerchantRow } from '../merchants.ts';
+import { resolveId } from '../resolve.ts';
+import { compact, day, Miss, usd, type Kit } from './kit.ts';
+
+const like = (s: string) => `%${s.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
+
+export const SYNTAX = `Free words match the memo, person, recipient, donor or organization name. "quoted words" match a phrase.
+Filters (key:value, quote values with spaces, put - in front to leave matches out):
+- org:hq (slug, name or org_ ID), user:"zach latta" (name or usr_ ID), memo:uber
+- merchant:jlcpcb (card swipes at a merchant, any spelling), sponsor:"jane street" (paid invoices from a sponsor)
+- to:airtable (recipient), from:acme (donor, sponsor or sending org)
+- type:card_charge, transfer, donation, invoice, ach_transfer, check, wire_transfer, wise_transfer, paypal_transfer, card_grant, reimbursed_expense, hcb_fee, bank_account...
+- amount:50, amount:>50, amount:<10, amount:10..100 (dollars, sign ignored)
+- after:2026-11-01, before:2026, on:2026-11 (inclusive; a year, month or day)
+- is:pending, is:settled, is:income, is:expense, is:anonymous, is:recurring (monthly donations), is:missing-receipt, is:canceled (canceled card grants), is:feed (spending seen only in the activity feed, mostly card grant swipes), is:deleted (rows HCB removed, hidden otherwise)
+- has:receipt, has:comments, tag:food, category:shipping-postage
+- grant:<card grant ID>, grant-status:active (or invited, returned, expired, converted, frozen, fraudulent), card:crd_...
+Repeating org, user, type, to, from, memo, merchant, sponsor, tag or category matches any of the values; everything else must all match.
+Example: org:hq type:card_charge amount:>100 after:2026-01 -merchant:amazon`;
+
+export function txnRow(k: Kit, r: ResultRow) {
+	return compact({
+		id: r.id,
+		date: r.date,
+		amount_usd: usd(r.amount_cents),
+		memo: r.memo,
+		type: r.type,
+		org: r.org_slug,
+		person: r.user_name,
+		user_id: r.user_id,
+		to: r.beneficiary,
+		from: r.donor,
+		tags: r.tags,
+		category: r.category_label,
+		pending: r.pending,
+		receipts: r.receipt_count,
+		comments: r.comment_count,
+		recurring: r.recurring,
+		canceled_grant: r.canceled,
+		removed_by_hcb: r.deleted,
+		feed_only: r.feed,
+		url: k.link(`/txn/${r.id}`)
+	});
+}
+
+export function txnResult(k: Kit, result: SearchResult) {
+	const facet = (f: { value: string; label: string; count: number; cents: number }) => ({ value: f.value, label: f.label, count: f.count, net_usd: usd(f.cents) });
+	return compact({
+		query: result.params.q,
+		query_errors: result.errors,
+		total: result.totals.count,
+		net_usd: usd(result.totals.net),
+		in_usd: usd(result.totals.income),
+		out_usd: usd(-result.totals.expense),
+		page: result.params.page,
+		pages: result.pages,
+		rows: result.rows.map((r) => txnRow(k, r)),
+		by_org: result.facets.org.map(facet),
+		by_type: result.facets.type.map(facet),
+		by_month: result.facets.month.map(facet),
+		url: k.link(`/?q=${encodeURIComponent(result.params.q)}`)
+	});
+}
+
+const userHit = (k: Kit, u: UserHit) => ({
+	id: u.id,
+	name: u.name,
+	orgs: u.orgs,
+	org_count: u.org_count,
+	transactions: u.txns,
+	spent_usd: usd(u.spent),
+	url: k.link(`/user/${u.id}`)
+});
+
+const grantHit = (k: Kit, g: GrantHit) =>
+	compact({
+		id: g.id,
+		purpose: g.purpose,
+		recipient: g.recipient,
+		status: g.status,
+		amount_usd: usd(g.amount),
+		balance_usd: usd(g.balance),
+		created_at: day(g.created_at),
+		org: g.org_slug,
+		url: k.link(`/?q=${encodeURIComponent(`grant:${g.id}`)}`)
+	});
+
+export const merchantRow = (k: Kit, m: MerchantRow) => ({
+	name: m.name,
+	swipes: m.swipes,
+	spent_usd: usd(m.spent),
+	orgs: m.orgs,
+	last_swipe: m.last,
+	url: k.link(`/merchant/${encodeURIComponent(m.name)}`)
+});
+
+/** The id from an HCB link or a link to a page here, or the input as it is. */
+function idFromInput(raw: string): { path: string } | { ids: string[] } {
+	const v = raw.trim();
+	let url: URL;
+	try {
+		url = new URL(v);
+	} catch {
+		return { ids: [v] };
+	}
+	const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+	if (url.hostname !== 'hcb.hackclub.com') {
+		// Already a page here.
+		if (['org', 'user', 'txn', 'merchant'].includes(parts[0]) && parts[1]) return { path: url.pathname };
+		return { ids: parts.reverse() };
+	}
+	// HCB's transaction links are /hcb/<id without txn_>.
+	if (parts[0] === 'hcb' && parts[1]) return { ids: [`txn_${parts[1]}`] };
+	// Otherwise the most specific part first: /hq/donations/don_xyz → don_xyz, then hq.
+	return { ids: [...parts].reverse() };
+}
+
+const kindOf = (path: string) =>
+	path.startsWith('/org/') ? 'organization' : path.startsWith('/user/') ? 'person' : path.startsWith('/txn/') ? 'transaction' : path.includes('grant%3A') ? 'card grant' : path.includes('card%3A') ? 'card' : 'page';
+
+export function registerFind(k: Kit) {
+	k.tool(
+		'search',
+		'Search everything',
+		'Searches every kind of thing at once for a name or words: organizations, people, merchants and transactions, with how many card grants and cards match. Also recognizes an HCB ID or link. Start here when you don\'t know what kind of thing the user means.',
+		z.object({ query: z.string().trim().min(2).max(200).describe('Words, a name, or an HCB ID or link') }),
+		async ({ query }) => {
+			const single = /^[A-Za-z0-9_-]+$/.test(query) || /^https?:\/\//.test(query);
+			const [target, names, shops, txns] = await Promise.all([
+				single ? resolveLike(query) : null,
+				preview(query, 5),
+				merchants(query, false, 5),
+				search({ q: query, sort: 'date', dir: 'desc', page: 1, size: 10 })
+			]);
+			return compact({
+				match: target && { kind: kindOf(target), url: k.link(target) },
+				organizations: { total: names.counts.orgs, top: names.orgs.map((o) => ({ slug: o.slug, name: o.name, balance_usd: usd(o.balance), url: k.link(`/org/${o.slug}`) })) },
+				people: { total: names.counts.users, top: names.users.map((u) => userHit(k, u)) },
+				merchants: shops.map((m) => merchantRow(k, m)),
+				card_grants: names.counts.grants,
+				cards: names.counts.cards,
+				transactions: compact({
+					total: txns.totals.count,
+					newest: txns.rows.map((r) => txnRow(k, r)),
+					query_errors: txns.errors,
+					more: 'search_transactions'
+				})
+			});
+		}
+	);
+
+	k.tool(
+		'search_transactions',
+		'Search transactions',
+		`Searches transactions across all organizations (or one, with org:slug) using the site's search box syntax, and totals what matches by organization, type and month.\n\n${SYNTAX}`,
+		z.object({
+			query: z.string().max(500).default('').describe('Search box syntax, e.g. org:hq type:donation after:2026'),
+			sort: z.enum(['date', 'amount', 'org', 'memo']).default('date'),
+			direction: z.enum(['desc', 'asc']).default('desc'),
+			page: z.number().int().min(1).max(1000).default(1),
+			page_size: z.number().int().min(1).max(50).default(20)
+		}),
+		async ({ query, sort, direction, page, page_size }) =>
+			txnResult(k, await search({ q: query, sort, dir: direction, page, size: page_size }))
+	);
+
+	k.tool(
+		'search_orgs',
+		'Search organizations',
+		'Finds organizations by name, slug or description, or lists them by category or country. Sorted by best name match when there\'s a query, else by the chosen sort.',
+		z.object({
+			query: z.string().max(200).default(''),
+			category: z.string().max(60).optional().describe('e.g. hackathon, hack_club, robotics_team, nonprofit, climate'),
+			country: z.string().max(60).optional().describe('Country name, e.g. United States'),
+			sort: z.enum(['balance', 'raised', 'recent_activity', 'transactions', 'name']).default('balance'),
+			page: z.number().int().min(1).max(200).default(1),
+			page_size: z.number().int().min(1).max(50).default(20)
+		}),
+		async ({ query, category, country, sort, page, page_size }) => {
+			const q = query.trim();
+			let where = sql`not o.stale and not coalesce(o.demo_mode, false)`;
+			if (q) where = sql`${where} and (o.name ilike ${like(q)} or o.slug ilike ${like(q)} or o.description ilike ${like(q)})`;
+			if (category) where = sql`${where} and o.category = ${category.toLowerCase().replace(/[\s-]+/g, '_')}`;
+			if (country) where = sql`${where} and o.country ilike ${country.replace(/[\\%_]/g, (c) => '\\' + c)}`;
+			const order = {
+				balance: sql`o.balance_cents desc nulls last`,
+				raised: sql`o.total_raised_cents desc nulls last`,
+				recent_activity: sql`o.last_activity_at desc nulls last`,
+				transactions: sql`o.txn_total desc nulls last`,
+				name: sql`o.name`
+			}[sort];
+			const rank = q ? sql`(o.slug = ${q.toLowerCase()} or lower(o.name) = ${q.toLowerCase()}) desc, (o.name ilike ${like(q)}) desc,` : sql``;
+			const [rows, [{ total }]] = await Promise.all([
+				sql<{ slug: string; name: string; category: string | null; country: string | null; balance: number | null; raised: number | null; txns: number | null; last: Date | null }[]>`
+					select o.slug, o.name, o.category, o.country, o.balance_cents::float8 as balance, o.total_raised_cents::float8 as raised,
+						o.txn_total as txns, o.last_activity_at as last
+					from orgs o where ${where}
+					order by ${rank} ${order}, o.name
+					limit ${page_size} offset ${(page - 1) * page_size}
+				`,
+				sql<{ total: number }[]>`select count(*)::int as total from orgs o where ${where}`
+			]);
+			return {
+				total,
+				page,
+				pages: Math.max(1, Math.ceil(total / page_size)),
+				rows: rows.map((o) =>
+					compact({
+						slug: o.slug,
+						name: o.name,
+						category: o.category,
+						country: o.country,
+						balance_usd: usd(o.balance),
+						total_raised_usd: usd(o.raised),
+						transactions: o.txns,
+						last_activity: day(o.last),
+						url: k.link(`/org/${o.slug}`)
+					})
+				)
+			};
+		}
+	);
+
+	k.tool(
+		'search_users',
+		'Search people',
+		'Finds people on public HCB organizations by name, with their organizations, transactions and spending. Needs a name; it doesn\'t list or rank everyone.',
+		z.object({ name: z.string().trim().min(2).max(100), page: z.number().int().min(1).max(100).default(1) }),
+		async ({ name, page }) => {
+			const r = await searchMode('users', name, page);
+			if (r.mode !== 'users') throw new Error('unexpected mode');
+			return { total: r.total, page, pages: r.pages, rows: r.rows.slice(0, 25).map((u) => userHit(k, u)) };
+		}
+	);
+
+	k.tool(
+		'search_card_grants',
+		'Search card grants',
+		'Finds card grants (money an organization gives someone to spend on a card) by recipient, purpose or status word (active, expired, canceled...), newest first.',
+		z.object({ query: z.string().trim().max(200).default(''), page: z.number().int().min(1).max(200).default(1) }),
+		async ({ query, page }) => {
+			const r = await searchMode('grants', query, page);
+			if (r.mode !== 'grants') throw new Error('unexpected mode');
+			return { total: r.total, page, pages: r.pages, rows: r.rows.slice(0, 25).map((g) => grantHit(k, g)) };
+		}
+	);
+
+	k.tool(
+		'search_merchants',
+		'Search merchants',
+		'Lists places organizations swipe their cards, by how many organizations shop there. A merchant needs swipes from at least two organizations. Leave the query empty for the most used ones.',
+		z.object({ query: z.string().trim().max(100).default(''), limit: z.number().int().min(1).max(100).default(20) }),
+		async ({ query, limit }) => ({ rows: (await merchants(query, false, limit)).map((m) => merchantRow(k, m)) })
+	);
+
+	k.tool(
+		'resolve',
+		'Look up an HCB ID or link',
+		'Says what an HCB ID (txn_, org_, usr_, act_, don_, crd_, a card grant ID...) or an hcb.hackclub.com link is, and gives its page here. Use the page\'s slug or ID with the other tools.',
+		z.object({ id_or_link: z.string().trim().min(1).max(500) }),
+		async ({ id_or_link }) => {
+			const path = await resolveLike(id_or_link);
+			if (!path) throw new Miss(`Nothing here matches "${id_or_link}". It may be private, or not crawled yet.`);
+			const id = decodeURIComponent(path.split('/')[2] ?? '');
+			return compact({ kind: kindOf(path), id: path.startsWith('/?') ? decodeURIComponent(path.split('%3A')[1] ?? '') : id, url: k.link(path) });
+		}
+	);
+}
+
+/** The path here for an ID or link, or null. */
+async function resolveLike(input: string) {
+	const found = idFromInput(input);
+	if ('path' in found) return found.path;
+	for (const id of found.ids) {
+		const path = await resolveId(id);
+		if (path && (await exists(path))) return path;
+	}
+	return null;
+}
+
+// resolveId trusts txn_, org_ and usr_ prefixes without looking, since the pages 404 on their own.
+async function exists(path: string) {
+	const [kind, id] = path.split('/').slice(1).map(decodeURIComponent);
+	if (kind === 'txn') return (await sql`select 1 from transactions where id = ${id}`).length > 0;
+	if (kind === 'org') return (await sql`select 1 from orgs where id = ${id} or slug = ${id}`).length > 0;
+	if (kind === 'user') return (await sql`select 1 from users where id = ${id}`).length > 0;
+	return true;
+}
