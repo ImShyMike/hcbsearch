@@ -3,8 +3,10 @@
 	// The part of money in from monthly donations sits at the bottom of each in bar.
 	// Short histories come by week instead of by month.
 	// With nothing coming in, the out bars stand up from the baseline on their own.
+	import { page } from '$app/state';
 	import { money } from '#lib/format.ts';
 	import type { Month, Unit } from '#lib/months.ts';
+	import { saveChartWidth, type View } from '#lib/view.ts';
 
 	let {
 		months,
@@ -27,7 +29,11 @@
 	const GAP = 22;
 	const PAD = 14; // room for the value label at the top of each panel
 
-	let width = $state(0);
+	// The server draws at the width the chart had last time, so it doesn't pop in on load.
+	let width = $state((page.data.view as View | undefined)?.chartWidth ?? 0);
+	$effect(() => {
+		if (width > 0) saveChartWidth(width);
+	});
 	let hover = $state<number | null>(null);
 	let touch = false;
 

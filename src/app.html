@@ -9,6 +9,12 @@
 				const t = localStorage.getItem('theme');
 				if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
 			} catch {}
+			// So the server can write times in this time zone and language. See src/lib/view.ts.
+			try {
+				const o = Intl.DateTimeFormat().resolvedOptions();
+				for (const [k, v] of [['tz', o.timeZone], ['locale', o.locale]])
+					document.cookie = k + '=' + encodeURIComponent(v) + '; path=/; max-age=31536000; samesite=lax';
+			} catch {}
 		</script>
 		%sveltekit.head%
 	</head>

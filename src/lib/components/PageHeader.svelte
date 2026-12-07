@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { img } from '#lib/image.ts';
 
 	export interface Figure {
 		label: string;
@@ -36,7 +37,7 @@
 		</nav>
 	{/if}
 	<div class="title">
-		{#if image}<img src={image} alt="" width="48" height="48" class:round />{/if}
+		{#if image}<img src={img(image)} alt="" width="48" height="48" class:round />{/if}
 		<h1>{title}</h1>
 		{#if badge}<span class="badge">{badge}</span>{/if}
 	</div>

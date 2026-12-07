@@ -14,6 +14,7 @@
 	import { categoryLabel, count, date, hcbOrgUrl, money } from '#lib/format.ts';
 	import { addFilter } from '#lib/search/query.ts';
 	import { periodFilter } from '#lib/months.ts';
+	import { img } from '#lib/image.ts';
 	let { data } = $props();
 	// Sponsors whose invoices are showing.
 	let opened = $state<Record<string, boolean>>({});
@@ -142,7 +143,7 @@
 					<tr class:anon={d.anonymous}>
 						<td class="sponsor">
 							<button type="button" class="expand" aria-expanded={shown} onclick={() => (opened[d.id] = !shown)}>
-								<ChevronRight size={14} />{#if d.avatar && !d.anonymous}<img class="avatar" src={d.avatar} alt="" width="20" height="20" loading="lazy" />{/if}{d.anonymous ? 'Anonymous donors' : d.name}
+								<ChevronRight size={14} />{#if d.avatar && !d.anonymous}<img class="avatar" src={img(d.avatar)} alt="" width="20" height="20" loading="lazy" />{/if}{d.anonymous ? 'Anonymous donors' : d.name}
 								{#if note}<span class="monthly">{note}</span>{/if}
 							</button>
 						</td>
@@ -229,7 +230,7 @@
 		{#each data.members as m (m.id)}
 			<li>
 				<a href="/user/{m.id}">
-					{#if m.photo}<img src={m.photo} alt="" width="24" height="24" loading="lazy" />{/if}{m.full_name ?? m.id}
+					{#if m.photo}<img src={img(m.photo)} alt="" width="24" height="24" loading="lazy" />{/if}{m.full_name ?? m.id}
 				</a>
 				{#if m.admin}<span class="badge">HCB admin</span>{:else if m.auditor}<span class="badge">HCB auditor</span>{/if}
 			</li>
@@ -243,7 +244,7 @@
 		{#each data.children as c (c.slug)}
 			<li>
 				<a href="/org/{c.slug}">
-					{#if c.logo}<img class="logo" src={c.logo} alt="" width="24" height="24" loading="lazy" />{:else}<span class="logo" aria-hidden="true">{c.name.charAt(0)}</span>{/if}{c.name}
+					{#if c.logo}<img class="logo" src={img(c.logo)} alt="" width="24" height="24" loading="lazy" />{:else}<span class="logo" aria-hidden="true">{c.name.charAt(0)}</span>{/if}{c.name}
 				</a>
 			</li>
 		{/each}

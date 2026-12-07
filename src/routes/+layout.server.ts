@@ -1,4 +1,5 @@
 import { sql } from '#lib/server/db.ts';
+import { viewFrom } from '#lib/view.ts';
 import type { LayoutServerLoad } from './$types';
 
 // Matches the worker's pause rule: 5 parse failures in 6 hours.
@@ -30,10 +31,10 @@ async function siteTotals() {
 	return totals;
 }
 
-export const load: LayoutServerLoad = async () => {
+export const load: LayoutServerLoad = async ({ cookies }) => {
 	const [paused, { orgs, txns }] = await Promise.all([pausedScrapers(), siteTotals()]);
 	const stale: string[] = [];
 	if (paused.includes('payments')) stale.push('Payment details');
 	if (paused.includes('card-grants') || paused.includes('grant-spending')) stale.push('Card grant details');
-	return { stale, totals: { orgs, txns } };
+	return { stale, totals: { orgs, txns }, view: viewFrom(cookies) };
 };

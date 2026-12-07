@@ -1,14 +1,26 @@
 <script lang="ts">
-	// Renders in the viewer's time zone, so it only fills in on the client.
+	// Renders in the viewer's time zone. The server knows it from a cookie (#lib/view.ts);
+	// on a first visit, before the cookie is set, it fills in on the client.
+	import { page } from '$app/state';
+	import type { View } from '#lib/view.ts';
+
 	let { at, withDate = false }: { at: Date | string; withDate?: boolean } = $props();
-	let text = $state('');
+
 	const iso = $derived(new Date(at).toISOString());
-	$effect(() => {
+
+	function format(timeZone?: string, locale?: string) {
 		const d = new Date(at);
-		text = withDate
-			? d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-			: d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+		return withDate
+			? d.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone })
+			: d.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit', timeZone });
+	}
+
+	const view = $derived(page.data.view as View | undefined);
+	const rendered = $derived(view?.tz && view.locale ? format(view.tz, view.locale) : '');
+	let live = $state<string | null>(null);
+	$effect(() => {
+		live = format();
 	});
 </script>
 
-<time datetime={iso} title={iso}>{text}</time>
+<time datetime={iso} title={iso}>{live ?? rendered}</time>

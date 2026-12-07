@@ -6,6 +6,7 @@
 	import { count, date, merchantHref, money } from '#lib/format.ts';
 	import { filterToken } from '#lib/search/query.ts';
 	import { periodFilter } from '#lib/months.ts';
+	import { img } from '#lib/image.ts';
 	let { data } = $props();
 	const s = $derived(data.summary);
 	const base = $derived(merchantHref(s.name));
@@ -45,7 +46,7 @@
 				<tbody>
 					{#each data.orgs as o (o.slug)}
 						<tr>
-							<td><a class="org" href={orgHref(o.slug)}>{#if o.logo}<img src={o.logo} alt="" width="18" height="18" loading="lazy" />{/if}{o.name}</a></td>
+							<td><a class="org" href={orgHref(o.slug)}>{#if o.logo}<img src={img(o.logo)} alt="" width="18" height="18" loading="lazy" />{/if}{o.name}</a></td>
 							<td class="num muted">{count(o.swipes)}</td>
 							<td class="num">{money(o.spent)}</td>
 						</tr>
