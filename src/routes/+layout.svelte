@@ -15,11 +15,9 @@
 
 	setLucideProps({ size: 16, strokeWidth: 1.75, class: 'icon' });
 	// The header button steps through the themes: system, light, dark, then system again.
-	const THEME_ICONS = { system: Monitor, light: Sun, dark: Moon };
 	const at = $derived(THEMES.findIndex((t) => t.value === theme.choice));
 	const current = $derived(THEMES[at]);
 	const next = $derived(THEMES[(at + 1) % THEMES.length]);
-	const ThemeIcon = $derived(THEME_ICONS[theme.choice]);
 
 	const links = [
 		{ href: '/feed', label: 'Feed' },
@@ -47,7 +45,8 @@
 		</nav>
 		<CommandPalette />
 		<button type="button" class="flip" aria-label="{current.label} theme, switch to {next.label}" title="{current.label} theme" onclick={() => setTheme(next.value)}>
-			<ThemeIcon size={16} />
+			<!-- All three are in the HTML; CSS shows the saved theme's from the first paint (see app.html). -->
+			<Monitor size={16} class="theme-system" /><Sun size={16} class="theme-light" /><Moon size={16} class="theme-dark" />
 		</button>
 	</div>
 </header>
@@ -140,7 +139,13 @@
 	}
 	/* Icons carry a right margin for sitting before text; alone, it would pull this one off center. */
 	.flip :global(.icon) {
+		display: none;
 		margin: 0;
+	}
+	:global(html:not([data-theme])) .flip :global(.theme-system),
+	:global(html[data-theme='light']) .flip :global(.theme-light),
+	:global(html[data-theme='dark']) .flip :global(.theme-dark) {
+		display: block;
 	}
 	.flip:hover {
 		color: var(--text);
