@@ -11,9 +11,27 @@
 	}
 
 	let { tabs, label }: { tabs: Tab[]; label: string } = $props();
+
+	// On a narrow screen the tabs scroll sideways: fade the side that has more, and keep the current tab in view.
+	let nav: HTMLElement;
+	let more = $state({ left: false, right: false });
+
+	function edges() {
+		more = { left: nav.scrollLeft > 1, right: nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1 };
+	}
+
+	$effect(() => {
+		if (!tabs.some((t) => t.current)) return;
+		const cur = nav.querySelector<HTMLElement>('[aria-current]');
+		if (cur && (cur.offsetLeft < nav.scrollLeft || cur.offsetLeft + cur.offsetWidth > nav.scrollLeft + nav.clientWidth))
+			nav.scrollLeft = cur.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2;
+		edges();
+	});
 </script>
 
-<nav class="tabs" aria-label={label}>
+<svelte:window onresize={edges} />
+
+<nav class="tabs" class:more-left={more.left} class:more-right={more.right} aria-label={label} bind:this={nav} onscroll={edges}>
 	{#each tabs as t (t.href)}
 		<a href={t.href} aria-current={t.current ? 'page' : undefined} data-sveltekit-noscroll>
 			{#if t.icon}<t.icon class={t.current ? 'ink' : ''} />{/if}<span class="steady" data-label={t.label}>{t.label}</span>{#if t.count != null}<span class="count">{fmt(t.count)}</span>{/if}
@@ -30,6 +48,19 @@
 		overflow-x: auto;
 		overflow-y: hidden;
 		scrollbar-width: thin;
+		position: relative;
+		--fade-left: 0px;
+		--fade-right: 0px;
+	}
+	.more-left {
+		--fade-left: 2.5rem;
+	}
+	.more-right {
+		--fade-right: 2.5rem;
+	}
+	.more-left,
+	.more-right {
+		mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
 	}
 	a {
 		display: inline-flex;
