@@ -145,10 +145,10 @@
 
 			{#if hasBalance}
 				<line class="grid" x1="0" x2={width} y1={by(balMax)} y2={by(balMax)} />
-				<text class="tick" x="0" y={by(balMax) - 4}>{short(balMax)}</text>
-				{#if balMin < 0}
-					<line class="base" x1="0" x2={width} y1={by(0)} y2={by(0)} />
-				{/if}
+				<!-- Named, with its top and zero marked, so the panel reads as its own chart. -->
+				<text class="tick" x="0" y={by(balMax) - 4}><tspan class="panel">Balance</tspan> {short(balMax)}</text>
+				<line class="base" x1="0" x2={width} y1={by(0)} y2={by(0)} />
+				<text class="tick" x="0" y={by(0) + 12}>$0</text>
 				<path class="area" d={area} />
 				<path class="balance" d={line} />
 				{#if hover !== null}
@@ -292,6 +292,10 @@
 		fill: var(--muted);
 		font-size: 11px;
 		font-variant-numeric: tabular-nums;
+	}
+	.panel {
+		fill: var(--text);
+		font-weight: 600;
 	}
 	.area {
 		fill: color-mix(in srgb, var(--accent) 28%, transparent);

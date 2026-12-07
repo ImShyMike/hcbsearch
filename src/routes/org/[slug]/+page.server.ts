@@ -6,11 +6,13 @@ import { withBalance, type Month } from '#lib/months.ts';
 import type { PageServerLoad } from './$types';
 
 // The balance line is worked back from today's balance, so it's only drawn when the ledger adds up to it.
-// Otherwise money the ledger doesn't show would shift the whole line.
+// Otherwise money the ledger doesn't show would shift the whole line. A gap too small to see next to
+// the line's highest point (money still on its way in, say) is fine.
 function balanceFits(months: Month[], balance: number | null) {
 	if (balance === null) return false;
 	const ledger = months.reduce((n, m) => n + m.inflow - m.outflow, 0);
-	return Math.abs(balance - ledger) <= Math.max(10_000, Math.abs(balance) * 0.01);
+	const peak = Math.max(...withBalance(months, balance).map((m) => Math.abs(m.balance!)), 0);
+	return Math.abs(balance - ledger) <= Math.max(10_000, peak * 0.01);
 }
 
 const ORG_TABS = ['transactions', 'grants', 'cards', 'payments', 'sponsors', 'members', 'activity', 'suborgs', 'records'] as const;
