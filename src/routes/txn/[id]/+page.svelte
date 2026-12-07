@@ -22,6 +22,20 @@
 	<p class="notice">HCB no longer lists this transaction. It was last seen {when(t.last_seen_at)} and marked removed {when(t.deleted_at)}.</p>
 {/if}
 
+{#if data.grant?.return_txn_id && data.grant.funding_txn_id === t.id}
+	{@const g = data.grant}
+	<p class="notice">
+		This card grant was canceled. {money(g.return_cents ?? 0)} came back to {t.org_name}{#if g.return_date}{` on ${date(g.return_date)}`}{/if}
+		in <a href="/txn/{g.return_txn_id}">{g.return_memo || 'a transfer'}</a>.
+	</p>
+{:else if data.grant?.return_txn_id === t.id}
+	{@const g = data.grant}
+	<p class="notice">
+		This is what was left on a canceled card grant, coming back to {t.org_name}.
+		{#if g.funding_txn_id}It was sent in <a href="/txn/{g.funding_txn_id}">{g.funding_memo || 'a transfer'}</a>{#if g.funding_cents !== null}{` for ${money(Math.abs(g.funding_cents))}`}{/if}.{/if}
+	</p>
+{/if}
+
 {#if t.source === 'feed' && t.ledger_dup}
 	<p class="notice">
 		This is HCB's pending copy of a card swipe. The same swipe is also in {t.org_name}'s transactions, under a different ID.

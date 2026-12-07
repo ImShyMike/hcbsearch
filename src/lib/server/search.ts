@@ -47,7 +47,7 @@ function filterCondition(f: Filter): Fragment {
 			return sql`(t.category_slug = ${v.toLowerCase()} or t.category_label ilike ${like(v)})`;
 		case 'grant':
 			// A grant's swipes plus the ledger row that funded it.
-			return sql`(t.card_grant_id = ${v} or t.id = (select g.funding_txn_id from card_grants g where g.id = ${v}))`;
+			return sql`(t.card_grant_id = ${v} or t.id = (select g.funding_txn_id from card_grants g where g.id = ${v}) or t.id = (select g.return_txn_id from card_grants g where g.id = ${v}))`;
 		case 'card':
 			return sql`t.card_id = ${v}`;
 		case 'grant-status': {
@@ -86,6 +86,10 @@ function filterCondition(f: Filter): Fragment {
 					return sql`t.receipts_missing`;
 				case 'feed':
 					return sql`t.source = 'feed'`;
+				case 'canceled':
+					// Both halves of a canceled card grant: the row that funded it and the transfer that sent the rest back.
+					return sql`(t.id in (select funding_txn_id from card_grants where return_txn_id is not null and funding_txn_id is not null)
+						or t.id in (select return_txn_id from card_grants where return_txn_id is not null))`;
 				default:
 					return sql`t.amount_cents < 0`;
 			}
@@ -170,6 +174,8 @@ export interface ResultRow {
 	comment_count: number;
 	deleted: boolean;
 	feed: boolean;
+	/** Funds or returns a card grant that was canceled. */
+	canceled: boolean;
 	occurred_at: Date | null;
 	org_id: string;
 	org_slug: string;
@@ -198,7 +204,10 @@ export async function search(params: SearchParams, scope: Fragment[] = []) {
 		sql<ResultRow[]>`
 			select t.id, t.date::text, t.amount_cents::float8 as amount_cents, t.memo, t.type, t.pending, t.user_id, t.user_name,
 				t.beneficiary, t.donor, t.tags, t.receipt_count, t.comment_count,
-				t.deleted_at is not null as deleted, t.source = 'feed' as feed, t.occurred_at, t.org_id, o.slug as org_slug, o.name as org_name
+				t.deleted_at is not null as deleted, t.source = 'feed' as feed,
+				(t.type = 'card_grant' and exists (select 1 from card_grants g where g.funding_txn_id = t.id and g.return_txn_id is not null))
+					or (t.type = 'transfer' and exists (select 1 from card_grants g where g.return_txn_id = t.id)) as canceled,
+				t.occurred_at, t.org_id, o.slug as org_slug, o.name as org_name
 			from ${from} where ${where}
 			order by ${order}
 			limit ${PAGE_SIZE} offset ${(params.page - 1) * PAGE_SIZE}

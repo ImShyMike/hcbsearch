@@ -66,11 +66,31 @@ export const load: PageServerLoad = async ({ params }) => {
 	const [records, activity, grants, payments] = await Promise.all([
 		txnRecords(txn.id, txn.linked_id),
 		activityFor({ txn: txn.id }),
-		// The grant this swipe was spent from, or the grant this ledger row funded.
-		sql<{ id: string; status: string | null; recipient: string | null; purpose: string | null; amount_cents: number; balance_cents: number }[]>`
-			select g.id, g.status, g.recipient, g.purpose, g.amount_cents::float8 as amount_cents, g.balance_cents::float8 as balance_cents
+		// The grant this swipe was spent from, or the grant this ledger row funded or returned.
+		sql<
+			{
+				id: string;
+				status: string | null;
+				recipient: string | null;
+				purpose: string | null;
+				amount_cents: number;
+				balance_cents: number;
+				funding_txn_id: string | null;
+				funding_memo: string | null;
+				funding_cents: number | null;
+				return_txn_id: string | null;
+				return_memo: string | null;
+				return_cents: number | null;
+				return_date: string | null;
+			}[]
+		>`
+			select g.id, g.status, g.recipient, g.purpose, g.amount_cents::float8 as amount_cents, g.balance_cents::float8 as balance_cents,
+				g.funding_txn_id, f.memo as funding_memo, f.amount_cents::float8 as funding_cents,
+				g.return_txn_id, r.memo as return_memo, r.amount_cents::float8 as return_cents, r.date::text as return_date
 			from card_grants g
-			where g.id = (select card_grant_id from transactions where id = ${txn.id}) or g.funding_txn_id = ${txn.id}
+			left join transactions f on f.id = g.funding_txn_id
+			left join transactions r on r.id = g.return_txn_id
+			where g.id = (select card_grant_id from transactions where id = ${txn.id}) or g.funding_txn_id = ${txn.id} or g.return_txn_id = ${txn.id}
 			limit 1
 		`,
 		sql<{ status: string | null; name: string | null; purpose: string | null; created_at: Date }[]>`
