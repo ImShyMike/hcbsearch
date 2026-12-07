@@ -100,6 +100,8 @@ One box, free text plus filters. Unknown `key:value` pairs are treated as free t
 
 Quotes group words: `user:"zach latta"`. Results show totals for the current query, facets (org, type, user, month) and link each row to HCB plus the org and user pages here. The query lives in the URL.
 
+Bare `/` is the front page: a big search box and the 12 newest feed events. Browsing every transaction with no query is `/?mode=transactions`. A plain-words query (no filters) also shows the top 4 organizations and users by name, and every tab gets a match count. Applied filters show as removable links above the results; facets show their top 5 and hide under 20 results. Org and user pages split into tabs (`?tab=grants|cards|members|activity|suborgs|records` for orgs, `?tab=cards|grants|activity` for users), with transactions as the default.
+
 Tabs above the box switch to other modes (`?mode=orgs|users|cards|grants`), which match plain text on names: organizations (name, slug, description; biggest balance first), users (busiest first, with their orgs and spending), cards (owner or name, newest first; spending counts feed swipes too, so grant cards add up) and card grants (recipient, purpose or status word, newest first). The text carries over when switching tabs.
 
 Ctrl/Cmd+K (or the Search button in the header) opens a quick search from any page: up to 5 organizations, users, cards, card grants and transactions (memos, from 3 letters) via `/api/quick`, each group linking to its full tab, plus the site's pages. An HCB id or slug gets a "Go to" row first, using the same lookup as `/<id>` URLs.
