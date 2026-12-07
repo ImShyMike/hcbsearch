@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { typeIcon } from '#lib/icons.ts';
 	import type { PaymentRow } from '#lib/server/records.ts';
-	import { date, money } from '#lib/format.ts';
+	import { date, money, toneClass } from '#lib/format.ts';
 
 	let { rows }: { rows: PaymentRow[] } = $props();
 
@@ -32,7 +32,7 @@
 			{#each rows as p (`${p.kind}:${new Date(p.created_at).getTime()}:${p.n}`)}
 				{@const k = kindOf(p.kind)}
 				{@const I = typeIcon(k.type)}
-				<tr>
+				<tr class={toneClass(p.status, p.kind)}>
 					<td class="date">{day(p.created_at)}</td>
 					<td>
 						<span class="what"><I />{p.name ?? k.label}</span>

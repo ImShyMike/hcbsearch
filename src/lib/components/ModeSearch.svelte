@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { ModeResult } from '#lib/server/modes.ts';
 	import { SEARCH_MODES, modeHref } from '#lib/search/modes.ts';
-	import { categoryLabel, count, money } from '#lib/format.ts';
+	import { categoryLabel, count, money, toneClass } from '#lib/format.ts';
 	import LocalTime from './LocalTime.svelte';
 
 	let { result }: { result: ModeResult } = $props();
@@ -60,7 +60,7 @@
 			<thead><tr><th>Card</th><th>Owner</th><th>Organization</th><th>Issued</th><th class="num">Spent</th></tr></thead>
 			<tbody>
 				{#each result.rows as c (c.id)}
-					<tr>
+					<tr class={toneClass(c.status, 'card')}>
 						<td>
 							{c.name || (c.type ? `${c.type.charAt(0).toUpperCase()}${c.type.slice(1)} card` : 'Card')}
 							<div class="meta">{[c.name && c.type, c.status].filter(Boolean).join(', ')}</div>
@@ -76,7 +76,7 @@
 			<thead><tr><th>Grant</th><th>Organization</th><th>Created</th><th class="num">Amount</th><th class="num">Left</th></tr></thead>
 			<tbody>
 				{#each result.rows as g (g.id)}
-					<tr>
+					<tr class={toneClass(g.status, 'grant')}>
 						<td>
 							<a href="/?q={encodeURIComponent(`grant:${g.id}`)}">{g.purpose || 'Card grant'}</a>
 							<div class="meta">{[g.recipient && !g.purpose?.includes(g.recipient) && `to ${g.recipient}`, g.status].filter(Boolean).join(', ')}</div>

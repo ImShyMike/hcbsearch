@@ -2,7 +2,7 @@
 	import UserLink from './UserLink.svelte';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import type { GrantRow } from '#lib/server/records.ts';
-	import { date, money } from '#lib/format.ts';
+	import { date, money, toneClass } from '#lib/format.ts';
 
 	let { rows, showOrg = false }: { rows: GrantRow[]; showOrg?: boolean } = $props();
 
@@ -23,7 +23,7 @@
 	</thead>
 	<tbody>
 		{#each rows as g (g.id)}
-			<tr>
+			<tr class={toneClass(g.status, 'grant')}>
 				<td class="date">{day(g.created_at)}</td>
 				{#if showOrg}<td><a href="/org/{g.org_slug}">{g.org_name}</a></td>{/if}
 				<td>

@@ -51,3 +51,46 @@ export function msUntilAgoChanges(ms: number) {
 	const unit = agoUnit(Math.max(0, ms));
 	return unit - (Math.max(0, ms) % unit);
 }
+
+export type Tone = 'bad' | 'wait' | 'off' | null;
+
+// Statuses from HCB's records, payments, cards and grants, lowercased with spaces.
+const BAD = new Set(['rejected', 'failed', 'stopped', 'reversed', 'errored', 'fraudulent', 'canceled', 'returned']);
+const WAIT = new Set([
+	'pending',
+	'pending void',
+	'pending approval',
+	'pending deposit',
+	'in transit',
+	'processing',
+	'awaiting recipient',
+	'submitted',
+	'manual submission required',
+	'open',
+	'approved',
+	'sent',
+	'issued',
+	'invited',
+	'frozen'
+]);
+const OFF = new Set(['expired', 'inactive', 'refunded', 'void', 'voided', 'converted to reimbursement']);
+
+/**
+ * How a row with this status should look: bad (it didn't go through), wait (still under way), off (over, nothing
+ * wrong) or plain. A canceled card or a returned card grant is how most of them end, so those are off rather than bad.
+ */
+export function statusTone(status: string | null | undefined, kind?: string): Tone {
+	if (!status) return null;
+	const s = status.toLowerCase().replace(/_/g, ' ');
+	if ((kind === 'card' && s === 'canceled') || (kind === 'grant' && s === 'returned')) return 'off';
+	if (BAD.has(s)) return 'bad';
+	if (WAIT.has(s)) return 'wait';
+	if (OFF.has(s)) return 'off';
+	return null;
+}
+
+/** The class for a table row with this status. */
+export const toneClass = (status: string | null | undefined, kind?: string) => {
+	const tone = statusTone(status, kind);
+	return tone ? `tone-${tone}` : '';
+};

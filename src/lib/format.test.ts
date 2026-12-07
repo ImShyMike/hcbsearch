@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { agoLabel, msUntilAgoChanges } from './format.ts';
+import { agoLabel, msUntilAgoChanges, statusTone } from './format.ts';
 
 describe('agoLabel', () => {
 	test('picks the unit and rounds down', () => {
@@ -30,5 +30,23 @@ describe('msUntilAgoChanges', () => {
 			expect(agoLabel(next)).not.toBe(agoLabel(ms));
 			expect(agoLabel(next - 1)).toBe(agoLabel(ms));
 		}
+	});
+});
+
+describe('statusTone', () => {
+	test('went wrong, under way, over, fine', () => {
+		expect(statusTone('Rejected')).toBe('bad');
+		expect(statusTone('Stopped')).toBe('bad');
+		expect(statusTone('in_transit')).toBe('wait');
+		expect(statusTone('Awaiting recipient')).toBe('wait');
+		expect(statusTone('Expired')).toBe('off');
+		expect(statusTone('Successful')).toBe(null);
+		expect(statusTone(null)).toBe(null);
+	});
+	test('a canceled card or returned grant is a normal ending', () => {
+		expect(statusTone('canceled', 'card')).toBe('off');
+		expect(statusTone('Returned', 'grant')).toBe('off');
+		expect(statusTone('canceled', 'transfer')).toBe('bad');
+		expect(statusTone('returned', 'check_deposit')).toBe('bad');
 	});
 });

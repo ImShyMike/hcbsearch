@@ -2,7 +2,7 @@
 	import UserLink from './UserLink.svelte';
 	import { typeIcon } from '#lib/icons.ts';
 	import type { RecordRow } from '#lib/server/records.ts';
-	import { date, money, typeLabel } from '#lib/format.ts';
+	import { date, money, toneClass, typeLabel } from '#lib/format.ts';
 
 	let { rows, showOrg = false }: { rows: RecordRow[]; showOrg?: boolean } = $props();
 
@@ -25,7 +25,7 @@
 	<tbody>
 		{#each rows as r (r.id + r.org_slug)}
 			{@const I = typeIcon(r.kind)}
-			<tr>
+			<tr class={toneClass(r.status, r.kind)}>
 				<td class="date">{day(r.happened_at)}</td>
 				{#if showOrg}<td><a href="/org/{r.org_slug}">{r.org_name}</a></td>{/if}
 				<td>
