@@ -1,5 +1,9 @@
+<script lang="ts">
+	import CircleQuestionMark from '@lucide/svelte/icons/circle-question-mark';
+</script>
+
 <details>
-	<summary>Search syntax</summary>
+	<summary><CircleQuestionMark />Search syntax</summary>
 	<table>
 		<tbody>
 			<tr><td><code>pizza</code></td><td>Memo, user, recipient, donor or organization name</td></tr>

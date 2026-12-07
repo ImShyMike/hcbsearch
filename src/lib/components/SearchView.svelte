@@ -1,4 +1,16 @@
 <script lang="ts">
+	import Search from '@lucide/svelte/icons/search';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import SearchX from '@lucide/svelte/icons/search-x';
+	import { typeIcon } from '#lib/icons.ts';
+	import Building from '@lucide/svelte/icons/building';
+	import Shapes from '@lucide/svelte/icons/shapes';
+	import User from '@lucide/svelte/icons/user';
+	import CalendarDays from '@lucide/svelte/icons/calendar-days';
+	import Calendar from '@lucide/svelte/icons/calendar';
+	import Text from '@lucide/svelte/icons/text-align-start';
+	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import type { SearchResult } from '#lib/server/search.ts';
 	import { addFilter, type FilterKey } from '#lib/search/query.ts';
 	import { count, date, money, signedMoney, typeLabel } from '#lib/format.ts';
@@ -43,10 +55,10 @@
 
 	const facetGroups = $derived(
 		[
-			{ title: 'Organization', key: 'org' as FilterKey, items: result.facets.org, show: !hide.includes('org') },
-			{ title: 'Type', key: 'type' as FilterKey, items: result.facets.type, show: true },
-			{ title: 'User', key: 'user' as FilterKey, items: result.facets.user, show: !hide.includes('user') },
-			{ title: 'Month', key: 'on' as FilterKey, items: result.facets.month, show: true }
+			{ title: 'Organization', icon: Building, key: 'org' as FilterKey, items: result.facets.org, show: !hide.includes('org') },
+			{ title: 'Type', icon: Shapes, key: 'type' as FilterKey, items: result.facets.type, show: true },
+			{ title: 'User', icon: User, key: 'user' as FilterKey, items: result.facets.user, show: !hide.includes('user') },
+			{ title: 'Month', icon: CalendarDays, key: 'on' as FilterKey, items: result.facets.month, show: true }
 		].filter((g) => g.show && g.items.length)
 	);
 </script>
@@ -55,13 +67,13 @@
 	<input type="search" name="q" value={p.q} {placeholder} aria-label="Search" autocomplete="off" spellcheck="false" />
 	{#if p.sort !== 'date'}<input type="hidden" name="sort" value={p.sort} />{/if}
 	{#if p.dir !== 'desc'}<input type="hidden" name="dir" value={p.dir} />{/if}
-	<button type="submit">Search</button>
+	<button type="submit"><Search />Search</button>
 </form>
 <SyntaxHelp />
 
 {#if result.errors.length}
 	<ul class="errors">
-		{#each result.errors as e}<li>{e}. This filter was ignored.</li>{/each}
+		{#each result.errors as e}<li><TriangleAlert />{e}. This filter was ignored.</li>{/each}
 	</ul>
 {/if}
 
@@ -83,12 +95,17 @@
 	<aside>
 		{#each facetGroups as g}
 			<section>
-				<h2>{g.title}</h2>
+				<h2><g.icon size={14} />{g.title}</h2>
 				<ul>
 					{#each g.items as f}
 						<li>
 							<a href={filterHref(g.key, f.value)} title="{money(f.cents)} net">
-								<span class="label">{g.key === 'type' ? typeLabel(f.value) : f.label || f.value}</span>
+								{#if g.key === 'type'}
+									{@const I = typeIcon(f.value)}
+									<span class="label"><I />{typeLabel(f.value)}</span>
+								{:else}
+									<span class="label">{f.label || f.value}</span>
+								{/if}
 								<span class="n">{count(f.count)}</span>
 							</a>
 						</li>
@@ -103,15 +120,16 @@
 			<table>
 				<thead>
 					<tr>
-						<th><a href={sortHref('date')}>Date{sortMark('date')}</a></th>
-						{#if !hide.includes('org')}<th><a href={sortHref('org')}>Organization{sortMark('org')}</a></th>{/if}
-						<th><a href={sortHref('memo')}>Memo{sortMark('memo')}</a></th>
-						{#if !hide.includes('user')}<th><a href={sortHref('user')}>User{sortMark('user')}</a></th>{/if}
+						<th><a href={sortHref('date')}><Calendar size={14} />Date{sortMark('date')}</a></th>
+						{#if !hide.includes('org')}<th><a href={sortHref('org')}><Building size={14} />Organization{sortMark('org')}</a></th>{/if}
+						<th><a href={sortHref('memo')}><Text size={14} />Memo{sortMark('memo')}</a></th>
+						{#if !hide.includes('user')}<th><a href={sortHref('user')}><User size={14} />User{sortMark('user')}</a></th>{/if}
 						<th class="num"><a href={sortHref('amount')}>Amount{sortMark('amount')}</a></th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each result.rows as r (r.id)}
+						{@const I = typeIcon(r.type)}
 						<tr>
 							<td class="date">
 								{date(r.date)}
@@ -119,7 +137,7 @@
 							</td>
 							{#if !hide.includes('org')}<td><a href="/org/{r.org_slug}">{r.org_name}</a></td>{/if}
 							<td class="memo">
-								<a href="/txn/{r.id}">{r.memo || '(no memo)'}</a>
+								<I /><a href="/txn/{r.id}">{r.memo || '(no memo)'}</a>
 								<div class="meta">
 									{r.deleted ? 'removed from HCB, ' : ''}{r.feed ? 'from the activity feed, ' : ''}{typeLabel(r.type)}{#if r.pending}, pending{/if}{#if r.beneficiary}, to {r.beneficiary}{/if}{#if r.donor}, from {r.donor}{/if}{#if r.tags.length}, tagged {r.tags.join(', ')}{/if}{#if r.receipt_count}, {r.receipt_count} {r.receipt_count === 1 ? 'receipt' : 'receipts'}{/if}{#if r.comment_count}, {r.comment_count} {r.comment_count === 1 ? 'comment' : 'comments'}{/if}
 								</div>
@@ -135,13 +153,13 @@
 
 			{#if result.pages > 1}
 				<nav class="pager">
-					{#if p.page > 1}<a href={href({ page: p.page - 1 })}>Previous</a>{/if}
+					{#if p.page > 1}<a href={href({ page: p.page - 1 })}><ChevronLeft />Previous</a>{/if}
 					<span>Page {p.page} of {count(result.pages)}</span>
-					{#if p.page < result.pages}<a href={href({ page: p.page + 1 })}>Next</a>{/if}
+					{#if p.page < result.pages}<a href={href({ page: p.page + 1 })}>Next<ChevronRight class="after" /></a>{/if}
 				</nav>
 			{/if}
 		{:else}
-			<p class="empty">No transactions match.</p>
+			<p class="empty"><SearchX />No transactions match.</p>
 		{/if}
 	</div>
 </div>

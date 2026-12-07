@@ -1,4 +1,8 @@
 <script lang="ts">
+	import { typeIcon } from '#lib/icons.ts';
+	import Calendar from '@lucide/svelte/icons/calendar';
+	import Building from '@lucide/svelte/icons/building';
+	import FileText from '@lucide/svelte/icons/file-text';
 	import type { RecordRow } from '#lib/server/records.ts';
 	import { date, money, typeLabel } from '#lib/format.ts';
 
@@ -12,20 +16,21 @@
 <table>
 	<thead>
 		<tr>
-			<th>Date</th>
-			{#if showOrg}<th>Organization</th>{/if}
-			<th>Record</th>
+			<th><Calendar size={14} />Date</th>
+			{#if showOrg}<th><Building size={14} />Organization</th>{/if}
+			<th><FileText size={14} />Record</th>
 			<th>Status</th>
 			<th class="num">Amount</th>
 		</tr>
 	</thead>
 	<tbody>
 		{#each rows as r (r.id + r.org_slug)}
+			{@const I = typeIcon(r.kind)}
 			<tr>
 				<td class="date">{day(r.happened_at)}</td>
 				{#if showOrg}<td><a href="/org/{r.org_slug}">{r.org_name}</a></td>{/if}
 				<td>
-					<span class="what">{r.name ?? label(r)}</span>
+					<span class="what"><I />{r.name ?? label(r)}</span>
 					<div class="meta">
 						{#if r.name}{label(r)}{/if}{#if r.user_id}{r.name ? ', ' : ''}<a href="/user/{r.user_id}">{r.user_name ?? r.user_id}</a>{/if}{#if r.other_slug}, from <a href="/org/{r.other_slug}">{r.other_name}</a>{/if}{#if r.txn_id}, <a href="/txn/{r.txn_id}">transaction</a>{/if}
 						<code>{r.id}</code>

@@ -1,4 +1,14 @@
 <script lang="ts">
+	import Search from '@lucide/svelte/icons/search';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import SearchX from '@lucide/svelte/icons/search-x';
+	import { MODE_ICONS } from '#lib/icons.ts';
+	import Building from '@lucide/svelte/icons/building';
+	import User from '@lucide/svelte/icons/user';
+	import Calendar from '@lucide/svelte/icons/calendar';
+	import Tag from '@lucide/svelte/icons/tag';
+	import MapPin from '@lucide/svelte/icons/map-pin';
 	import type { ModeResult } from '#lib/server/modes.ts';
 	import { SEARCH_MODES, modeHref } from '#lib/search/modes.ts';
 	import { categoryLabel, count, money } from '#lib/format.ts';
@@ -23,7 +33,7 @@
 		autocomplete="off"
 		spellcheck="false"
 	/>
-	<button type="submit">Search</button>
+	<button type="submit"><Search />Search</button>
 </form>
 
 <p class="totals">{count(result.total)} {result.total === 1 ? noun[0] : noun[1]}</p>
@@ -31,7 +41,7 @@
 {#if result.rows.length}
 	<table>
 		{#if result.mode === 'orgs'}
-			<thead><tr><th>Name</th><th>Category</th><th>Country</th><th class="num">Transactions</th><th class="num">Balance</th></tr></thead>
+			<thead><tr><th><Building size={14} />Name</th><th><Tag size={14} />Category</th><th><MapPin size={14} />Country</th><th class="num">Transactions</th><th class="num">Balance</th></tr></thead>
 			<tbody>
 				{#each result.rows as o (o.slug)}
 					<tr>
@@ -44,7 +54,7 @@
 				{/each}
 			</tbody>
 		{:else if result.mode === 'users'}
-			<thead><tr><th>Name</th><th>Organizations</th><th class="num">Transactions</th><th class="num">Spent</th></tr></thead>
+			<thead><tr><th><User size={14} />Name</th><th><Building size={14} />Organizations</th><th class="num">Transactions</th><th class="num">Spent</th></tr></thead>
 			<tbody>
 				{#each result.rows as u (u.id)}
 					<tr>
@@ -56,7 +66,7 @@
 				{/each}
 			</tbody>
 		{:else if result.mode === 'cards'}
-			<thead><tr><th>Card</th><th>Owner</th><th>Organization</th><th>Issued</th><th class="num">Spent</th></tr></thead>
+			<thead><tr><th><MODE_ICONS.cards size={14} />Card</th><th><User size={14} />Owner</th><th><Building size={14} />Organization</th><th><Calendar size={14} />Issued</th><th class="num">Spent</th></tr></thead>
 			<tbody>
 				{#each result.rows as c (c.id)}
 					<tr>
@@ -72,7 +82,7 @@
 				{/each}
 			</tbody>
 		{:else}
-			<thead><tr><th>Grant</th><th>Organization</th><th>Created</th><th class="num">Amount</th><th class="num">Left</th></tr></thead>
+			<thead><tr><th><MODE_ICONS.grants size={14} />Grant</th><th><Building size={14} />Organization</th><th><Calendar size={14} />Created</th><th class="num">Amount</th><th class="num">Left</th></tr></thead>
 			<tbody>
 				{#each result.rows as g (g.id)}
 					<tr>
@@ -92,13 +102,13 @@
 
 	{#if result.pages > 1}
 		<nav class="pager">
-			{#if result.page > 1}<a href={modeHref(result.mode, result.q, result.page - 1)}>Previous</a>{/if}
+			{#if result.page > 1}<a href={modeHref(result.mode, result.q, result.page - 1)}><ChevronLeft />Previous</a>{/if}
 			<span>Page {result.page} of {count(result.pages)}</span>
-			{#if result.page < result.pages}<a href={modeHref(result.mode, result.q, result.page + 1)}>Next</a>{/if}
+			{#if result.page < result.pages}<a href={modeHref(result.mode, result.q, result.page + 1)}>Next<ChevronRight class="after" /></a>{/if}
 		</nav>
 	{/if}
 {:else}
-	<p class="muted">No {noun[1]} match.</p>
+	<p class="muted"><SearchX />No {noun[1]} match.</p>
 {/if}
 
 <style>

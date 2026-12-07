@@ -1,0 +1,100 @@
+// Which lucide icon stands for what, so the same thing looks the same everywhere.
+import type { Component } from 'svelte';
+import Activity from '@lucide/svelte/icons/activity';
+import ArrowDownToLine from '@lucide/svelte/icons/arrow-down-to-line';
+import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
+import Banknote from '@lucide/svelte/icons/banknote';
+import Building from '@lucide/svelte/icons/building';
+import ChartColumn from '@lucide/svelte/icons/chart-column';
+import CircleDashed from '@lucide/svelte/icons/circle-dashed';
+import CreditCard from '@lucide/svelte/icons/credit-card';
+import FileText from '@lucide/svelte/icons/file-text';
+import Gift from '@lucide/svelte/icons/gift';
+import Globe from '@lucide/svelte/icons/globe';
+import HandHeart from '@lucide/svelte/icons/hand-heart';
+import HeartPulse from '@lucide/svelte/icons/heart-pulse';
+import Landmark from '@lucide/svelte/icons/landmark';
+import MessageSquare from '@lucide/svelte/icons/message-square';
+import Network from '@lucide/svelte/icons/network';
+import Percent from '@lucide/svelte/icons/percent';
+import ReceiptText from '@lucide/svelte/icons/receipt-text';
+import Search from '@lucide/svelte/icons/search';
+import Send from '@lucide/svelte/icons/send';
+import Signature from '@lucide/svelte/icons/signature';
+import UserPlus from '@lucide/svelte/icons/user-plus';
+import Users from '@lucide/svelte/icons/users';
+import Wallet from '@lucide/svelte/icons/wallet';
+import { ACTIVITY_GROUPS, type ActivityGroup } from './activity';
+import type { SearchMode } from './search/modes';
+
+type Icon = Component<Record<string, unknown>>;
+
+/** Transaction types and HCB record kinds. */
+const TYPES: Record<string, Icon> = {
+	card_charge: CreditCard,
+	card_force_capture: CreditCard,
+	card: CreditCard,
+	transfer: ArrowLeftRight,
+	donation: HandHeart,
+	card_grant: Gift,
+	reimbursed_expense: ReceiptText,
+	hcb_fee: Percent,
+	bank_account_transaction: Landmark,
+	ach_transfer: Send,
+	invoice: FileText,
+	check: Signature,
+	check_deposit: ArrowDownToLine,
+	wire_transfer: Globe,
+	wise_transfer: Globe,
+	paypal_transfer: Wallet
+};
+
+export const typeIcon = (type: string | null): Icon => (type && TYPES[type]) || CircleDashed;
+
+export const GROUP_ICONS: Record<ActivityGroup, Icon> = {
+	card: CreditCard,
+	money: Banknote,
+	reimbursements: ReceiptText,
+	comments: MessageSquare,
+	team: UserPlus,
+	orgs: Building
+};
+
+/** Money events use their transaction type's icon. */
+const MONEY_KEYS: [string, string][] = [
+	['donation.', 'donation'],
+	['invoice.', 'invoice'],
+	['disbursement.', 'transfer'],
+	['ach_transfer.', 'ach_transfer'],
+	['wire.', 'wire_transfer'],
+	['wise_transfer.', 'wise_transfer'],
+	['paypal_transfer.', 'paypal_transfer'],
+	['increase_check.', 'check'],
+	['check_deposit.', 'check_deposit']
+];
+
+/** An activity feed event, by its key's type or group. */
+export function activityIcon(key: string): Icon {
+	const money = MONEY_KEYS.find(([prefix]) => key.startsWith(prefix));
+	if (money) return typeIcon(money[1]);
+	for (const [group, g] of Object.entries(ACTIVITY_GROUPS) as [ActivityGroup, (typeof ACTIVITY_GROUPS)[ActivityGroup]][])
+		if (g.prefixes.some((p) => key.startsWith(p))) return GROUP_ICONS[group];
+	return Activity;
+}
+
+export const MODE_ICONS: Record<SearchMode, Icon> = {
+	transactions: ArrowLeftRight,
+	orgs: Building,
+	users: Users,
+	cards: CreditCard,
+	grants: Gift
+};
+
+/** The site's own pages. */
+export const PAGE_ICONS: Record<string, Icon> = {
+	'/': Search,
+	'/feed': Activity,
+	'/graph': Network,
+	'/stats': ChartColumn,
+	'/status': HeartPulse
+};

@@ -1,4 +1,8 @@
 <script lang="ts">
+	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import Calendar from '@lucide/svelte/icons/calendar';
+	import Building from '@lucide/svelte/icons/building';
+	import Gift from '@lucide/svelte/icons/gift';
 	import type { GrantRow } from '#lib/server/records.ts';
 	import { date, money } from '#lib/format.ts';
 
@@ -10,9 +14,9 @@
 <table>
 	<thead>
 		<tr>
-			<th>Date</th>
-			{#if showOrg}<th>Organization</th>{/if}
-			<th>Grant</th>
+			<th><Calendar size={14} />Date</th>
+			{#if showOrg}<th><Building size={14} />Organization</th>{/if}
+			<th><Gift size={14} />Grant</th>
 			<th>Status</th>
 			<th class="num">Amount</th>
 			<th class="num">Left</th>
@@ -27,7 +31,7 @@
 					<a class="what" href="/?q={encodeURIComponent(`grant:${g.id}`)}">{g.purpose || 'Card grant'}</a>
 					<div class="meta">
 						{#if g.user_id}to <a href="/user/{g.user_id}">{g.user_name ?? g.recipient ?? g.user_id}</a>{:else if g.recipient}to {g.recipient}{/if}
-						<a href="https://hcb.hackclub.com/grants/{g.id}/spending" rel="noopener" target="_blank">HCB</a>
+						<a href="https://hcb.hackclub.com/grants/{g.id}/spending" rel="noopener" target="_blank">HCB<ExternalLink class="after" size={12} /></a>
 					</div>
 				</td>
 				<td>{g.status ?? ''}</td>

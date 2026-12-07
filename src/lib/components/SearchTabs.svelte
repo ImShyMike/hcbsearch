@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { MODE_ICONS } from '#lib/icons.ts';
 	import { SEARCH_MODES, modeHref, type SearchMode } from '#lib/search/modes.ts';
 	let { mode, q }: { mode: SearchMode; q: string } = $props();
 
@@ -7,7 +8,8 @@
 
 <nav class="tabs" aria-label="Search for">
 	{#each modes as [key, m]}
-		{#if key === mode}<strong aria-current="page">{m.label}</strong>{:else}<a href={modeHref(key, q)}>{m.label}</a>{/if}
+		{@const I = MODE_ICONS[key]}
+		{#if key === mode}<strong aria-current="page"><I class="ink" />{m.label}</strong>{:else}<a href={modeHref(key, q)}><I />{m.label}</a>{/if}
 	{/each}
 </nav>
 

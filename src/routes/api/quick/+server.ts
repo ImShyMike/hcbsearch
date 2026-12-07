@@ -86,7 +86,7 @@ export const GET: RequestHandler = async ({ url }) => {
 			title: 'Cards',
 			all: all('cards'),
 			items: cards.map((c) => ({
-				label: c.name || `${c.user_name ?? 'Unknown'}'s ${c.type ?? ''} card`.replace('  ', ' '),
+				label: c.name || `${c.user_name?.trim() || 'Unknown'}'s ${c.type ?? ''} card`.replace('  ', ' '),
 				detail: c.org,
 				href: `/${c.id}`
 			}))

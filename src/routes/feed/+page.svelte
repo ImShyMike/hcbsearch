@@ -1,4 +1,13 @@
 <script lang="ts">
+	import { GROUP_ICONS, activityIcon } from '#lib/icons.ts';
+	import Activity from '@lucide/svelte/icons/activity';
+	import List from '@lucide/svelte/icons/list';
+	import Inbox from '@lucide/svelte/icons/inbox';
+	import ArrowUpToLine from '@lucide/svelte/icons/arrow-up-to-line';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import Clock from '@lucide/svelte/icons/clock';
+	import Building from '@lucide/svelte/icons/building';
+	import User from '@lucide/svelte/icons/user';
 	import { ACTIVITY_GROUPS, activityLabel, type ActivityGroup } from '#lib/activity.ts';
 	import { signedMoney } from '#lib/format.ts';
 	import LocalTime from '#lib/components/LocalTime.svelte';
@@ -16,27 +25,29 @@
 
 <svelte:head><title>Feed · HCB Search</title></svelte:head>
 
-<h1>Feed</h1>
+<h1><Activity size={22} />Feed</h1>
 <p class="muted">What's happening in public organizations, newest first. HCB's activity history starts in May 2024.</p>
 
 <nav class="kinds">
-	{#if data.kind}<a href={href(null)}>All</a>{:else}<strong>All</strong>{/if}
+	{#if data.kind}<a href={href(null)}><List />All</a>{:else}<strong><List class="ink" />All</strong>{/if}
 	{#each groups as [key, g]}
-		{#if data.kind === key}<strong>{g.label}</strong>{:else}<a href={href(key)}>{g.label}</a>{/if}
+		{@const I = GROUP_ICONS[key]}
+		{#if data.kind === key}<strong><I class="ink" />{g.label}</strong>{:else}<a href={href(key)}><I />{g.label}</a>{/if}
 	{/each}
 </nav>
 
 {#if data.rows.length}
 	<table>
 		<thead>
-			<tr><th>Time</th><th>Event</th><th>Organization</th><th>User</th><th class="num">Amount</th></tr>
+			<tr><th><Clock size={14} />Time</th><th><Activity size={14} />Event</th><th><Building size={14} />Organization</th><th><User size={14} />User</th><th class="num">Amount</th></tr>
 		</thead>
 		<tbody>
 			{#each data.rows as a (a.id)}
+				{@const I = activityIcon(a.key)}
 				<tr>
 					<td class="time"><LocalTime at={a.created_at} withDate /></td>
 					<td>
-						{activityLabel(a.key)}
+						<I />{activityLabel(a.key)}
 						{#if a.txn_id}<div class="meta"><a href="/txn/{a.txn_id}">{a.txn_memo || '(no memo)'}</a></div>{/if}
 					</td>
 					<td>{#if a.org_slug}<a href="/org/{a.org_slug}">{a.org_name}</a>{/if}</td>
@@ -47,12 +58,12 @@
 		</tbody>
 	</table>
 {:else}
-	<p class="muted">Nothing here.</p>
+	<p class="muted"><Inbox />Nothing here.</p>
 {/if}
 
 <nav class="pager">
-	{#if data.paged}<a href={href(data.kind)}>Newest</a>{/if}
-	{#if data.next}<a href={href(data.kind, data.next)}>Older</a>{/if}
+	{#if data.paged}<a href={href(data.kind)}><ArrowUpToLine />Newest</a>{/if}
+	{#if data.next}<a href={href(data.kind, data.next)}>Older<ChevronRight class="after" /></a>{/if}
 </nav>
 
 <style>

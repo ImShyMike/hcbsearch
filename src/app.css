@@ -44,6 +44,24 @@ header .note {
 	font-size: 0.85rem;
 }
 
+/* Lucide icons, set up in the root layout: muted, sitting on the text's baseline. */
+.icon {
+	vertical-align: -0.2em;
+	flex-shrink: 0;
+	margin-right: 0.3em;
+	color: var(--muted);
+}
+
+/* A trailing icon, like the one after links that leave the site. */
+.icon.after {
+	margin: 0 0 0 0.2em;
+}
+
+button .icon,
+.icon.ink {
+	color: inherit;
+}
+
 .stale {
 	margin: 0;
 	padding: 0.4rem 1.5rem;

@@ -2,6 +2,13 @@
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import type { QuickGroup, QuickItem } from '../../routes/api/quick/+server.ts';
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
+	import Search from '@lucide/svelte/icons/search';
+	import User from '@lucide/svelte/icons/user';
+	import SearchX from '@lucide/svelte/icons/search-x';
+	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import { MODE_ICONS, PAGE_ICONS } from '#lib/icons.ts';
 
 	const PAGES: QuickItem[] = [
 		{ label: 'Search transactions', detail: '', href: '/' },
@@ -28,6 +35,17 @@
 		return out;
 	});
 	const items = $derived(groups.flatMap((g) => g.items));
+
+	const GROUP_ICONS = {
+		'Go to': CornerDownRight,
+		Organizations: MODE_ICONS.orgs,
+		Users: User,
+		Cards: MODE_ICONS.cards,
+		'Card grants': MODE_ICONS.grants,
+		Transactions: MODE_ICONS.transactions,
+		Search
+	} as Record<string, typeof Search>;
+	const iconFor = (g: QuickGroup, item: QuickItem) => (g.title === 'Pages' ? PAGE_ICONS[item.href] : GROUP_ICONS[g.title]) ?? Search;
 
 	export function open() {
 		if (dialog.open) return;
@@ -102,37 +120,41 @@
 	const start = (gi: number) => groups.slice(0, gi).reduce((n, g) => n + g.items.length, 0);
 </script>
 
-<button type="button" class="open" onclick={open}>Search <kbd>{shortcut}</kbd></button>
+<button type="button" class="open" onclick={open}><Search />Search <kbd>{shortcut}</kbd></button>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog bind:this={dialog} aria-label="Quick search" onclick={(e) => e.target === dialog && close()}>
 	<div class="panel">
-		<input
-			bind:this={input}
-			bind:value={q}
-			oninput={search}
-			{onkeydown}
-			type="text"
-			placeholder="Organizations, people, cards, grants or an HCB id"
-			aria-label="Quick search"
-			role="combobox"
-			aria-expanded="true"
-			aria-controls="qp-list"
-			aria-activedescendant={items.length ? `qp-${active}` : undefined}
-			autocomplete="off"
-			spellcheck="false"
-		/>
+		<label class="field">
+			<Search size={18} />
+			<input
+				bind:this={input}
+				bind:value={q}
+				oninput={search}
+				{onkeydown}
+				type="text"
+				placeholder="Organizations, people, cards, grants or an HCB id"
+				aria-label="Quick search"
+				role="combobox"
+				aria-expanded="true"
+				aria-controls="qp-list"
+				aria-activedescendant={items.length ? `qp-${active}` : undefined}
+				autocomplete="off"
+				spellcheck="false"
+			/>
+		</label>
 		<div class="results" id="qp-list" role="listbox">
-			{#if loading && !found.length}<p class="hint">Searching…</p>{/if}
-			{#if !loading && q.trim().length >= 2 && !found.length}<p class="hint">No matches. Enter searches transactions.</p>{/if}
+			{#if loading && !found.length}<p class="hint"><LoaderCircle class="spin" />Searching…</p>{/if}
+			{#if !loading && q.trim().length >= 2 && !found.length}<p class="hint"><SearchX />No matches. Enter searches transactions.</p>{/if}
 			{#each groups as g, gi (g.title)}
 				<section>
 					<h2>
 						{g.title}
-						{#if g.all}<a href={g.all} onclick={close}>See all</a>{/if}
+						{#if g.all}<a href={g.all} onclick={close}>See all<ArrowRight class="after" size={14} /></a>{/if}
 					</h2>
 					{#each g.items as item, ii (item.href)}
 						{@const i = start(gi) + ii}
+						{@const I = iconFor(g, item)}
 						<a
 							id="qp-{i}"
 							class="item"
@@ -143,7 +165,7 @@
 							onclick={close}
 							onmousemove={() => (active = i)}
 						>
-							<span class="label">{item.label}</span>
+							<span class="label"><I />{item.label}</span>
 							{#if item.detail}<span class="detail">{item.detail}</span>{/if}
 						</a>
 					{/each}
@@ -156,7 +178,6 @@
 
 <style>
 	.open {
-		margin-left: auto;
 		align-self: center;
 		font: inherit;
 		font-size: 0.85rem;
@@ -199,12 +220,19 @@
 		flex-direction: column;
 		max-height: calc(100vh - 8rem);
 	}
+	.field {
+		display: flex;
+		align-items: center;
+		padding-left: 1rem;
+		border-bottom: 1px solid var(--border);
+	}
 	input {
+		flex: 1;
+		min-width: 0;
 		font: inherit;
 		font-size: 1.05rem;
-		padding: 0.85rem 1rem;
+		padding: 0.85rem 1rem 0.85rem 0.25rem;
 		border: 0;
-		border-bottom: 1px solid var(--border);
 		outline: none;
 	}
 	.results {
@@ -255,8 +283,17 @@
 		font-size: 0.85rem;
 		color: var(--muted);
 	}
-	.item.active .detail {
+	.item.active .detail,
+	.item.active :global(.icon) {
 		color: var(--accent-ink);
+	}
+	.hint :global(.spin) {
+		animation: spin 1s linear infinite;
+	}
+	@keyframes spin {
+		to {
+			transform: rotate(360deg);
+		}
 	}
 	.keys {
 		margin: 0;

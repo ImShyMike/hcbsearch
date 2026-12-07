@@ -1,4 +1,9 @@
 <script lang="ts">
+	import HeartPulse from '@lucide/svelte/icons/heart-pulse';
+	import ListOrdered from '@lucide/svelte/icons/list-ordered';
+	import RotateCw from '@lucide/svelte/icons/rotate-cw';
+	import Clock from '@lucide/svelte/icons/clock';
+	import ListChecks from '@lucide/svelte/icons/list-checks';
 	import { refreshAll } from '$app/navigation';
 	import { count } from '#lib/format.ts';
 	import Ago from '#lib/components/Ago.svelte';
@@ -71,7 +76,7 @@
 <svelte:head><title>Status · HCB Search</title></svelte:head>
 
 <div class="title">
-	<h1>Status</h1>
+	<h1><HeartPulse size={22} />Status</h1>
 	<p class="muted">
 		Updated <Ago at={data.now} serverNow={data.now} />{#if paused}, paused while this tab isn't focused{:else}, refreshes every 10 seconds{/if}
 	</p>
@@ -123,7 +128,7 @@
 	of them tied to their spending ({count(data.extra.grant_swipes)} swipes).
 </p>
 
-<h2>Queue</h2>
+<h2><ListOrdered />Queue</h2>
 {#if queued || data.running.length}
 	<table>
 		<tbody>
@@ -140,7 +145,7 @@
 {/if}
 
 {#if data.failing.length}
-	<h2>Retrying</h2>
+	<h2><RotateCw />Retrying</h2>
 	<table>
 		<tbody>
 			{#each data.failing as f}
@@ -150,7 +155,7 @@
 	</table>
 {/if}
 
-<h2>Schedules</h2>
+<h2><Clock />Schedules</h2>
 <table>
 	<tbody>
 		{#each data.schedules as s}
@@ -159,7 +164,7 @@
 	</tbody>
 </table>
 
-<h2>Recent crawls</h2>
+<h2><ListChecks />Recent crawls</h2>
 <table>
 	<tbody>
 		{#each data.runs as r}
