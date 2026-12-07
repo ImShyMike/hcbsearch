@@ -16,14 +16,12 @@
 	import { page } from '$app/state';
 	import { count, money } from '#lib/format.ts';
 	import { flows, radius, type GraphNode } from '#lib/graph.ts';
+	import { isDark } from '#lib/theme.svelte.ts';
 
 	let { data } = $props();
 
 	type Node = GraphNode & SimulationNodeDatum & { r: number; total: number };
 	type Link = { source: Node; target: Node; amount: number; count: number };
-
-	const SENT = '#3f0a87';
-	const RECEIVED = '#1a7f37';
 
 	// The page's data never changes after load, so this is built once.
 	const { nodes: orgs, edges } = untrack(() => data);
@@ -64,6 +62,40 @@
 	let touched = false;
 	let frame = 0;
 
+	// Canvas can't use CSS variables, and the tokens are light-dark() pairs, so a probe element
+	// resolves them to plain colors. Read again whenever the theme changes.
+	let colors = {
+		edge: '',
+		node: '',
+		nodeDim: '',
+		lit: '',
+		ring: '',
+		halo: '',
+		label: '',
+		sent: '',
+		received: ''
+	};
+	function readColors() {
+		const probe = document.createElement('i');
+		wrap.append(probe);
+		const get = (token: string) => {
+			probe.style.color = `var(${token})`;
+			return getComputedStyle(probe).color;
+		};
+		colors = {
+			edge: get('--muted'),
+			node: get('--graph-node'),
+			nodeDim: get('--graph-node-dim'),
+			lit: get('--accent'),
+			ring: get('--on-accent'),
+			halo: get('--bg'),
+			label: get('--text'),
+			sent: get('--accent-ink'),
+			received: get('--green')
+		};
+		probe.remove();
+	}
+
 	function draw() {
 		if (frame) return;
 		frame = requestAnimationFrame(() => {
@@ -94,17 +126,19 @@
 				ctx.moveTo(l.source.x!, l.source.y!);
 				ctx.lineTo(l.target.x!, l.target.y!);
 			}
-			ctx.strokeStyle = `rgba(89, 99, 110, ${faint})`;
+			ctx.strokeStyle = colors.edge;
+			ctx.globalAlpha = faint;
 			ctx.lineWidth = w / k;
 			ctx.stroke();
 		}
+		ctx.globalAlpha = 1;
 		if (selected) {
 			for (const l of links) {
 				if (l.source !== selected && l.target !== selected) continue;
 				ctx.beginPath();
 				ctx.moveTo(l.source.x!, l.source.y!);
 				ctx.lineTo(l.target.x!, l.target.y!);
-				ctx.strokeStyle = l.source === selected ? SENT : RECEIVED;
+				ctx.strokeStyle = l.source === selected ? colors.sent : colors.received;
 				ctx.globalAlpha = 0.55;
 				ctx.lineWidth = Math.max(1, Math.log10(l.amount / 100) / 2) / k;
 				ctx.stroke();
@@ -116,11 +150,11 @@
 			const lit = n === selected || neighbors.has(n.id);
 			ctx.beginPath();
 			ctx.arc(n.x!, n.y!, n.r, 0, Math.PI * 2);
-			ctx.fillStyle = lit ? '#d7baff' : selected ? '#dfe3e8' : '#aab2bb';
+			ctx.fillStyle = lit ? colors.lit : selected ? colors.nodeDim : colors.node;
 			ctx.fill();
 			if (n === selected || n === hovered) {
 				ctx.lineWidth = 2 / k;
-				ctx.strokeStyle = SENT;
+				ctx.strokeStyle = colors.ring;
 				ctx.stroke();
 			}
 		}
@@ -136,9 +170,11 @@
 			if (!show) continue;
 			const y = n.y! + n.r + 3 / k;
 			ctx.lineWidth = 3 / k;
-			ctx.strokeStyle = 'rgba(251, 251, 252, 0.9)';
+			ctx.strokeStyle = colors.halo;
+			ctx.globalAlpha = 0.9;
 			ctx.strokeText(n.name, n.x!, y);
-			ctx.fillStyle = lit ? SENT : '#1f2328';
+			ctx.globalAlpha = 1;
+			ctx.fillStyle = lit ? colors.sent : colors.label;
 			ctx.fillText(n.name, n.x!, y);
 		}
 	}
@@ -203,6 +239,12 @@
 			nodes.filter((n) => n.name.toLowerCase().includes(q)).sort((a, b) => b.total - a.total)[0];
 		if (n) choose(n, true);
 	}
+
+	$effect(() => {
+		isDark();
+		readColors();
+		draw();
+	});
 
 	onMount(() => {
 		ctx = canvas.getContext('2d')!;
@@ -375,7 +417,7 @@
 		font-variant-numeric: tabular-nums;
 	}
 	.sent {
-		color: #3f0a87;
+		color: var(--accent-ink);
 	}
 	.received {
 		color: var(--green);
@@ -419,14 +461,15 @@
 		padding: 0.3rem 0.8rem;
 		border: 1px solid var(--border-strong);
 		border-radius: 6px;
-		background: white;
+		background: var(--surface);
+		color: var(--text);
 		cursor: pointer;
 	}
 	.canvas {
 		position: relative;
 		border: 1px solid var(--border);
 		border-radius: 8px;
-		background: #fbfbfc;
+		background: var(--bg);
 		overflow: hidden;
 	}
 	canvas {
@@ -442,7 +485,7 @@
 		left: 0.75rem;
 		margin: 0;
 		font-size: 0.85rem;
-		background: white;
+		background: var(--surface);
 		border: 1px solid var(--border);
 		border-radius: 6px;
 		padding: 0.25rem 0.55rem;

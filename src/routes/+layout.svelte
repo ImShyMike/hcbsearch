@@ -3,8 +3,10 @@
 	import CommandPalette from '#lib/components/CommandPalette.svelte';
 	import { setLucideProps } from '@lucide/svelte/context';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { count } from '#lib/format.ts';
+	import { THEMES, initTheme, setTheme, theme } from '#lib/theme.svelte.ts';
 	let { data, children } = $props();
 
 	setLucideProps({ size: 16, strokeWidth: 1.75, class: 'icon' });
@@ -14,6 +16,7 @@
 		{ href: '/stats', label: 'Stats' }
 	];
 	const here = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
+	onMount(initTheme);
 </script>
 
 <a class="skip" href="#content">Skip to content</a>
@@ -38,7 +41,14 @@
 <footer class="site">
 	<div class="bar">
 		<span>Not affiliated with <a href="https://hcb.hackclub.com" rel="noopener">HCB</a>.</span>
-		<a href="/status">Status</a>
+		<div class="end">
+			<div class="theme" role="group" aria-label="Theme">
+				{#each THEMES as t (t.value)}
+					<button type="button" aria-pressed={theme.choice === t.value} onclick={() => setTheme(t.value)}>{t.label}</button>
+				{/each}
+			</div>
+			<a href="/status">Status</a>
+		</div>
 	</div>
 </footer>
 
@@ -121,6 +131,35 @@
 	footer .bar {
 		justify-content: space-between;
 		padding-block: 1rem;
+	}
+	.end {
+		display: flex;
+		align-items: center;
+		gap: 1.5rem;
+	}
+	.theme {
+		display: flex;
+		gap: 0.75rem;
+	}
+	.theme button {
+		font: inherit;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.theme button:hover {
+		color: var(--text);
+	}
+	.theme button[aria-pressed='true'] {
+		color: var(--text);
+		font-weight: 600;
+	}
+	@media (pointer: coarse) {
+		.theme button {
+			padding-block: 0.6rem;
+		}
 	}
 	@media (max-width: 720px) {
 		.bar {

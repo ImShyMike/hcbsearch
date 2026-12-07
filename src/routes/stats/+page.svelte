@@ -209,7 +209,7 @@
 		background: var(--accent-ink);
 	}
 	.out {
-		background: var(--accent);
+		background: var(--chart-out);
 	}
 	@media (max-width: 720px) {
 		.bars,

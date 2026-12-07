@@ -1,19 +1,31 @@
 /* The design system lives in PLAN.md ("Design system"). Components use these
-   tokens and shared classes instead of restyling tables, links or inputs. */
+   tokens and shared classes instead of restyling tables, links or inputs.
+   Each color is light-dark(light, dark): the page follows the system unless
+   data-theme on <html> picks one (src/lib/theme.svelte.ts). */
 
 :root {
-	--text: #1f2328;
-	--muted: #59636e;
-	--border: #e5e8eb;
-	--border-strong: #d1d9e0;
-	--bg: #fbfbfc;
-	--surface: #ffffff;
+	color-scheme: light dark;
+
+	--text: light-dark(#1f2328, #e3e6ea);
+	--muted: light-dark(#59636e, #9ba5b0);
+	--border: light-dark(#e5e8eb, #2b3037);
+	--border-strong: light-dark(#d1d9e0, #3d444d);
+	--bg: light-dark(#fbfbfc, #131518);
+	--surface: light-dark(#ffffff, #1b1e23);
 	--accent: #d7baff;
-	--accent-ink: #3f0a87;
-	--hover: #f5effd;
-	--green: #1a7f37;
-	--warn-bg: #fff8e1;
-	--warn-border: #ecd58a;
+	--accent-hover: light-dark(#cba6ff, #e5d2ff);
+	/* Links, focus rings and the current tab: deep purple on light, lavender on dark. */
+	--accent-ink: light-dark(#3f0a87, #d7baff);
+	/* Text that sits on --accent, in both themes. */
+	--on-accent: #3f0a87;
+	--focus-glow: light-dark(#d7baff, rgb(215 186 255 / 0.3));
+	--hover: light-dark(#f5effd, #221b2d);
+	--green: light-dark(#1a7f37, #4ac26b);
+	--warn-bg: light-dark(#fff8e1, #2a2312);
+	--warn-border: light-dark(#ecd58a, #6b5b26);
+	--chart-out: light-dark(#d7baff, #7752b3);
+	--graph-node: light-dark(#aab2bb, #59626c);
+	--graph-node-dim: light-dark(#dfe3e8, #2c3138);
 
 	--fs-xs: 0.8rem;
 	--fs-sm: 0.867rem;
@@ -31,6 +43,14 @@
 	accent-color: var(--accent-ink);
 }
 
+:root[data-theme='light'] {
+	color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+	color-scheme: dark;
+}
+
 /* A column, so main can grow and push the footer to the bottom of short pages. */
 body {
 	margin: 0;
@@ -41,7 +61,7 @@ body {
 
 ::selection {
 	background: var(--accent);
-	color: var(--accent-ink);
+	color: var(--on-accent);
 }
 
 /* ---------------------------------------------------------------- type */
@@ -167,6 +187,15 @@ main.wide {
 	border-radius: 6px;
 }
 
+/* ---------------------------------------------------------------- fields */
+
+/* Native fields default to the browser's own colors, which don't match the dark tokens.
+   :where keeps this weaker than any component's own field styles. */
+:where(input:not([type='checkbox'], [type='radio']), select, textarea) {
+	background-color: var(--surface);
+	color: var(--text);
+}
+
 /* ---------------------------------------------------------------- search box */
 
 .searchbar {
@@ -189,22 +218,22 @@ main.wide {
 .searchbar input:focus {
 	outline: none;
 	border-color: var(--accent-ink);
-	box-shadow: 0 0 0 3px var(--accent);
+	box-shadow: 0 0 0 3px var(--focus-glow);
 }
 
 .button {
 	font: inherit;
 	font-weight: 600;
 	padding: 0.55rem 1.1rem;
-	border: 1px solid var(--accent-ink);
+	border: 1px solid var(--on-accent);
 	border-radius: 6px;
 	background: var(--accent);
-	color: var(--accent-ink);
+	color: var(--on-accent);
 	cursor: pointer;
 }
 
 .button:hover {
-	background: #cba6ff;
+	background: var(--accent-hover);
 }
 
 /* ---------------------------------------------------------------- tables */

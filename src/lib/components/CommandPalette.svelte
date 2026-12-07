@@ -228,10 +228,12 @@
 		padding: 0;
 		border: 1px solid var(--border-strong);
 		border-radius: 8px;
+		background: var(--surface);
+		color: var(--text);
 		box-shadow: 0 12px 40px rgb(0 0 0 / 0.18);
 	}
 	dialog::backdrop {
-		background: rgb(31 35 40 / 0.35);
+		background: light-dark(rgb(31 35 40 / 0.35), rgb(0 0 0 / 0.55));
 	}
 	.panel {
 		display: flex;
@@ -251,6 +253,8 @@
 		font-size: 1.05rem;
 		padding: 0.85rem 1rem 0.85rem 0.25rem;
 		border: 0;
+		background: none;
+		color: inherit;
 		outline: none;
 	}
 	.results {
@@ -283,7 +287,7 @@
 	}
 	.item.active {
 		background: var(--accent);
-		color: var(--accent-ink);
+		color: var(--on-accent);
 	}
 	.label {
 		flex: 1;
@@ -304,7 +308,7 @@
 	}
 	.item.active .detail,
 	.item.active :global(.icon) {
-		color: var(--accent-ink);
+		color: var(--on-accent);
 	}
 	.hint :global(.spin) {
 		animation: spin 1s linear infinite;

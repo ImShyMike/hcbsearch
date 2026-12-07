@@ -246,7 +246,7 @@
 	}
 	.item.active {
 		background: var(--accent);
-		color: var(--accent-ink);
+		color: var(--on-accent);
 	}
 	.label {
 		flex: 1;
@@ -267,6 +267,6 @@
 	}
 	.item.active .detail,
 	.item.active :global(.icon) {
-		color: var(--accent-ink);
+		color: var(--on-accent);
 	}
 </style>
