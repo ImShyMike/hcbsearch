@@ -100,7 +100,8 @@ export async function orgArg(input: string): Promise<OrgRow> {
 }
 
 /** The short form of an org in lists. */
-export const orgRef = (k: Kit, o: { slug: string; name: string }) => ({ slug: o.slug, name: o.name, url: k.link(`/org/${o.slug}`) });
+export const orgRef = (k: Kit, o: { slug: string; name: string; stale?: boolean }) =>
+	compact({ slug: o.slug, name: o.name, url: k.link(`/org/${o.slug}`), no_longer_public: o.stale });
 
 /** What the tools say about an org at the top of every answer about it. */
 export function orgHead(k: Kit, o: OrgRow) {

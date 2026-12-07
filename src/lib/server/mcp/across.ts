@@ -112,9 +112,9 @@ export function registerAcross(k: Kit) {
 	k.tool(
 		'leaderboard',
 		'Top organizations',
-		`Ranks organizations by money raised, money spent, transactions or balance, optionally within dates, a category or a country. Raised counts donations and invoices (${IN_TYPES.join(', ')}); spent counts ${OUT_TYPES.join(', ')}. Transfers between organizations count as neither. Balance is today's and ignores dates. Ranks organizations only, never people.`,
+		`Ranks organizations, optionally within dates, a category or a country. by: donations_and_invoices (money from ${IN_TYPES.join(', ')} only), spent (${OUT_TYPES.join(', ')}), transactions, balance (today's), or total_raised (HCB's own all-time figure, which also counts bank deposits and transfers in; ignores dates). Transfers between organizations count as neither donations nor spending. Ranks organizations only, never people.`,
 		z.object({
-			by: z.enum(['raised', 'spent', 'transactions', 'balance']),
+			by: z.enum(['donations_and_invoices', 'spent', 'transactions', 'balance', 'total_raised']),
 			after: DATE.optional(),
 			before: DATE.optional(),
 			category: z.string().max(60).optional(),
@@ -128,14 +128,15 @@ export function registerAcross(k: Kit) {
 			if (category) orgWhere = sql`${orgWhere} and o.category = ${category.toLowerCase().replace(/[\s-]+/g, '_')}`;
 			if (country) orgWhere = sql`${orgWhere} and o.country ilike ${country.replace(/[\\%_]/g, (c) => '\\' + c)}`;
 			let rows: { slug: string; name: string; category: string | null; country: string | null; value: number }[];
-			if (by === 'balance') {
+			if (by === 'balance' || by === 'total_raised') {
+				const column = by === 'balance' ? sql`o.balance_cents` : sql`o.total_raised_cents`;
 				rows = await sql`
-					select o.slug, o.name, o.category, o.country, o.balance_cents::float8 as value from orgs o
-					where ${orgWhere} and o.balance_cents is not null order by o.balance_cents desc limit ${limit}
+					select o.slug, o.name, o.category, o.country, ${column}::float8 as value from orgs o
+					where ${orgWhere} and ${column} is not null order by ${column} desc limit ${limit}
 				`;
 			} else {
-				const types = by === 'raised' ? IN_TYPES : by === 'spent' ? OUT_TYPES : null;
-				const value = by === 'raised' ? sql`sum(t.amount_cents)` : by === 'spent' ? sql`-sum(t.amount_cents)` : sql`count(*)`;
+				const types = by === 'donations_and_invoices' ? IN_TYPES : by === 'spent' ? OUT_TYPES : null;
+				const value = by === 'donations_and_invoices' ? sql`sum(t.amount_cents)` : by === 'spent' ? sql`-sum(t.amount_cents)` : sql`count(*)`;
 				rows = await sql`
 					select o.slug, o.name, o.category, o.country, ${value}::float8 as value
 					from transactions t join orgs o on o.id = t.org_id
@@ -149,8 +150,8 @@ export function registerAcross(k: Kit) {
 			}
 			return {
 				by,
-				from,
-				to,
+				from: by === 'balance' || by === 'total_raised' ? null : from,
+				to: by === 'balance' || by === 'total_raised' ? null : to,
 				rows: rows.map((r, i) =>
 					compact({
 						rank: i + 1,

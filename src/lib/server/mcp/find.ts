@@ -231,11 +231,11 @@ export function registerFind(k: Kit) {
 		'search_users',
 		'Search people',
 		'Finds people on public HCB organizations by name, with their organizations, transactions and spending. Needs a name; it doesn\'t list or rank everyone.',
-		z.object({ name: z.string().trim().min(2).max(100), page: z.number().int().min(1).max(100).default(1) }),
+		z.object({ name: z.string().trim().min(2).max(100), page: z.number().int().min(1).max(400).default(1) }),
 		async ({ name, page }) => {
-			const r = await searchMode('users', name, page);
+			const r = await searchMode('users', name, page, 25);
 			if (r.mode !== 'users') throw new Error('unexpected mode');
-			return { total: r.total, page, pages: r.pages, rows: r.rows.slice(0, 25).map((u) => userHit(k, u)) };
+			return { total: r.total, page, pages: r.pages, rows: r.rows.map((u) => userHit(k, u)) };
 		}
 	);
 
@@ -243,11 +243,11 @@ export function registerFind(k: Kit) {
 		'search_card_grants',
 		'Search card grants',
 		'Finds card grants (money an organization gives someone to spend on a card) by recipient, purpose or status word (active, expired, canceled...), newest first.',
-		z.object({ query: z.string().trim().max(200).default(''), page: z.number().int().min(1).max(200).default(1) }),
+		z.object({ query: z.string().trim().max(200).default(''), page: z.number().int().min(1).max(1000).default(1) }),
 		async ({ query, page }) => {
-			const r = await searchMode('grants', query, page);
+			const r = await searchMode('grants', query, page, 25);
 			if (r.mode !== 'grants') throw new Error('unexpected mode');
-			return { total: r.total, page, pages: r.pages, rows: r.rows.slice(0, 25).map((g) => grantHit(k, g)) };
+			return { total: r.total, page, pages: r.pages, rows: r.rows.map((g) => grantHit(k, g)) };
 		}
 	);
 

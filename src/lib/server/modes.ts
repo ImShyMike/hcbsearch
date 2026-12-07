@@ -160,18 +160,18 @@ async function grants(q: string, offset: number, limit = PAGE_SIZE) {
 	return { mode: 'grants' as const, rows: [...rows], total };
 }
 
-export async function searchMode(mode: Exclude<SearchMode, 'transactions'>, q: string, page: number): Promise<ModeResult> {
+export async function searchMode(mode: Exclude<SearchMode, 'transactions'>, q: string, page: number, size = PAGE_SIZE): Promise<ModeResult> {
 	const query = q.trim();
-	const offset = (page - 1) * PAGE_SIZE;
+	const offset = (page - 1) * size;
 	const hits =
 		mode === 'orgs'
-			? await orgs(query, offset)
+			? await orgs(query, offset, size)
 			: mode === 'users'
-				? await users(query, offset)
+				? await users(query, offset, size)
 				: mode === 'cards'
-					? await cards(query, offset)
-					: await grants(query, offset);
-	return { ...hits, q, page, pages: Math.max(1, Math.ceil(hits.total / PAGE_SIZE)) };
+					? await cards(query, offset, size)
+					: await grants(query, offset, size);
+	return { ...hits, q, page, pages: Math.max(1, Math.ceil(hits.total / size)) };
 }
 
 export interface Preview {
