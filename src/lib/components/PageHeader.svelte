@@ -5,6 +5,7 @@
 		label: string;
 		value: string;
 		income?: boolean;
+		href?: string;
 	}
 
 	let {
@@ -42,7 +43,7 @@
 			{#each figures as f (f.label)}
 				<div>
 					<dt>{f.label}</dt>
-					<dd class:income={f.income}>{f.value}</dd>
+					<dd class:income={f.income}>{#if f.href}<a href={f.href}>{f.value}</a>{:else}{f.value}{/if}</dd>
 				</div>
 			{/each}
 		</dl>
@@ -102,5 +103,13 @@
 	}
 	dd.income {
 		color: var(--green);
+	}
+	dd a {
+		color: inherit;
+		text-decoration: none;
+	}
+	dd a:hover {
+		color: var(--accent-ink);
+		text-decoration: underline;
 	}
 </style>

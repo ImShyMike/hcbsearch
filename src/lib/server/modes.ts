@@ -1,6 +1,8 @@
 // Searches for the non-transaction modes: plain text on names, 50 a page.
+// Organizations also take category: and country: filters.
 import { sql } from './db';
 import type { SearchMode } from '../search/modes';
+import { orgFilters } from '../search/query';
 
 const PAGE_SIZE = 50;
 
@@ -57,10 +59,20 @@ type Hits =
 
 export type ModeResult = Hits & { q: string; page: number; total: number; pages: number };
 
-async function orgs(q: string, offset: number, limit = PAGE_SIZE) {
-	const match = q
+async function orgs(query: string, offset: number, limit = PAGE_SIZE) {
+	const { text: q, filters } = orgFilters(query);
+	let match = q
 		? sql`(o.name ilike ${like(q)} or o.slug ilike ${like(q)} or o.description ilike ${like(q)})`
 		: sql`true`;
+	for (const f of filters) {
+		const none = ['none', 'unknown'].includes(f.value.toLowerCase());
+		const column = f.key === 'category' ? sql`o.category` : sql`o.country`;
+		match = none
+			? sql`${match} and ${column} is null`
+			: f.key === 'category'
+				? sql`${match} and o.category = ${f.value.toLowerCase().replace(/[\s-]+/g, '_')}`
+				: sql`${match} and o.country ilike ${f.value.replace(/[\\%_]/g, (c) => '\\' + c)}`;
+	}
 	const where = sql`not o.stale and not coalesce(o.demo_mode, false) and ${match}`;
 	// Exact names first, then name matches over description-only ones, then the biggest.
 	const rank = q

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { addFilter, filterTokens, isPlainText, parseAmount, parseDateRange, parseQuery, tokenize, withoutToken } from './query';
+import { addFilter, filterTokens, isPlainText, orgFilters, parseAmount, parseDateRange, parseQuery, tokenize, withoutToken } from './query';
 
 describe('tokenize', () => {
 	test('keeps quoted runs together', () => {
@@ -120,5 +120,20 @@ describe('filter tokens', () => {
 		expect(isPlainText('grant:3OIn1m')).toBe(false);
 		expect(isPlainText('uber -lyft')).toBe(false);
 		expect(isPlainText('')).toBe(false);
+	});
+});
+
+describe('orgFilters', () => {
+	test('pulls category and country out, keeps the words', () => {
+		expect(orgFilters('robotics category:robotics_team country:"United States"')).toEqual({
+			text: 'robotics',
+			filters: [
+				{ key: 'category', value: 'robotics_team' },
+				{ key: 'country', value: 'United States' }
+			]
+		});
+	});
+	test('plain words stay plain', () => {
+		expect(orgFilters('hack club')).toEqual({ text: 'hack club', filters: [] });
 	});
 });

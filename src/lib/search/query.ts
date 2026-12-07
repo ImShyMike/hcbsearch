@@ -183,6 +183,19 @@ export function parseDateRange(value: string): DateRange | null {
 	return { start: day, end: day };
 }
 
+/** Pulls category: and country: out of an org search, leaving the words to match on names. */
+export function orgFilters(q: string) {
+	const filters: { key: 'category' | 'country'; value: string }[] = [];
+	const text = q
+		.replace(/(?:^|\s)(category|country):(?:"([^"]*)"|(\S+))/gi, (_, key: string, quoted?: string, bare?: string) => {
+			filters.push({ key: key.toLowerCase() as 'category' | 'country', value: (quoted ?? bare ?? '').trim() });
+			return ' ';
+		})
+		.replace(/\s+/g, ' ')
+		.trim();
+	return { text, filters };
+}
+
 /** Quotes a filter value if it needs it, for building query strings. */
 export function filterToken(key: FilterKey, value: string): string {
 	return `${key}:${/[\s"]/.test(value) ? `"${value.replace(/"/g, '')}"` : value}`;

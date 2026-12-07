@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { typeIcon } from '#lib/icons.ts';
 	import { categoryLabel, count, date, money } from '#lib/format.ts';
+	import { filterToken } from '#lib/search/query.ts';
 	import Ago from '#lib/components/Ago.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	let { data } = $props();
@@ -26,7 +27,7 @@
 		data.grants.filter((g) => !status || g.status === status).reduce((n, g) => n + g[key], 0);
 	const given = $derived(sum('given'));
 	const grantCount = $derived(sum('n'));
-	const grantParts = $derived.by(() => {
+	const grantParts: { label: string; cents: number; href?: string }[] = $derived.by(() => {
 		const active = sum('balance', 'Active');
 		const invited = sum('balance', 'Invited');
 		const back = sum('back');
@@ -34,16 +35,29 @@
 		return [
 			{ label: 'Spent', cents: given - back - left },
 			{ label: 'Came back to the organization', cents: back },
-			{ label: 'Still on active grants', cents: active },
-			{ label: 'On invites nobody has accepted yet', cents: invited },
-			{ label: 'On frozen cards', cents: left - active - invited }
+			{ label: 'Still on active grants', cents: active, href: grantsHref('active') },
+			{ label: 'On invites nobody has accepted yet', cents: invited, href: grantsHref('invited') },
+			{ label: 'On frozen cards', cents: left - active - invited, href: grantsHref('frozen') }
 		];
 	});
 	const figures = $derived([
-		{ label: 'Held by public organizations', value: dollars(data.totals.balance) },
-		{ label: 'Organizations', value: count(data.totals.orgs) },
-		{ label: data.totals.first ? `Transactions since ${date(data.totals.first)}` : 'Transactions', value: count(data.totals.txns) }
+		{ label: 'Held by public organizations', value: dollars(data.totals.balance), href: '/?mode=orgs' },
+		{ label: 'Organizations', value: count(data.totals.orgs), href: '/?mode=orgs' },
+		{
+			label: data.totals.first ? `Transactions since ${date(data.totals.first)}` : 'Transactions',
+			value: count(data.totals.txns),
+			href: '/?mode=transactions'
+		}
 	]);
+
+	// The sums here skip swipes only seen in the activity feed, so the search they link to does too.
+	const search = (q: string) => `/?q=${encodeURIComponent(`${q} -is:feed`)}`;
+	const orgsWhere = (key: 'category' | 'country', value: string | null) =>
+		`/?mode=orgs&q=${encodeURIComponent(`${key}:${value === null ? 'none' : /\s/.test(value) ? `"${value}"` : value}`)}`;
+	// Grant search matches a status by its first word, which is also what HCB's statuses start with.
+	function grantsHref(status: string | null) {
+		return `/?mode=grants&q=${encodeURIComponent((status ?? '').split(' ')[0].toLowerCase())}`;
+	}
 </script>
 
 <svelte:head><title>Stats · HCB Search</title></svelte:head>
@@ -56,72 +70,34 @@
 	<section>
 		<h2>Donations and invoices</h2>
 		<table>
+			<thead><tr><th>Type</th><th class="num">Transactions</th><th class="num">Total</th></tr></thead>
 			<tbody>
-				{#each data.incoming as t}
+				{#each data.incoming as t (t.type)}
 					{@const I = typeIcon(t.type)}
-					<tr><td><I />{LABELS[t.type] ?? t.type}</td><td class="num">{dollars(t.total)}</td><td class="num muted">{count(t.n)}</td></tr>
+					<tr>
+						<td><a class="type" href={search(filterToken('type', t.type))}><I />{LABELS[t.type] ?? t.type}</a></td>
+						<td class="num muted">{count(t.n)}</td>
+						<td class="num">{dollars(t.total)}</td>
+					</tr>
 				{/each}
 			</tbody>
 		</table>
+		<p class="muted small note">
+			Bank deposits and transfers between organizations aren't counted, since many of them just move money between accounts.
+			Most money arrives that way, so these don't add up to the balance.
+		</p>
 	</section>
 	<section>
 		<h2>Spending</h2>
 		<table>
+			<thead><tr><th>Type</th><th class="num">Transactions</th><th class="num">Total</th></tr></thead>
 			<tbody>
-				{#each data.outgoing as t}
+				{#each data.outgoing as t (t.type)}
 					{@const I = typeIcon(t.type)}
-					<tr><td><I />{LABELS[t.type] ?? t.type}</td><td class="num">{dollars(t.total)}</td><td class="num muted">{count(t.n)}</td></tr>
-				{/each}
-			</tbody>
-		</table>
-	</section>
-</div>
-<p class="muted small">
-	Bank deposits and transfers between organizations aren't counted, since many of them just move money between accounts. Most
-	money arrives that way, so these don't add up to the balance.
-</p>
-
-<h2>By year</h2>
-<div class="scroll">
-<table class="years">
-	<thead><tr><th></th><th class="num"><span class="key in"></span>Donations and invoices</th><th class="num"><span class="key out"></span>Spending</th><th class="num">Transactions</th><th></th></tr></thead>
-	<tbody>
-		{#each data.years as y}
-			<tr>
-				<td>{y.year}</td>
-				<td class="num">{dollars(y.inflow)}</td>
-				<td class="num">{dollars(y.outflow)}</td>
-				<td class="num muted">{count(y.n)}</td>
-				<td class="bars" aria-hidden="true">
-					<div class="bar in" style="width: {(y.inflow / yearMax) * 100}%"></div>
-					<div class="bar out" style="width: {(y.outflow / yearMax) * 100}%"></div>
-				</td>
-			</tr>
-		{/each}
-	</tbody>
-</table>
-</div>
-
-<div class="cols">
-	<section>
-		<h2>Biggest balances</h2>
-		<table>
-			<tbody>
-				{#each data.top as o}
-					<tr><td><a href="/org/{o.slug}">{o.name}</a></td><td class="num">{dollars(o.balance)}</td></tr>
-				{/each}
-			</tbody>
-		</table>
-	</section>
-	<section>
-		<h2>By category</h2>
-		<table>
-			<tbody>
-				{#each data.categories as c}
 					<tr>
-						<td>{c.category ? categoryLabel(c.category) : 'None'}</td>
-						<td class="num muted">{count(c.n)} orgs</td>
-						<td class="num">{dollars(c.balance)}</td>
+						<td><a class="type" href={search(filterToken('type', t.type))}><I />{LABELS[t.type] ?? t.type}</a></td>
+						<td class="num muted">{count(t.n)}</td>
+						<td class="num">{dollars(t.total)}</td>
 					</tr>
 				{/each}
 			</tbody>
@@ -129,28 +105,58 @@
 	</section>
 </div>
 
+<h2>By year</h2>
+<div class="scroll">
+	<table class="years">
+		<thead>
+			<tr>
+				<th>Year</th>
+				<th class="num">Transactions</th>
+				<th class="num"><span class="key in"></span>Donations and invoices</th>
+				<th class="num"><span class="key out"></span>Spending</th>
+				<th class="bars"><span class="visually-hidden">Chart</span></th>
+			</tr>
+		</thead>
+		<tbody>
+			{#each data.years as y (y.year)}
+				<tr>
+					<td class="year"><a href={search(`on:${y.year}`)}>{y.year}</a></td>
+					<td class="num muted">{count(y.n)}</td>
+					<td class="num">{dollars(y.inflow)}</td>
+					<td class="num">{dollars(y.outflow)}</td>
+					<td class="bars" aria-hidden="true">
+						<div class="bar in" style="width: {(y.inflow / yearMax) * 100}%"></div>
+						<div class="bar out" style="width: {(y.outflow / yearMax) * 100}%"></div>
+					</td>
+				</tr>
+			{/each}
+		</tbody>
+	</table>
+</div>
+
 <div class="cols">
 	<section>
-		<h2>Card grants</h2>
-		<p>{count(grantCount)} grants, {dollars(given)} given.</p>
+		<h2>Biggest balances</h2>
 		<table>
+			<thead><tr><th>Organization</th><th class="num">Balance</th></tr></thead>
 			<tbody>
-				{#each grantParts as part (part.label)}
-					<tr><td>{part.label}</td><td class="num">{dollars(part.cents)}</td></tr>
+				{#each data.top as o (o.slug)}
+					<tr><td><a href="/org/{o.slug}">{o.name}</a></td><td class="num">{dollars(o.balance)}</td></tr>
 				{/each}
 			</tbody>
 		</table>
-		<p class="muted small note">Money comes back when a grant is canceled or expires, or when the organization takes some back early.</p>
+		<p class="more"><a href="/?mode=orgs">All organizations by balance</a></p>
+	</section>
+	<section>
+		<h2>By category</h2>
 		<table>
-			<thead>
-				<tr><th>Status</th><th class="num">Grants</th><th class="num">Given</th></tr>
-			</thead>
+			<thead><tr><th>Category</th><th class="num">Organizations</th><th class="num">Balance</th></tr></thead>
 			<tbody>
-				{#each data.grants as g}
+				{#each data.categories as c (c.category)}
 					<tr>
-						<td>{g.status === 'Returned' ? 'Returned (canceled)' : (g.status ?? 'Unknown')}</td>
-						<td class="num muted">{count(g.n)}</td>
-						<td class="num">{dollars(g.given)}</td>
+						<td><a href={orgsWhere('category', c.category)}>{c.category ? categoryLabel(c.category) : 'None'}</a></td>
+						<td class="num muted">{count(c.n)}</td>
+						<td class="num">{dollars(c.balance)}</td>
 					</tr>
 				{/each}
 			</tbody>
@@ -159,16 +165,50 @@
 	{#if data.countries.length}
 		<section>
 			<h2>Countries</h2>
-			<p class="muted">From HCB's directory, which not every organization is listed in.</p>
 			<table>
+				<thead><tr><th>Country</th><th class="num">Organizations</th></tr></thead>
 				<tbody>
-					{#each data.countries as c}
-						<tr><td>{c.country}</td><td class="num">{count(c.n)} orgs</td></tr>
+					{#each data.countries as c (c.country)}
+						<tr><td><a href={orgsWhere('country', c.country)}>{c.country}</a></td><td class="num">{count(c.n)}</td></tr>
 					{/each}
 				</tbody>
 			</table>
+			<p class="muted small note">From HCB's directory, which not every organization is listed in.</p>
 		</section>
 	{/if}
+</div>
+
+<h2>Card grants</h2>
+<p><a href="/?mode=grants">{count(grantCount)} grants</a>, {dollars(given)} given.</p>
+<div class="cols">
+	<section>
+		<table>
+			<thead><tr><th>Where the money is</th><th class="num">Amount</th></tr></thead>
+			<tbody>
+				{#each grantParts as part (part.label)}
+					<tr>
+						<td>{#if part.href}<a href={part.href}>{part.label}</a>{:else}{part.label}{/if}</td>
+						<td class="num">{dollars(part.cents)}</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+		<p class="muted small note">Money comes back when a grant is canceled or expires, or when the organization takes some back early.</p>
+	</section>
+	<section>
+		<table>
+			<thead><tr><th>Status</th><th class="num">Grants</th><th class="num">Given</th></tr></thead>
+			<tbody>
+				{#each data.grants as g (g.status)}
+					<tr>
+						<td><a href={grantsHref(g.status)}>{g.status === 'Returned' ? 'Returned (canceled)' : (g.status ?? 'Unknown')}</a></td>
+						<td class="num muted">{count(g.n)}</td>
+						<td class="num">{dollars(g.given)}</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</section>
 </div>
 
 <style>
@@ -176,21 +216,38 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
 		gap: 0 3rem;
-	}
-	section p {
-		margin: 0 0 0.4rem;
+		align-items: start;
 	}
 	.small {
 		font-size: var(--fs-sm);
 	}
 	.note {
-		margin: 0.5rem 0 1.25rem;
+		margin: 0.6rem 0 0;
 	}
-	.years td:first-child {
+	.more {
+		margin: 0.6rem 0 0;
+		font-size: var(--fs-sm);
+	}
+	/* Number columns hug their contents so the chart gets the rest of the row. */
+	.years th,
+	.years td {
+		width: 1%;
+	}
+	.years .num {
+		padding-left: 2rem;
+	}
+	.year {
 		font-weight: 600;
 	}
-	.bars {
-		width: 16rem;
+	/* Keeps a wrapping label beside its icon instead of dropping under it. */
+	.type {
+		display: inline-flex;
+		align-items: center;
+	}
+	.years .bars {
+		width: auto;
+		min-width: 10rem;
+		padding-left: 2rem;
 		vertical-align: middle;
 	}
 	.bar {
@@ -211,10 +268,28 @@
 	.out {
 		background: var(--chart-out);
 	}
+	.visually-hidden {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
 	@media (max-width: 720px) {
-		.bars,
-		.years th:last-child {
+		.years .bars,
+		.key {
 			display: none;
+		}
+		.years th,
+		.years td {
+			width: auto;
+		}
+		.years .num {
+			padding-left: 0.6rem;
+		}
+		.years th {
+			white-space: normal;
 		}
 	}
 </style>
