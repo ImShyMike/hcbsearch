@@ -81,6 +81,5 @@
 	.num {
 		text-align: right;
 		white-space: nowrap;
-		font-variant-numeric: tabular-nums;
 	}
 </style>

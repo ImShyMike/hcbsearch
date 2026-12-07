@@ -44,6 +44,23 @@ header .note {
 	font-size: 0.85rem;
 }
 
+/* Same-width digits, so amounts line up in number columns. */
+.num {
+	font-variant-numeric: tabular-nums;
+}
+
+/* Long headings break into even lines, and paragraphs avoid a lonely last word. */
+h1,
+h2 {
+	text-wrap: balance;
+}
+
+p,
+li,
+dd {
+	text-wrap: pretty;
+}
+
 /* Lucide icons, set up in the root layout: muted, sitting on the text's baseline. */
 .icon {
 	vertical-align: -0.2em;

@@ -274,6 +274,7 @@
 	}
 	.detail {
 		flex-shrink: 0;
+		font-variant-numeric: tabular-nums;
 		max-width: 45%;
 		overflow: hidden;
 		text-overflow: ellipsis;

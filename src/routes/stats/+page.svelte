@@ -189,7 +189,6 @@
 	}
 	.num {
 		text-align: right;
-		font-variant-numeric: tabular-nums;
 	}
 	.muted {
 		color: var(--muted);

@@ -179,6 +179,11 @@
 {/if}
 
 <style>
+	/* Counts here refresh every 10 seconds; same-width digits keep the text from shifting. */
+	p,
+	td {
+		font-variant-numeric: tabular-nums;
+	}
 	.warn {
 		margin: 1rem 0;
 		padding: 0.5rem 0.75rem;
