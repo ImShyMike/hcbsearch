@@ -74,7 +74,7 @@
 			{ key: 'sponsors', label: 'Sponsors', count: data.sponsors.length, show: data.sponsors.length > 0 },
 			{ key: 'members', label: 'Members', count: data.members.length, show: data.members.length > 0 },
 			{ key: 'activity', label: 'Activity', count: null, show: data.activity.length > 0 },
-			{ key: 'suborgs', label: 'Sub-organizations', count: data.children.length, show: data.children.length > 0 },
+			{ key: 'suborgs', label: 'Sub-orgs', count: data.children.length, show: data.children.length > 0 },
 			{ key: 'records', label: 'Failed payments', count: data.offLedger.length, show: data.offLedger.length > 0 }
 		]
 			.filter((t) => t.show || t.key === data.tab)
