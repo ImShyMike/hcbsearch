@@ -167,6 +167,7 @@ export interface ResultRow {
 	pending: boolean;
 	user_id: string | null;
 	user_name: string | null;
+	user_photo: string | null;
 	beneficiary: string | null;
 	donor: string | null;
 	tags: string[];
@@ -203,6 +204,7 @@ export async function search(params: SearchParams, scope: Fragment[] = []) {
 	const [rows, [totals], byOrg, byType, byUser, byMonth] = await Promise.all([
 		sql<ResultRow[]>`
 			select t.id, t.date::text, t.amount_cents::float8 as amount_cents, t.memo, t.type, t.pending, t.user_id, t.user_name,
+				(select u.photo from users u where u.id = t.user_id) as user_photo,
 				t.beneficiary, t.donor, t.tags, t.receipt_count, t.comment_count,
 				t.deleted_at is not null as deleted, t.source = 'feed' as feed,
 				(t.type = 'card_grant' and exists (select 1 from card_grants g where g.funding_txn_id = t.id and g.return_txn_id is not null))

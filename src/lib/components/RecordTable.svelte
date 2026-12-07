@@ -1,4 +1,5 @@
 <script lang="ts">
+	import UserLink from './UserLink.svelte';
 	import { typeIcon } from '#lib/icons.ts';
 	import type { RecordRow } from '#lib/server/records.ts';
 	import { date, money, typeLabel } from '#lib/format.ts';
@@ -30,7 +31,7 @@
 				<td>
 					<span class="what"><I />{r.name ?? label(r)}</span>
 					<div class="meta">
-						{#if r.name}{label(r)}{/if}{#if r.user_id}{r.name ? ', ' : ''}<a href="/user/{r.user_id}">{r.user_name ?? r.user_id}</a>{/if}{#if r.other_slug}, from <a href="/org/{r.other_slug}">{r.other_name}</a>{/if}{#if r.txn_id}, <a href="/txn/{r.txn_id}">transaction</a>{/if}
+						{#if r.name}{label(r)}{/if}{#if r.user_id}{r.name ? ', ' : ''}<UserLink id={r.user_id} name={r.user_name} photo={r.user_photo} />{/if}{#if r.other_slug}, from <a href="/org/{r.other_slug}">{r.other_name}</a>{/if}{#if r.txn_id}, <a href="/txn/{r.txn_id}">transaction</a>{/if}
 						<code>{r.id}</code>
 					</div>
 				</td>

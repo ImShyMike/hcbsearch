@@ -1,4 +1,5 @@
 <script lang="ts">
+	import UserLink from './UserLink.svelte';
 	import { activityIcon } from '#lib/icons.ts';
 	import type { ActivityRow } from '#lib/server/records.ts';
 	import { activityLabel } from '#lib/activity.ts';
@@ -14,7 +15,7 @@
 			<LocalTime at={a.created_at} withDate />
 			<span class="key"><I />{activityLabel(a.key)}</span>
 			{#if show.includes('org') && a.org_slug}in <a href="/org/{a.org_slug}">{a.org_name}</a>{/if}
-			{#if show.includes('user') && a.user_id}by <a href="/user/{a.user_id}">{a.user_name ?? a.user_id}</a>{/if}
+			{#if show.includes('user') && a.user_id}by <UserLink id={a.user_id} name={a.user_name} photo={a.user_photo} />{/if}
 			{#if show.includes('txn') && a.has_txn}· <a href="/txn/{a.txn_id}">{a.txn_memo || '(no memo)'}</a>{/if}
 		</li>
 	{/each}

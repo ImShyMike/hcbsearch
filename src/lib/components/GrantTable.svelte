@@ -1,4 +1,5 @@
 <script lang="ts">
+	import UserLink from './UserLink.svelte';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import type { GrantRow } from '#lib/server/records.ts';
 	import { date, money } from '#lib/format.ts';
@@ -28,7 +29,7 @@
 				<td>
 					<a class="what" href="/?q={encodeURIComponent(`grant:${g.id}`)}">{g.purpose || 'Card grant'}</a>
 					<div class="meta">
-						{#if g.user_id}to <a href="/user/{g.user_id}">{g.user_name ?? g.recipient ?? g.user_id}</a>{:else if g.recipient}to {g.recipient}{/if}
+						{#if g.user_id || g.recipient}to <UserLink id={g.user_id} name={g.user_name ?? g.recipient} photo={g.user_photo} />{/if}
 						<a href="https://hcb.hackclub.com/grants/{g.id}/spending" rel="noopener" target="_blank">HCB<ExternalLink class="after" size={12} /></a>
 					</div>
 				</td>

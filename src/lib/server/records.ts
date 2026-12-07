@@ -11,6 +11,7 @@ export interface RecordRow {
 	card_type: string | null;
 	user_id: string | null;
 	user_name: string | null;
+	user_photo: string | null;
 	org_slug: string;
 	org_name: string;
 	other_slug: string | null;
@@ -27,6 +28,7 @@ export interface ActivityRow {
 	org_name: string | null;
 	user_id: string | null;
 	user_name: string | null;
+	user_photo: string | null;
 	txn_id: string | null;
 	txn_memo: string | null;
 	has_txn: boolean;
@@ -43,6 +45,7 @@ const LIMIT = 200;
 const recordSelect = sql`
 	select r.id, r.kind, r.status, r.amount_cents::float8 as amount_cents, r.happened_at, r.name,
 		r.raw ->> 'type' as card_type, r.user_id, r.user_name,
+		(select u.photo from users u where u.id = r.user_id) as user_photo,
 		o.slug as org_slug, o.name as org_name, x.slug as other_slug, x.name as other_name,
 		t.id as txn_id, r.deleted_at is not null as deleted
 	from objects r
@@ -70,13 +73,14 @@ export interface GrantRow {
 	created_at: Date;
 	user_id: string | null;
 	user_name: string | null;
+	user_photo: string | null;
 	org_slug: string;
 	org_name: string;
 }
 
 const grantSelect = sql`
 	select g.id, g.purpose, g.recipient, g.status, g.amount_cents::float8 as amount_cents,
-		g.balance_cents::float8 as balance_cents, g.created_at, g.user_id, u.full_name as user_name,
+		g.balance_cents::float8 as balance_cents, g.created_at, g.user_id, u.full_name as user_name, coalesce(u.photo, g.recipient_photo) as user_photo,
 		o.slug as org_slug, o.name as org_name
 	from card_grants g
 	join orgs o on o.id = g.org_id
@@ -126,7 +130,7 @@ export async function txnRecords(txnId: string, linkedId: string | null) {
 
 const activitySelect = sql`
 	select a.id, a.key, a.created_at, o.slug as org_slug, o.name as org_name,
-		a.user_id, u.full_name as user_name, a.txn_id, t.memo as txn_memo, t.id is not null as has_txn
+		a.user_id, u.full_name as user_name, u.photo as user_photo, a.txn_id, t.memo as txn_memo, t.id is not null as has_txn
 	from activities a
 	left join orgs o on o.id = a.org_id
 	left join users u on u.id = a.user_id
@@ -141,4 +145,29 @@ export async function activityFor(filter: { org?: string; user?: string; txn?: s
 			: sql`a.org_id = ${filter.org ?? ''}`;
 	const order = filter.txn ? sql`a.created_at asc` : sql`a.created_at desc`;
 	return [...(await sql<ActivityRow[]>`${activitySelect} where ${where} order by ${order} limit ${limit}`)];
+}
+
+export interface PaymentRow {
+	n: number;
+	kind: string;
+	created_at: Date;
+	status: string | null;
+	name: string | null;
+	purpose: string | null;
+	amount_cents: number;
+	txn_id: string | null;
+}
+
+/** An org's payments page (ACH, checks, wires...), newest first, including ones that never became a transaction. */
+export async function orgPayments(orgId: string) {
+	const [rows, [{ total }]] = await Promise.all([
+		sql<PaymentRow[]>`
+			select p.n, p.kind, p.created_at, p.status, p.name, p.purpose, p.amount_cents::float8 as amount_cents,
+				(select t.id from transactions t where t.id = p.txn_id and t.deleted_at is null) as txn_id
+			from payments p where p.org_id = ${orgId}
+			order by p.created_at desc, p.n limit ${LIMIT}
+		`,
+		sql<{ total: number }[]>`select count(*)::int as total from payments where org_id = ${orgId}`
+	]);
+	return { payments: [...rows], paymentTotal: total };
 }

@@ -7,8 +7,8 @@ import type { PageServerLoad } from './$types';
 const USER_TABS = ['transactions', 'cards', 'grants', 'activity'] as const;
 
 export const load: PageServerLoad = async ({ params, url }) => {
-	const [user] = await sql<{ id: string; full_name: string | null; photo: string | null }[]>`
-		select id, full_name, photo from users where id = ${params.id}
+	const [user] = await sql<{ id: string; full_name: string | null; photo: string | null; admin: boolean | null; auditor: boolean | null }[]>`
+		select id, full_name, photo, admin, auditor from users where id = ${params.id}
 	`;
 	if (!user) error(404, 'User not found');
 	const tab = USER_TABS.find((t) => t === url.searchParams.get('tab')) ?? 'transactions';

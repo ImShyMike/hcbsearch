@@ -31,6 +31,7 @@
 
 <PageHeader title={name} crumbs={[{ href: '/?mode=users', label: 'Users' }]} image={user.photo} round {figures}>
 	{#snippet facts()}
+		{#if user.admin}HCB admin{:else if user.auditor}HCB auditor{/if}{#if (user.admin || user.auditor) && data.orgs.length}{' · '}{/if}
 		{#if data.orgs.length}
 			Member of
 			{#each data.orgs as o, i (o.slug)}<a href="/org/{o.slug}">{o.name}</a>{i < data.orgs.length - 1 ? ', ' : ''}{/each}

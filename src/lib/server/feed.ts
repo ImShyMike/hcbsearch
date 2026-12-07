@@ -10,6 +10,7 @@ export interface FeedRow {
 	org_name: string | null;
 	user_id: string | null;
 	user_name: string | null;
+	user_photo: string | null;
 	txn_id: string | null;
 	txn_memo: string | null;
 	amount_cents: number | null;
@@ -38,7 +39,7 @@ export async function feedRows({ kind = null, before = null, limit }: { kind?: A
 
 	const rows = await sql<FeedRow[]>`
 		select a.id, a.key, a.created_at, o.slug as org_slug, o.name as org_name,
-			a.user_id, u.full_name as user_name,
+			a.user_id, u.full_name as user_name, u.photo as user_photo,
 			t.id as txn_id, t.memo as txn_memo, t.amount_cents::float8 as amount_cents
 		from activities a
 		left join orgs o on o.id = a.org_id

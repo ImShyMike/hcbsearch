@@ -1,4 +1,5 @@
 <script lang="ts">
+	import UserLink from './UserLink.svelte';
 	import type { Snippet } from 'svelte';
 	import X from '@lucide/svelte/icons/x';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
@@ -184,7 +185,7 @@
 									</div>
 								</td>
 								{#if !hide.includes('user')}
-									<td class="user">{#if r.user_id}<a href="/user/{r.user_id}">{r.user_name}</a>{/if}</td>
+									<td class="user">{#if r.user_id}<UserLink id={r.user_id} name={r.user_name} photo={r.user_photo} />{/if}</td>
 								{/if}
 								<td class="num amount" class:income={r.amount_cents > 0}>{signedMoney(r.amount_cents)}</td>
 							</tr>

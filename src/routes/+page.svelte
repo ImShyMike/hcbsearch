@@ -4,16 +4,19 @@
 	import FeedTable from '#lib/components/FeedTable.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
 	import SearchSuggest from '#lib/components/SearchSuggest.svelte';
+	import SubjectHeader, { subjectTitle } from '#lib/components/SubjectHeader.svelte';
 	import { MODE_ICONS } from '#lib/icons.ts';
 	import { SEARCH_MODES, modeHref, type SearchMode } from '#lib/search/modes.ts';
 	import { categoryLabel, count, money } from '#lib/format.ts';
 	let { data } = $props();
 
 	const q = $derived(data.home ? '' : (data.result?.params.q ?? data.modeResult?.q ?? ''));
+	const subject = $derived(data.home ? null : data.subject);
+	const subjectName = $derived(subject ? subjectTitle(subject) : null);
 	const title = $derived(
 		data.home
 			? 'HCB Search'
-			: [q, data.mode !== 'transactions' && SEARCH_MODES[data.mode].label, 'HCB Search'].filter(Boolean).join(' · ')
+			: [subjectName ?? q, data.mode !== 'transactions' && SEARCH_MODES[data.mode].label, 'HCB Search'].filter(Boolean).join(' · ')
 	);
 
 	const tabs = $derived.by(() => {
@@ -59,6 +62,7 @@
 	{#if data.modeResult}
 		<ModeSearch result={data.modeResult} />
 	{:else if data.result}
+		{#if subject}<SubjectHeader {subject} />{/if}
 		<SearchView result={data.result} base="/">
 			{#snippet before()}
 				{@const names = data.names}

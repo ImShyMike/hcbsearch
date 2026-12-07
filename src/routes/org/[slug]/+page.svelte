@@ -7,6 +7,7 @@
 	import SearchView from '#lib/components/SearchView.svelte';
 	import RecordTable from '#lib/components/RecordTable.svelte';
 	import GrantTable from '#lib/components/GrantTable.svelte';
+	import PaymentTable from '#lib/components/PaymentTable.svelte';
 	import ActivityList from '#lib/components/ActivityList.svelte';
 	import { categoryLabel, count, hcbOrgUrl, money } from '#lib/format.ts';
 	let { data } = $props();
@@ -19,7 +20,9 @@
 	const figures = $derived(
 		[
 			org.balance_cents !== null && { label: 'Balance', value: money(org.balance_cents) },
-			org.total_raised_cents !== null && { label: 'Raised', value: money(org.total_raised_cents) }
+			org.total_raised_cents !== null && { label: 'Raised', value: money(org.total_raised_cents) },
+			// Money on its way in that hasn't landed in the balance yet. Zero for almost every org.
+			!!org.incoming_balance_cents && { label: 'Incoming', value: money(org.incoming_balance_cents) }
 		].filter((f) => f !== false)
 	);
 	const tabHref = (tab: string) => (tab === 'transactions' ? `/org/${org.slug}` : `/org/${org.slug}?tab=${tab}`);
@@ -28,6 +31,7 @@
 			{ key: 'transactions', label: 'Transactions', count: data.txns, show: true },
 			{ key: 'grants', label: 'Card grants', count: data.grantTotal, show: data.grantTotal > 0 },
 			{ key: 'cards', label: 'Cards', count: data.cards.length, show: data.cards.length > 0 },
+			{ key: 'payments', label: 'Payments', count: data.paymentTotal, show: data.paymentTotal > 0 },
 			{ key: 'members', label: 'Members', count: data.members.length, show: data.members.length > 0 },
 			{ key: 'activity', label: 'Activity', count: null, show: data.activity.length > 0 },
 			{ key: 'suborgs', label: 'Sub-organizations', count: data.children.length, show: data.children.length > 0 },
@@ -63,9 +67,21 @@
 	<GrantTable rows={data.grants} />
 {:else if data.tab === 'cards'}
 	<RecordTable rows={data.cards} />
+{:else if data.tab === 'payments'}
+	<p class="muted">
+		ACH transfers, checks, wires and other payments, including ones that were rejected or canceled and never became a transaction.
+		{#if data.paymentTotal > data.payments.length}The {count(data.payments.length)} newest of {count(data.paymentTotal)}.{/if}
+	</p>
+	<PaymentTable rows={data.payments} />
 {:else if data.tab === 'members'}
 	<ul class="names">
-		{#each data.members as m (m.id)}<li><a href="/user/{m.id}">{m.full_name ?? m.id}</a></li>{/each}
+		{#each data.members as m (m.id)}
+			<li>
+				<a href="/user/{m.id}">
+					{#if m.photo}<img src={m.photo} alt="" width="24" height="24" loading="lazy" />{/if}{m.full_name ?? m.id}
+				</a>
+			</li>
+		{/each}
 	</ul>
 {:else if data.tab === 'activity'}
 	<p class="muted">The 30 newest events.</p>
@@ -102,5 +118,15 @@
 		padding: 0.3rem 0;
 		break-inside: avoid;
 		border-bottom: 1px solid var(--border);
+	}
+	.names a {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.names img {
+		flex-shrink: 0;
+		border-radius: 50%;
+		object-fit: cover;
 	}
 </style>

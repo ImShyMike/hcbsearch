@@ -1,10 +1,10 @@
 import { error } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.ts';
-import { activityFor, orgGrants, orgRecords } from '#lib/server/records.ts';
+import { activityFor, orgGrants, orgPayments, orgRecords } from '#lib/server/records.ts';
 import { readParams, search } from '#lib/server/search.ts';
 import type { PageServerLoad } from './$types';
 
-const ORG_TABS = ['transactions', 'grants', 'cards', 'members', 'activity', 'suborgs', 'records'] as const;
+const ORG_TABS = ['transactions', 'grants', 'cards', 'payments', 'members', 'activity', 'suborgs', 'records'] as const;
 
 export const load: PageServerLoad = async ({ params, url }) => {
 	const [org] = await sql<
@@ -20,6 +20,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 			listed: boolean;
 			balance_cents: number | null;
 			total_raised_cents: number | null;
+			incoming_balance_cents: number | null;
 			txn_total: number | null;
 			txn_crawled_at: Date | null;
 			objects_crawled_at: Date | null;
@@ -30,6 +31,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 	>`
 		select id, slug, name, category, website, logo, frozen, stale, listed, description, country,
 			balance_cents::float8 as balance_cents, total_raised_cents::float8 as total_raised_cents,
+			incoming_balance_cents::float8 as incoming_balance_cents,
 			txn_total, txn_crawled_at, objects_crawled_at, created_at
 		from orgs where slug = ${params.slug} or id = ${params.slug}
 	`;
@@ -37,14 +39,15 @@ export const load: PageServerLoad = async ({ params, url }) => {
 
 	const tab = ORG_TABS.find((t) => t === url.searchParams.get('tab')) ?? 'transactions';
 
-	const [members, result, records, grants, activity, [parent], children, [{ txns }]] = await Promise.all([
-		sql<{ id: string; full_name: string | null }[]>`
-			select u.id, u.full_name from org_members m join users u on u.id = m.user_id
+	const [members, result, records, grants, payments, activity, [parent], children, [{ txns }]] = await Promise.all([
+		sql<{ id: string; full_name: string | null; photo: string | null }[]>`
+			select u.id, u.full_name, u.photo from org_members m join users u on u.id = m.user_id
 			where m.org_id = ${org.id} order by u.full_name
 		`,
 		tab === 'transactions' ? search(readParams(url), [sql`t.org_id = ${org.id}`]) : null,
 		orgRecords(org.id),
 		orgGrants(org.id),
+		orgPayments(org.id),
 		activityFor({ org: org.id }, 30),
 		sql<{ slug: string; name: string }[]>`
 			select o.slug, o.name from org_parents p join orgs o on o.id = p.parent_id where p.id = ${org.id}
@@ -66,6 +69,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		result,
 		...records,
 		...grants,
+		...payments,
 		activity,
 		parent: parent ?? null,
 		children: [...children]

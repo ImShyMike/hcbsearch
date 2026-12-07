@@ -1,6 +1,7 @@
 import { readParams, search } from '#lib/server/search.ts';
 import { preview, searchMode } from '#lib/server/modes.ts';
 import { feedRows } from '#lib/server/feed.ts';
+import { searchSubject } from '#lib/server/subject.ts';
 import { isSearchMode } from '#lib/search/modes.ts';
 import { isPlainText } from '#lib/search/query.ts';
 import type { PageServerLoad } from './$types';
@@ -18,8 +19,12 @@ export const load: PageServerLoad = async ({ url }) => {
 	const plain = isPlainText(params.q);
 	if (isSearchMode(mode) && mode !== 'transactions') {
 		const [modeResult, names] = await Promise.all([searchMode(mode, params.q, params.page), plain ? preview(params.q, 0) : null]);
-		return { home: false as const, mode, modeResult, result: null, names, txnCount: null };
+		return { home: false as const, mode, modeResult, result: null, names, txnCount: null, subject: null };
 	}
-	const [result, names] = await Promise.all([search(params), plain ? preview(params.q, params.page === 1 ? 4 : 0) : null]);
-	return { home: false as const, mode: 'transactions' as const, modeResult: null, result, names, txnCount: result.totals.count };
+	const [result, names, subject] = await Promise.all([
+		search(params),
+		plain ? preview(params.q, params.page === 1 ? 4 : 0) : null,
+		searchSubject(params.q)
+	]);
+	return { home: false as const, mode: 'transactions' as const, modeResult: null, result, names, txnCount: result.totals.count, subject };
 };

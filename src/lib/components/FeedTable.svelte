@@ -1,4 +1,5 @@
 <script lang="ts">
+	import UserLink from './UserLink.svelte';
 	import { activityIcon } from '#lib/icons.ts';
 	import { activityLabel } from '#lib/activity.ts';
 	import type { FeedRow } from '#lib/server/feed.ts';
@@ -24,7 +25,7 @@
 						{#if a.txn_id}<div class="meta">{a.txn_memo || '(no memo)'}</div>{/if}
 					</td>
 					<td class="org">{#if a.org_slug}<a href="/org/{a.org_slug}">{a.org_name}</a>{/if}</td>
-					<td class="user">{#if a.user_id}<a href="/user/{a.user_id}">{a.user_name ?? a.user_id}</a>{/if}</td>
+					<td class="user">{#if a.user_id}<UserLink id={a.user_id} name={a.user_name} photo={a.user_photo} />{/if}</td>
 					<td class="num amount" class:income={(a.amount_cents ?? 0) > 0}>{a.amount_cents !== null ? signedMoney(a.amount_cents) : ''}</td>
 				</tr>
 			{/each}
