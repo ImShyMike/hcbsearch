@@ -228,6 +228,83 @@ export async function orgInvoices(orgId: string) {
 	];
 }
 
+// One donor: all anonymous donors together, since they can't be told apart; others by avatar,
+// which HCB makes from the donor's email, or by name when there's none. The key itself never leaves the server.
+const donorKey = sql`md5(case when (d.raw->'donor'->>'anonymous')::boolean then 'anonymous'
+	else coalesce(d.raw->'donor'->>'avatar', 'name:' || lower(trim(d.raw->'donor'->>'name'))) end)`;
+const DONORS_SHOWN = 100;
+
+export interface DonorRow {
+	id: string;
+	name: string;
+	avatar: string | null;
+	anonymous: boolean;
+	donations: number;
+	total: number;
+	/** When their monthly donations started, if one came in the last 35 days. */
+	monthly_since: Date | null;
+	/** When their monthly donations stopped, if they gave monthly before but not lately. */
+	monthly_until: Date | null;
+	last: Date | null;
+}
+
+export interface DonationRow {
+	id: string;
+	donor_id: string;
+	status: string | null;
+	amount_cents: number;
+	happened_at: Date | null;
+	recurring: boolean;
+	txn_id: string | null;
+}
+
+/** How many donors an org has, for the tab. */
+export async function orgDonorCount(orgId: string) {
+	const [{ n }] = await sql<{ n: number }[]>`
+		select count(distinct ${donorKey})::int as n from objects d where d.org_id = ${orgId} and d.kind = 'donation' and d.deleted_at is null
+	`;
+	return n;
+}
+
+/** An org's donors, biggest givers first, with their newest donations. Refunded donations don't count toward totals. */
+export async function orgDonors(orgId: string) {
+	const donors = await sql<DonorRow[]>`
+		select ${donorKey} as id,
+			trim(mode() within group (order by d.raw->'donor'->>'name')) as name,
+			mode() within group (order by d.raw->'donor'->>'avatar') as avatar,
+			bool_or((d.raw->'donor'->>'anonymous')::boolean) as anonymous,
+			count(*) filter (where d.status <> 'refunded')::int as donations,
+			coalesce(sum(d.amount_cents) filter (where d.status <> 'refunded'), 0)::float8 as total,
+			case when max(d.happened_at) filter (where (d.raw->>'recurring')::boolean and d.status <> 'refunded') > now() - interval '35 days'
+				then min(d.happened_at) filter (where (d.raw->>'recurring')::boolean) end as monthly_since,
+			case when max(d.happened_at) filter (where (d.raw->>'recurring')::boolean and d.status <> 'refunded') <= now() - interval '35 days'
+				then max(d.happened_at) filter (where (d.raw->>'recurring')::boolean and d.status <> 'refunded') end as monthly_until,
+			max(d.happened_at) as last
+		from objects d
+		where d.org_id = ${orgId} and d.kind = 'donation' and d.deleted_at is null
+		group by 1
+		order by total desc, last desc nulls last
+		limit ${DONORS_SHOWN}
+	`;
+	const ids = donors.map((d) => d.id);
+	const donations = ids.length
+		? await sql<DonationRow[]>`
+				select id, donor_id, status, amount_cents, happened_at, recurring, txn_id from (
+					select d.id, ${donorKey} as donor_id, d.status, d.amount_cents::float8 as amount_cents, d.happened_at,
+						coalesce((d.raw->>'recurring')::boolean, false) as recurring,
+						t.id as txn_id,
+						row_number() over (partition by ${donorKey} order by d.happened_at desc nulls last, d.id) as n
+					from objects d
+					left join transactions t on t.id = d.txn_id and t.deleted_at is null
+					where d.org_id = ${orgId} and d.kind = 'donation' and d.deleted_at is null
+				) x
+				where donor_id = any(${ids}) and n <= 50
+				order by happened_at desc nulls last, id
+			`
+		: [];
+	return { donors: [...donors], donations: [...donations] };
+}
+
 /** Money in and out of an org per month, from its ledger. Like HCB's totals, a repayment comes off money out instead of counting as money in. */
 async function orgMonths(orgId: string, unit: Unit) {
 	const rows = await sql<{ month: string; inflow: number; outflow: number; recurring: number; repaid: number }[]>`

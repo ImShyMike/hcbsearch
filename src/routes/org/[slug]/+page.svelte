@@ -18,6 +18,10 @@
 	// Sponsors whose invoices are showing.
 	let opened = $state<Record<string, boolean>>({});
 	const invoicesOf = $derived(Map.groupBy(data.invoices, (i) => i.sponsor_id));
+	const donationsOf = $derived(Map.groupBy(data.donations, (d) => d.donor_id));
+	const monthOf = (d: Date) => new Date(d).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+	const donationNote = (d: { recurring: boolean; status: string | null }) =>
+		[d.recurring && 'Monthly', d.status === 'refunded' && 'Refunded', d.status === 'in_transit' && 'On its way'].filter(Boolean).join(', ');
 	const invoiceStatus = (s: string | null) => (s === 'void' ? 'Void (canceled)' : s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
 	const day = (d: Date | null) => (d ? date(new Date(d).toISOString().slice(0, 10)) : '');
 	const org = $derived(data.org);
@@ -43,7 +47,7 @@
 			spent !== null && { label: 'Spent', value: money(spent) },
 			// Money on its way in that hasn't landed in the balance yet. Zero for almost every org.
 			!!org.incoming_balance_cents && { label: 'Incoming', value: money(org.incoming_balance_cents) },
-			data.monthly > 0 && { label: 'Monthly donors', value: count(data.monthly), href: `/org/${org.slug}?q=is:recurring` }
+			data.monthly > 0 && { label: 'Monthly donors', value: count(data.monthly), href: `/org/${org.slug}?tab=donors` }
 		].filter((f) => f !== false)
 	);
 	const tabHref = (tab: string) => (tab === 'transactions' ? `/org/${org.slug}` : `/org/${org.slug}?tab=${tab}`);
@@ -53,6 +57,7 @@
 			{ key: 'grants', label: 'Card grants', count: data.grantTotal, show: data.grantTotal > 0 },
 			{ key: 'cards', label: 'Cards', count: data.cards.length, show: data.cards.length > 0 },
 			{ key: 'payments', label: 'Payments', count: data.paymentTotal, show: data.paymentTotal > 0 },
+			{ key: 'donors', label: 'Donors', count: data.donorCount, show: data.donorCount > 0 },
 			{ key: 'sponsors', label: 'Sponsors', count: data.sponsors.length, show: data.sponsors.length > 0 },
 			{ key: 'members', label: 'Members', count: data.members.length, show: data.members.length > 0 },
 			{ key: 'activity', label: 'Activity', count: null, show: data.activity.length > 0 },
@@ -104,6 +109,56 @@
 		{#if data.paymentTotal > data.payments.length}The {count(data.payments.length)} newest of {count(data.paymentTotal)}.{/if}
 	</p>
 	<PaymentTable rows={data.payments} />
+{:else if data.tab === 'donors'}
+	<p class="muted">Who gave to this organization, biggest givers first. Open a donor to see their donations.</p>
+	<div class="scroll">
+		<table>
+			<thead>
+				<tr>
+					<th>Donor</th>
+					<th class="num">Donations</th>
+					<th class="num">Total</th>
+					<th>Last donation</th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each data.donors as d (d.id)}
+					{@const shown = opened[d.id] ?? false}
+					{@const list = donationsOf.get(d.id) ?? []}
+					<tr>
+						<td class="sponsor">
+							<button type="button" class="expand" aria-expanded={shown} onclick={() => (opened[d.id] = !shown)}>
+								<ChevronRight size={14} />{#if d.avatar && !d.anonymous}<img class="avatar" src={d.avatar} alt="" width="20" height="20" loading="lazy" />{/if}{d.anonymous ? 'Anonymous' : d.name}
+							</button>
+							{#if d.monthly_since}<div class="monthly">Monthly since {monthOf(d.monthly_since)}</div>
+							{:else if d.monthly_until}<div class="monthly">Gave monthly until {monthOf(d.monthly_until)}</div>{/if}
+						</td>
+						<td class="num">{count(d.donations)}</td>
+						<td class="num">{money(d.total)}</td>
+						<td class="date">{day(d.last)}</td>
+					</tr>
+					{#if shown}
+						<tr class="items">
+							<td colspan="4">
+								<ul>
+									{#each list as x (x.id)}
+										<li class:muted={x.status === 'refunded'}>
+											<span class="date">{day(x.happened_at)}</span>
+											<span>{donationNote(x)}</span>
+											<span class="num">{money(x.amount_cents)}</span>
+											<span>{#if x.txn_id}<a href="/txn/{x.txn_id}">Transaction</a>{/if}</span>
+										</li>
+									{/each}
+								</ul>
+								{#if list.length >= 50}<p class="muted more-items">The newest {list.length}.</p>{/if}
+							</td>
+						</tr>
+					{/if}
+				{/each}
+			</tbody>
+		</table>
+	</div>
+	{#if data.donorCount > data.donors.length}<p class="muted gap">The {data.donors.length} who gave the most, of {count(data.donorCount)}.</p>{/if}
 {:else if data.tab === 'sponsors'}
 	<p class="muted">Who this organization sent invoices to. Open a sponsor to see its invoices.</p>
 	<div class="scroll">
@@ -134,7 +189,7 @@
 						<td class="date">{day(s.last)}</td>
 					</tr>
 					{#if shown}
-						<tr class="invoices">
+						<tr class="items">
 							<td colspan="6">
 								<ul>
 									{#each invoicesOf.get(s.id) ?? [] as i (i.id)}
@@ -217,37 +272,52 @@
 	.expand[aria-expanded='true'] :global(svg) {
 		transform: rotate(90deg);
 	}
-	.invoices ul {
+	.items ul {
 		max-width: 34rem;
 		margin: 0;
 		padding: 0 0 0 1.25rem;
 		list-style: none;
 		font-size: var(--fs-sm);
 	}
-	.invoices li {
+	.items li {
 		display: grid;
 		grid-template-columns: 7.5rem 8rem 6.5rem 1fr;
 		gap: 0.75rem;
 		padding: 0.15rem 0;
 	}
-	.invoices .all {
+	.items .all {
 		display: inline-block;
 		margin: 0.4rem 0 0 1.25rem;
 		font-size: var(--fs-sm);
 	}
 	/* Plain words like "Transaction", so they need to look like links. */
-	.invoices a {
+	.items a {
 		color: var(--accent-ink);
 	}
+	.items .more-items {
+		margin: 0.4rem 0 0 1.25rem;
+		font-size: var(--fs-sm);
+	}
+	.avatar {
+		flex-shrink: 0;
+		border-radius: 50%;
+		object-fit: cover;
+	}
+	.monthly {
+		margin: 0.1rem 0 0 1.2rem;
+		font-size: var(--fs-sm);
+		font-weight: 400;
+		color: var(--muted);
+	}
 	@media (max-width: 600px) {
-		.invoices ul {
+		.items ul {
 			padding-left: 0.5rem;
 		}
-		.invoices li {
+		.items li {
 			grid-template-columns: 6.5rem 5.5rem 4.5rem 1fr;
 			gap: 0.5rem;
 		}
-		.invoices .all {
+		.items .all {
 			margin-left: 0.5rem;
 		}
 	}
