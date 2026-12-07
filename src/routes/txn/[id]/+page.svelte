@@ -1,22 +1,7 @@
 <script lang="ts">
 	import { typeIcon } from '#lib/icons.ts';
-	import Info from '@lucide/svelte/icons/info';
-	import Building from '@lucide/svelte/icons/building';
-	import Calendar from '@lucide/svelte/icons/calendar';
-	import Clock from '@lucide/svelte/icons/clock';
 	import User from '@lucide/svelte/icons/user';
-	import ArrowDownLeft from '@lucide/svelte/icons/arrow-down-left';
-	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
-	import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
-	import Gift from '@lucide/svelte/icons/gift';
-	import Banknote from '@lucide/svelte/icons/banknote';
-	import Tag from '@lucide/svelte/icons/tag';
 	import Tags from '@lucide/svelte/icons/tags';
-	import Receipt from '@lucide/svelte/icons/receipt';
-	import MessageSquare from '@lucide/svelte/icons/message-square';
-	import Hash from '@lucide/svelte/icons/hash';
-	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import FileText from '@lucide/svelte/icons/file-text';
 	import Activity from '@lucide/svelte/icons/activity';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import LocalTime from '#lib/components/LocalTime.svelte';
@@ -32,27 +17,27 @@
 <svelte:head><title>{t.memo || t.id} · HCB Search</title></svelte:head>
 
 {#if t.deleted_at}
-	<p class="removed"><Info />HCB no longer lists this transaction. It was last seen {when(t.last_seen_at)} and marked removed {when(t.deleted_at)}.</p>
+	<p class="removed">HCB no longer lists this transaction. It was last seen {when(t.last_seen_at)} and marked removed {when(t.deleted_at)}.</p>
 {/if}
 
 {#if t.source === 'feed' && t.ledger_dup}
-	<p class="removed"><Info />
+	<p class="removed">
 		This is HCB's pending copy of a card swipe. The card is on {t.org_name}'s public ledger, so the swipe is listed there too,
 		under a different ID.
 	</p>
 {:else if t.source === 'feed' && data.grant}
-	<p class="removed"><Info />
+	<p class="removed">
 		This is card grant spending, so it isn't on {t.org_name}'s public ledger. It comes from HCB's activity feed and shows the
 		swipe as it was then, so it may have settled for a different amount since.
 	</p>
 {:else if t.source === 'feed'}
-	<p class="removed"><Info />
+	<p class="removed">
 		This isn't on {t.org_name}'s public ledger. It comes from HCB's activity feed and shows the transaction as it was then,
 		so it may have settled for a different amount since. Most of these are card grant spending: grants have their own ledger, which isn't public.
 	</p>
 {/if}
 
-<p class="crumb"><Building /><a href="/org/{t.org_slug}">{t.org_name}</a></p>
+<p class="crumb"><a href="/org/{t.org_slug}">{t.org_name}</a></p>
 <h1>{t.memo || '(no memo)'}</h1>
 <p class="amount" class:income={t.amount_cents > 0}>
 	{signedMoney(t.amount_cents)}
@@ -62,11 +47,11 @@
 </p>
 
 <dl>
-	<dt><Calendar />Date</dt>
+	<dt>Date</dt>
 	<dd>{date(t.date)}{#if t.pending}, pending{/if}</dd>
 
 	{#if t.occurred_at}
-		<dt><Clock />Time</dt>
+		<dt>Time</dt>
 		<dd>
 			<LocalTime at={t.occurred_at} withDate />
 			<span class="muted">
@@ -75,45 +60,45 @@
 		</dd>
 	{/if}
 
-	<dt><TypeIcon />Type</dt>
-	<dd>{typeLabel(t.type)}{#if t.status}, {t.status.replace(/_/g, ' ')}{/if}</dd>
+	<dt>Type</dt>
+	<dd><TypeIcon />{typeLabel(t.type)}{#if t.status}, {t.status.replace(/_/g, ' ')}{/if}</dd>
 
-	<dt><Building />Organization</dt>
+	<dt>Organization</dt>
 	<dd>
 		<a href="/org/{t.org_slug}">{t.org_name}</a>
 		{#if !t.org_listed}<span class="muted">(not listed publicly)</span>{/if}
 	</dd>
 
 	{#if t.user_id}
-		<dt><User />User</dt>
+		<dt>User</dt>
 		<dd><a href="/user/{t.user_id}">{t.user_name ?? t.user_id}</a></dd>
 	{/if}
 
 	{#if t.anonymous}
-		<dt><ArrowDownLeft />From</dt>
+		<dt>From</dt>
 		<dd>Anonymous donor</dd>
 	{:else if t.donor}
-		<dt><ArrowDownLeft />From</dt>
+		<dt>From</dt>
 		<dd>
 			{#if t.counterparty_slug && t.amount_cents > 0}<a href="/org/{t.counterparty_slug}">{t.donor}</a>{:else}{t.donor}{/if}
 		</dd>
 	{/if}
 
 	{#if t.beneficiary}
-		<dt><ArrowUpRight />To</dt>
+		<dt>To</dt>
 		<dd>
 			{#if t.counterparty_slug && t.amount_cents < 0}<a href="/org/{t.counterparty_slug}">{t.beneficiary}</a>{:else}{t.beneficiary}{/if}
 		</dd>
 	{/if}
 
 	{#if data.other}
-		<dt><ArrowLeftRight />Other side</dt>
+		<dt>Other side</dt>
 		<dd><a href="/txn/{data.other.id}">{data.other.memo || data.other.id}</a> in {data.other.org_name}</dd>
 	{/if}
 
 	{#if data.grant}
 		{@const g = data.grant}
-		<dt><Gift />Card grant</dt>
+		<dt>Card grant</dt>
 		<dd>
 			<a href="https://hcb.hackclub.com/grants/{g.id}/spending">{g.purpose || 'Card grant'}</a
 			>{#if g.recipient && !g.purpose?.includes(g.recipient)}{` to ${g.recipient}`}{/if}:
@@ -124,7 +109,7 @@
 
 	{#if data.payment}
 		{@const p = data.payment}
-		<dt><Banknote />Payment</dt>
+		<dt>Payment</dt>
 		<dd>
 			{[p.purpose && `For ${p.purpose}`, p.status?.toLowerCase()].filter(Boolean).join(', ')}
 			<span class="muted">(created <LocalTime at={p.created_at} withDate />)</span>
@@ -132,35 +117,35 @@
 	{/if}
 
 	{#if t.category_label}
-		<dt><Tag />Category</dt>
+		<dt>Category</dt>
 		<dd><a href="/?q={encodeURIComponent(`category:${t.category_slug}`)}">{t.category_label}</a></dd>
 	{/if}
 
 	{#if t.tags.length}
-		<dt><Tags />Tags</dt>
+		<dt>Tags</dt>
 		<dd>{t.tags.join(', ')}</dd>
 	{/if}
 
-	<dt><Receipt />Receipts</dt>
+	<dt>Receipts</dt>
 	<dd>{t.receipt_count}{#if t.receipts_missing}, missing{/if}</dd>
 
-	<dt><MessageSquare />Comments</dt>
+	<dt>Comments</dt>
 	<dd>{t.comment_count}</dd>
 
-	<dt><Hash />ID</dt>
+	<dt>ID</dt>
 	<dd><code>{t.id}</code>{#if t.card_id}, card <code>{t.card_id}</code>{/if}</dd>
 
-	<dt><RefreshCw />Crawled</dt>
+	<dt>Seen here</dt>
 	<dd>first {when(t.first_seen_at)}, last {when(t.last_seen_at)}</dd>
 </dl>
 
 {#if data.records.length}
-	<h2><FileText />HCB records</h2>
+	<h2>HCB records</h2>
 	<RecordTable rows={data.records} showOrg />
 {/if}
 
 {#if data.activity.length}
-	<h2><Activity />Activity</h2>
+	<h2>Activity</h2>
 	<ActivityList rows={data.activity} show={['user']} />
 {/if}
 

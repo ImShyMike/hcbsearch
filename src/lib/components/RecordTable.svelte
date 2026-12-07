@@ -1,8 +1,5 @@
 <script lang="ts">
 	import { typeIcon } from '#lib/icons.ts';
-	import Calendar from '@lucide/svelte/icons/calendar';
-	import Building from '@lucide/svelte/icons/building';
-	import FileText from '@lucide/svelte/icons/file-text';
 	import type { RecordRow } from '#lib/server/records.ts';
 	import { date, money, typeLabel } from '#lib/format.ts';
 
@@ -16,9 +13,9 @@
 <table>
 	<thead>
 		<tr>
-			<th><Calendar size={14} />Date</th>
-			{#if showOrg}<th><Building size={14} />Organization</th>{/if}
-			<th><FileText size={14} />Record</th>
+			<th>Date</th>
+			{#if showOrg}<th>Organization</th>{/if}
+			<th>Record</th>
 			<th>Status</th>
 			<th class="num">Amount</th>
 		</tr>

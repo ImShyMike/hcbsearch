@@ -1,8 +1,4 @@
 <script lang="ts">
-	import CreditCard from '@lucide/svelte/icons/credit-card';
-	import Gift from '@lucide/svelte/icons/gift';
-	import Activity from '@lucide/svelte/icons/activity';
-	import Building from '@lucide/svelte/icons/building';
 	import SearchView from '#lib/components/SearchView.svelte';
 	import RecordTable from '#lib/components/RecordTable.svelte';
 	import GrantTable from '#lib/components/GrantTable.svelte';
@@ -19,7 +15,7 @@
 		<h1>{user.full_name ?? user.id}</h1>
 		{#if data.orgs.length}
 			<p class="orgs">
-				<Building />Member of
+				Member of
 				{#each data.orgs as o, i}<a href="/org/{o.slug}">{o.name}</a>{i < data.orgs.length - 1 ? ', ' : ''}{/each}
 			</p>
 		{/if}
@@ -28,19 +24,19 @@
 
 {#if data.cards.length}
 	<details class="more">
-		<summary><CreditCard />{data.cards.length} {data.cards.length === 1 ? 'card' : 'cards'}</summary>
+		<summary>{data.cards.length} {data.cards.length === 1 ? 'card' : 'cards'}</summary>
 		<RecordTable rows={data.cards} showOrg />
 	</details>
 {/if}
 {#if data.grants.length}
 	<details class="more">
-		<summary><Gift />{data.grants.length} card {data.grants.length === 1 ? 'grant' : 'grants'}</summary>
+		<summary>{data.grants.length} card {data.grants.length === 1 ? 'grant' : 'grants'}</summary>
 		<GrantTable rows={data.grants} showOrg />
 	</details>
 {/if}
 {#if data.activity.length}
 	<details class="more">
-		<summary><Activity />Recent activity</summary>
+		<summary>Recent activity</summary>
 		<ActivityList rows={data.activity} show={['org', 'txn']} />
 	</details>
 {/if}

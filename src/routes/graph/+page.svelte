@@ -1,7 +1,4 @@
 <script lang="ts">
-	import Network from '@lucide/svelte/icons/network';
-	import Building from '@lucide/svelte/icons/building';
-	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import { onMount, untrack } from 'svelte';
 	import {
 		forceCollide,
@@ -255,7 +252,7 @@
 
 <div class="layout">
 	<aside>
-		<h1><Network size={22} />Money between orgs</h1>
+		<h1>Money between orgs</h1>
 		<p class="muted">
 			{count(nodes.length)} orgs that sent or got money from another org, over {count(transfers)} transfers. Bigger dots moved more
 			money.
@@ -268,7 +265,7 @@
 		</form>
 
 		{#if selected && selectedFlow}
-			<h2><Building /><a href="/org/{selected.slug}">{selected.name}</a></h2>
+			<h2><a href="/org/{selected.slug}">{selected.name}</a></h2>
 			<p class="totals">
 				<span class="sent">Sent {money(selectedFlow.sent)}</span>
 				<span class="received">Got {money(selectedFlow.received)}</span>
@@ -293,7 +290,7 @@
 			{/if}
 			<button type="button" class="clear" onclick={() => choose(null)}>Clear</button>
 		{:else}
-			<h2><TrendingUp />Moved the most</h2>
+			<h2>Moved the most</h2>
 			<ol class="partners">
 				{#each biggest as n (n.id)}
 					<li>

@@ -1,8 +1,5 @@
 <script lang="ts">
 	import ExternalLink from '@lucide/svelte/icons/external-link';
-	import Calendar from '@lucide/svelte/icons/calendar';
-	import Building from '@lucide/svelte/icons/building';
-	import Gift from '@lucide/svelte/icons/gift';
 	import type { GrantRow } from '#lib/server/records.ts';
 	import { date, money } from '#lib/format.ts';
 
@@ -14,9 +11,9 @@
 <table>
 	<thead>
 		<tr>
-			<th><Calendar size={14} />Date</th>
-			{#if showOrg}<th><Building size={14} />Organization</th>{/if}
-			<th><Gift size={14} />Grant</th>
+			<th>Date</th>
+			{#if showOrg}<th>Organization</th>{/if}
+			<th>Grant</th>
 			<th>Status</th>
 			<th class="num">Amount</th>
 			<th class="num">Left</th>

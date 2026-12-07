@@ -1,13 +1,5 @@
 <script lang="ts">
 	import { typeIcon } from '#lib/icons.ts';
-	import ChartColumn from '@lucide/svelte/icons/chart-column';
-	import HandHeart from '@lucide/svelte/icons/hand-heart';
-	import ShoppingBag from '@lucide/svelte/icons/shopping-bag';
-	import CalendarDays from '@lucide/svelte/icons/calendar-days';
-	import Trophy from '@lucide/svelte/icons/trophy';
-	import Tags from '@lucide/svelte/icons/tags';
-	import Gift from '@lucide/svelte/icons/gift';
-	import Globe from '@lucide/svelte/icons/globe';
 	import { categoryLabel, count, date, money } from '#lib/format.ts';
 	import Ago from '#lib/components/Ago.svelte';
 	let { data } = $props();
@@ -36,7 +28,7 @@
 <svelte:head><title>Stats · HCB Search</title></svelte:head>
 
 <div class="title">
-	<h1><ChartColumn size={22} />Stats</h1>
+	<h1>Stats</h1>
 	<p class="muted">Updated <Ago at={data.at} serverNow={data.at} /></p>
 </div>
 
@@ -47,7 +39,7 @@
 
 <div class="cols">
 	<section>
-		<h2><HandHeart />Donations and invoices</h2>
+		<h2>Donations and invoices</h2>
 		<table>
 			<tbody>
 				{#each data.incoming as t}
@@ -58,7 +50,7 @@
 		</table>
 	</section>
 	<section>
-		<h2><ShoppingBag />Spending</h2>
+		<h2>Spending</h2>
 		<table>
 			<tbody>
 				{#each data.outgoing as t}
@@ -74,7 +66,7 @@
 	money arrives that way, so these don't add up to the balance.
 </p>
 
-<h2><CalendarDays />By year</h2>
+<h2>By year</h2>
 <table class="years">
 	<thead><tr><th></th><th class="num"><span class="key in"></span>Donations and invoices</th><th class="num"><span class="key out"></span>Spending</th><th class="num">Transactions</th><th></th></tr></thead>
 	<tbody>
@@ -95,7 +87,7 @@
 
 <div class="cols">
 	<section>
-		<h2><Trophy />Biggest balances</h2>
+		<h2>Biggest balances</h2>
 		<table>
 			<tbody>
 				{#each data.top as o}
@@ -105,7 +97,7 @@
 		</table>
 	</section>
 	<section>
-		<h2><Tags />By category</h2>
+		<h2>By category</h2>
 		<table>
 			<tbody>
 				{#each data.categories as c}
@@ -122,7 +114,7 @@
 
 <div class="cols">
 	<section>
-		<h2><Gift />Card grants</h2>
+		<h2>Card grants</h2>
 		<p>{count(grantCount)} grants, {dollars(given)} given.</p>
 		<table>
 			<tbody>
@@ -138,7 +130,7 @@
 	</section>
 	{#if data.countries.length}
 		<section>
-			<h2><Globe />Countries</h2>
+			<h2>Countries</h2>
 			<p class="muted">From HCB's directory, which not every organization is listed in.</p>
 			<table>
 				<tbody>

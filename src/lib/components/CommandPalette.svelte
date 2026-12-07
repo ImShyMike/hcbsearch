@@ -2,11 +2,9 @@
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import type { QuickGroup, QuickItem } from '../../routes/api/quick/+server.ts';
-	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
 	import Search from '@lucide/svelte/icons/search';
 	import User from '@lucide/svelte/icons/user';
-	import SearchX from '@lucide/svelte/icons/search-x';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import { MODE_ICONS, PAGE_ICONS } from '#lib/icons.ts';
 
@@ -145,12 +143,12 @@
 		</label>
 		<div class="results" id="qp-list" role="listbox">
 			{#if loading && !found.length}<p class="hint"><LoaderCircle class="spin" />Searching…</p>{/if}
-			{#if !loading && q.trim().length >= 2 && !found.length}<p class="hint"><SearchX />No matches. Enter searches transactions.</p>{/if}
+			{#if !loading && q.trim().length >= 2 && !found.length}<p class="hint">No matches. Enter searches transactions.</p>{/if}
 			{#each groups as g, gi (g.title)}
 				<section>
 					<h2>
 						{g.title}
-						{#if g.all}<a href={g.all} onclick={close}>See all<ArrowRight class="after" size={14} /></a>{/if}
+						{#if g.all}<a href={g.all} onclick={close}>See all</a>{/if}
 					</h2>
 					{#each g.items as item, ii (item.href)}
 						{@const i = start(gi) + ii}

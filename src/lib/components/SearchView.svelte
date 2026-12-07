@@ -1,15 +1,7 @@
 <script lang="ts">
 	import Search from '@lucide/svelte/icons/search';
-	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import SearchX from '@lucide/svelte/icons/search-x';
 	import { typeIcon } from '#lib/icons.ts';
-	import Building from '@lucide/svelte/icons/building';
-	import Shapes from '@lucide/svelte/icons/shapes';
 	import User from '@lucide/svelte/icons/user';
-	import CalendarDays from '@lucide/svelte/icons/calendar-days';
-	import Calendar from '@lucide/svelte/icons/calendar';
-	import Text from '@lucide/svelte/icons/text-align-start';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import type { SearchResult } from '#lib/server/search.ts';
 	import { addFilter, type FilterKey } from '#lib/search/query.ts';
@@ -55,10 +47,10 @@
 
 	const facetGroups = $derived(
 		[
-			{ title: 'Organization', icon: Building, key: 'org' as FilterKey, items: result.facets.org, show: !hide.includes('org') },
-			{ title: 'Type', icon: Shapes, key: 'type' as FilterKey, items: result.facets.type, show: true },
-			{ title: 'User', icon: User, key: 'user' as FilterKey, items: result.facets.user, show: !hide.includes('user') },
-			{ title: 'Month', icon: CalendarDays, key: 'on' as FilterKey, items: result.facets.month, show: true }
+			{ title: 'Organization', key: 'org' as FilterKey, items: result.facets.org, show: !hide.includes('org') },
+			{ title: 'Type', key: 'type' as FilterKey, items: result.facets.type, show: true },
+			{ title: 'User', key: 'user' as FilterKey, items: result.facets.user, show: !hide.includes('user') },
+			{ title: 'Month', key: 'on' as FilterKey, items: result.facets.month, show: true }
 		].filter((g) => g.show && g.items.length)
 	);
 </script>
@@ -67,7 +59,7 @@
 	<input type="search" name="q" value={p.q} {placeholder} aria-label="Search" autocomplete="off" spellcheck="false" />
 	{#if p.sort !== 'date'}<input type="hidden" name="sort" value={p.sort} />{/if}
 	{#if p.dir !== 'desc'}<input type="hidden" name="dir" value={p.dir} />{/if}
-	<button type="submit"><Search />Search</button>
+	<button type="submit">Search</button>
 </form>
 <SyntaxHelp />
 
@@ -95,7 +87,7 @@
 	<aside>
 		{#each facetGroups as g}
 			<section>
-				<h2><g.icon size={14} />{g.title}</h2>
+				<h2>{g.title}</h2>
 				<ul>
 					{#each g.items as f}
 						<li>
@@ -120,10 +112,10 @@
 			<table>
 				<thead>
 					<tr>
-						<th><a href={sortHref('date')}><Calendar size={14} />Date{sortMark('date')}</a></th>
-						{#if !hide.includes('org')}<th><a href={sortHref('org')}><Building size={14} />Organization{sortMark('org')}</a></th>{/if}
-						<th><a href={sortHref('memo')}><Text size={14} />Memo{sortMark('memo')}</a></th>
-						{#if !hide.includes('user')}<th><a href={sortHref('user')}><User size={14} />User{sortMark('user')}</a></th>{/if}
+						<th><a href={sortHref('date')}>Date{sortMark('date')}</a></th>
+						{#if !hide.includes('org')}<th><a href={sortHref('org')}>Organization{sortMark('org')}</a></th>{/if}
+						<th><a href={sortHref('memo')}>Memo{sortMark('memo')}</a></th>
+						{#if !hide.includes('user')}<th><a href={sortHref('user')}>User{sortMark('user')}</a></th>{/if}
 						<th class="num"><a href={sortHref('amount')}>Amount{sortMark('amount')}</a></th>
 					</tr>
 				</thead>
@@ -153,13 +145,13 @@
 
 			{#if result.pages > 1}
 				<nav class="pager">
-					{#if p.page > 1}<a href={href({ page: p.page - 1 })}><ChevronLeft />Previous</a>{/if}
+					{#if p.page > 1}<a href={href({ page: p.page - 1 })}>Previous</a>{/if}
 					<span>Page {p.page} of {count(result.pages)}</span>
-					{#if p.page < result.pages}<a href={href({ page: p.page + 1 })}>Next<ChevronRight class="after" /></a>{/if}
+					{#if p.page < result.pages}<a href={href({ page: p.page + 1 })}>Next</a>{/if}
 				</nav>
 			{/if}
 		{:else}
-			<p class="empty"><SearchX />No transactions match.</p>
+			<p class="empty">No transactions match.</p>
 		{/if}
 	</div>
 </div>
@@ -219,8 +211,6 @@
 	}
 	aside h2 {
 		font-size: 0.75rem;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
 		color: var(--muted);
 		margin: 0 0 0.35rem;
 	}
