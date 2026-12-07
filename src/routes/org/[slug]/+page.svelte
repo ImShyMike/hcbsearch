@@ -2,6 +2,7 @@
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import Snowflake from '@lucide/svelte/icons/snowflake';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
 	import SearchView from '#lib/components/SearchView.svelte';
@@ -14,6 +15,11 @@
 	import { addFilter } from '#lib/search/query.ts';
 	import { periodFilter } from '#lib/months.ts';
 	let { data } = $props();
+	// Sponsors whose invoices are showing.
+	let opened = $state<Record<string, boolean>>({});
+	const invoicesOf = $derived(Map.groupBy(data.invoices, (i) => i.sponsor_id));
+	const invoiceStatus = (s: string | null) => (s === 'void' ? 'Void (canceled)' : s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
+	const day = (d: Date | null) => (d ? date(new Date(d).toISOString().slice(0, 10)) : '');
 	const org = $derived(data.org);
 
 	const crumbs = $derived([
@@ -99,7 +105,7 @@
 	</p>
 	<PaymentTable rows={data.payments} />
 {:else if data.tab === 'sponsors'}
-	<p class="muted">Who this organization sent invoices to. Void invoices were canceled and never paid.</p>
+	<p class="muted">Who this organization sent invoices to. Open a sponsor to see its invoices.</p>
 	<div class="scroll">
 		<table>
 			<thead>
@@ -114,14 +120,38 @@
 			</thead>
 			<tbody>
 				{#each data.sponsors as s (s.id)}
+					{@const shown = opened[s.id] ?? false}
 					<tr>
-						<td class="sponsor">{#if s.txns}<a href="/org/{org.slug}?q={encodeURIComponent(addFilter('', 'sponsor', s.name))}">{s.name}</a>{:else}{s.name}{/if}</td>
+						<td class="sponsor">
+							<button type="button" class="expand" aria-expanded={shown} onclick={() => (opened[s.id] = !shown)}>
+								<ChevronRight size={14} />{s.name}
+							</button>
+						</td>
 						<td class="num">{count(s.invoices)}</td>
 						<td class="num">{s.paid ? money(s.paid) : ''}</td>
 						<td class="num">{s.open ? money(s.open) : ''}</td>
 						<td class="num muted">{s.void ? money(s.void) : ''}</td>
-						<td class="date">{s.last ? date(new Date(s.last).toISOString().slice(0, 10)) : ''}</td>
+						<td class="date">{day(s.last)}</td>
 					</tr>
+					{#if shown}
+						<tr class="invoices">
+							<td colspan="6">
+								<ul>
+									{#each invoicesOf.get(s.id) ?? [] as i (i.id)}
+										<li class:muted={i.status === 'void'}>
+											<span class="date">{day(i.happened_at)}</span>
+											<span>{invoiceStatus(i.status)}</span>
+											<span class="num">{money(i.amount_cents)}</span>
+											<span>{#if i.txn_id}<a href="/txn/{i.txn_id}">Transaction</a>{/if}</span>
+										</li>
+									{/each}
+								</ul>
+								{#if s.txns}
+									<a class="all" href="/org/{org.slug}?q={encodeURIComponent(addFilter('', 'sponsor', s.name))}">Search its paid invoices</a>
+								{/if}
+							</td>
+						</tr>
+					{/if}
 				{/each}
 			</tbody>
 		</table>
@@ -167,8 +197,59 @@
 		margin: 0.5rem 0 0;
 		font-size: var(--fs-sm);
 	}
-	.sponsor {
+	.expand {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
 		font-weight: 600;
+		text-align: left;
+		cursor: pointer;
+	}
+	.expand :global(svg) {
+		flex-shrink: 0;
+		transition: transform 0.15s;
+	}
+	.expand[aria-expanded='true'] :global(svg) {
+		transform: rotate(90deg);
+	}
+	.invoices ul {
+		max-width: 34rem;
+		margin: 0;
+		padding: 0 0 0 1.25rem;
+		list-style: none;
+		font-size: var(--fs-sm);
+	}
+	.invoices li {
+		display: grid;
+		grid-template-columns: 7.5rem 8rem 6.5rem 1fr;
+		gap: 0.75rem;
+		padding: 0.15rem 0;
+	}
+	.invoices .all {
+		display: inline-block;
+		margin: 0.4rem 0 0 1.25rem;
+		font-size: var(--fs-sm);
+	}
+	/* Plain words like "Transaction", so they need to look like links. */
+	.invoices a {
+		color: var(--accent-ink);
+	}
+	@media (max-width: 600px) {
+		.invoices ul {
+			padding-left: 0.5rem;
+		}
+		.invoices li {
+			grid-template-columns: 6.5rem 5.5rem 4.5rem 1fr;
+			gap: 0.5rem;
+		}
+		.invoices .all {
+			margin-left: 0.5rem;
+		}
 	}
 	.description {
 		max-width: 70ch;

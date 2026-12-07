@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.ts';
-import { activityFor, orgGrants, orgPayments, orgPeriods, orgRecords, orgSponsors } from '#lib/server/records.ts';
+import { activityFor, orgGrants, orgPayments, orgPeriods, orgInvoices, orgRecords, orgSponsors } from '#lib/server/records.ts';
 import { readParams, search } from '#lib/server/search.ts';
 import { withBalance, type Month } from '#lib/months.ts';
 import type { PageServerLoad } from './$types';
@@ -50,7 +50,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 
 	const tab = ORG_TABS.find((t) => t === url.searchParams.get('tab')) ?? 'transactions';
 
-	const [members, result, records, grants, payments, activity, [parent], children, [{ txns }], periods, [{ monthly }], sponsors] = await Promise.all([
+	const [members, result, records, grants, payments, activity, [parent], children, [{ txns }], periods, [{ monthly }], sponsors, invoices] = await Promise.all([
 		sql<{ id: string; full_name: string | null; photo: string | null; admin: boolean | null; auditor: boolean | null }[]>`
 			select u.id, u.full_name, u.photo, u.admin, u.auditor from org_members m join users u on u.id = m.user_id
 			where m.org_id = ${org.id} order by u.full_name
@@ -77,7 +77,8 @@ export const load: PageServerLoad = async ({ params, url }) => {
 			where org_id = ${org.id} and kind = 'donation' and (raw->>'recurring')::boolean and status <> 'refunded'
 				and deleted_at is null and happened_at > now() - interval '30 days'
 		`,
-		orgSponsors(org.id)
+		orgSponsors(org.id),
+		tab === 'sponsors' ? orgInvoices(org.id) : []
 	]);
 
 	return {
@@ -86,6 +87,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		txns,
 		monthly,
 		sponsors,
+		invoices,
 		members: [...members],
 		result,
 		...records,

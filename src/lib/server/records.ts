@@ -107,9 +107,10 @@ export async function orgRecords(orgId: string) {
 		sql<RecordRow[]>`${recordSelect}
 			where r.org_id = ${orgId} and r.kind = 'card' and r.deleted_at is null and ${notGrantCard}
 			order by r.happened_at desc nulls last limit ${LIMIT}`,
-		// Records that never became a transaction here: canceled transfers, unpaid invoices...
+		// Records that never became a transaction here: rejected transfers, bounced check deposits...
+		// Unpaid invoices are under their sponsor instead.
 		sql<RecordRow[]>`${recordSelect}
-			where r.org_id = ${orgId} and r.kind <> 'card' and r.deleted_at is null and t.id is null
+			where r.org_id = ${orgId} and r.kind not in ('card', 'invoice') and r.deleted_at is null and t.id is null
 			order by r.happened_at desc nulls last limit ${LIMIT}`
 	]);
 	return { cards: [...cards], offLedger: [...offLedger] };
@@ -203,6 +204,28 @@ export async function orgSponsors(orgId: string) {
 		order by paid desc, open desc, invoices desc
 	`;
 	return [...rows];
+}
+
+export interface InvoiceRow {
+	id: string;
+	sponsor_id: string;
+	status: string | null;
+	amount_cents: number;
+	happened_at: Date | null;
+	txn_id: string | null;
+}
+
+/** An org's invoices, newest first, for the list under each sponsor. */
+export async function orgInvoices(orgId: string) {
+	return [
+		...(await sql<InvoiceRow[]>`
+			select d.id, d.raw->'sponsor'->>'id' as sponsor_id, d.status, d.amount_cents::float8 as amount_cents, d.happened_at, t.id as txn_id
+			from objects d
+			left join transactions t on t.id = d.txn_id and t.deleted_at is null
+			where d.org_id = ${orgId} and d.kind = 'invoice' and d.deleted_at is null
+			order by d.happened_at desc nulls last, d.id
+		`)
+	];
 }
 
 /** Money in and out of an org per month, from its ledger. Like HCB's totals, a repayment comes off money out instead of counting as money in. */
