@@ -68,7 +68,7 @@
 		{#each data.members as m (m.id)}<li><a href="/user/{m.id}">{m.full_name ?? m.id}</a></li>{/each}
 	</ul>
 {:else if data.tab === 'activity'}
-	<p class="muted">The 30 newest events. <a href="/feed">Full feed</a></p>
+	<p class="muted">The 30 newest events.</p>
 	<ActivityList rows={data.activity} show={['user', 'txn']} />
 {:else if data.tab === 'suborgs'}
 	<ul class="names">

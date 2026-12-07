@@ -212,6 +212,10 @@
 		height: 100%;
 		background: var(--accent-ink);
 	}
+	/* Short rows of logs read better packed to the left than spread over the page. */
+	table {
+		width: auto;
+	}
 	td {
 		padding: 0.3rem 1.25rem 0.3rem 0;
 	}

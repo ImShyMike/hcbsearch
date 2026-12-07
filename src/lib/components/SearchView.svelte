@@ -90,7 +90,7 @@
 {#if applied.length}
 	<p class="applied">
 		<span class="muted">Filters</span>
-		{#each applied as a (a.token)}
+		{#each applied as a, i (i)}
 			<a href={href({ q: withoutToken(p.q, a.token) })} title="Remove {a.token}">{appliedLabel(a)}<X class="after" size={14} /></a>
 		{/each}
 		<a href={href({ q: cleared })} class="clear">Clear</a>
