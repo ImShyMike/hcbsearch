@@ -48,14 +48,16 @@ export async function merchants(q: string, exact = false, limit = 100): Promise<
 	const name = exact ? sql`t.memo` : sql`t.merchant`;
 	const group = exact ? sql`lower(t.memo)` : sql`t.merchant_key`;
 	// A search keeps whole merchants: all of one's spellings when any of them matches.
-	const match = !q
-		? sql``
-		: exact
-			? sql`and t.memo ilike ${like(q)}`
-			: sql`and t.merchant_key in (
-					select merchant_key from transactions
-					where type = 'card_charge' and (merchant ilike ${like(q)} or memo ilike ${like(q)})
-				)`;
+	// The keys are found first; as a subquery Postgres rescans a big merchant once per swipe.
+	const keys = q && !exact
+		? (
+				await sql<{ k: string }[]>`
+					select distinct merchant_key as k from transactions
+					where type = 'card_charge' and merchant_key is not null and (merchant ilike ${like(q)} or memo ilike ${like(q)})
+				`
+			).map((r) => r.k)
+		: [];
+	const match = !q ? sql`` : exact ? sql`and t.memo ilike ${like(q)}` : sql`and t.merchant_key = any(${keys})`;
 	const rows = await sql<MerchantRow[]>`
 		select mode() within group (order by ${name}) as name, count(*)::int as swipes,
 			(-sum(t.amount_cents))::float8 as spent, count(distinct t.org_id)::int as orgs, max(t.date)::text as last
