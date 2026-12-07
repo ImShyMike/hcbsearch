@@ -3,5 +3,6 @@ import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ url }) => {
 	const q = (url.searchParams.get('q') ?? '').trim();
-	return { q, rows: await merchants(q) };
+	const exact = url.searchParams.has('exact');
+	return { q, exact, rows: await merchants(q, exact) };
 };

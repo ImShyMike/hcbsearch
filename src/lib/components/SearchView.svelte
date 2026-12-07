@@ -16,10 +16,13 @@
 		base,
 		placeholder = 'Search every public HCB transaction',
 		hide = [],
+		keep = {},
 		before
 	}: {
 		result: SearchResult;
 		base: string;
+		/** Other URL parameters the page needs, kept on every link. */
+		keep?: Record<string, string>;
 		placeholder?: string;
 		hide?: ('org' | 'user')[];
 		/** Shown between the search box and the transactions. */
@@ -33,7 +36,7 @@
 
 	function href(over: Partial<{ q: string; sort: string; dir: string; page: number }>) {
 		const next = { q: p.q, sort: p.sort, dir: p.dir, page: 1, ...over };
-		const sp = new URLSearchParams();
+		const sp = new URLSearchParams(keep);
 		if (next.q) sp.set('q', next.q);
 		if (next.sort !== 'date') sp.set('sort', next.sort);
 		if (next.dir !== 'desc') sp.set('dir', next.dir);
@@ -78,6 +81,7 @@
 	<input type="search" name="q" value={p.q} {placeholder} aria-label="Search" autocomplete="off" spellcheck="false" />
 	{#if p.sort !== 'date'}<input type="hidden" name="sort" value={p.sort} />{/if}
 	{#if p.dir !== 'desc'}<input type="hidden" name="dir" value={p.dir} />{/if}
+	{#each Object.entries(keep) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
 	<button type="submit" class="button">Search</button>
 </form>
 <SyntaxHelp />

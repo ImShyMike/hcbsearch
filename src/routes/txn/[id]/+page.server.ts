@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.ts';
 import { activityFor, txnRecords } from '#lib/server/records.ts';
-import { isMerchant } from '#lib/server/merchants.ts';
+import { merchantOf } from '#lib/server/merchants.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params }) => {
@@ -97,7 +97,7 @@ export const load: PageServerLoad = async ({ params }) => {
 		sql<{ status: string | null; name: string | null; purpose: string | null; created_at: Date }[]>`
 			select status, name, purpose, created_at from payments where txn_id = ${txn.id} limit 1
 		`,
-		txn.type === 'card_charge' && txn.memo ? isMerchant(txn.memo) : false
+		txn.type === 'card_charge' && txn.memo ? merchantOf(txn.memo) : null
 	]);
 
 	return { txn, other: other[0] ?? null, records, activity, grant: grants[0] ?? null, payment: payments[0] ?? null, merchant };

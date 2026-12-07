@@ -9,22 +9,32 @@
 	let { data } = $props();
 	const s = $derived(data.summary);
 	const base = $derived(merchantHref(s.name));
+	// The exact-name view keeps ?exact on its links.
+	const names = $derived(data.spellings[0]?.total ?? 1);
+	const keep = $derived<Record<string, string>>(data.exact ? { exact: '' } : {});
+	const withQ = (q: string) => `${merchantHref(s.name, data.exact)}${data.exact ? '&' : '?'}q=${encodeURIComponent(q)}`;
 	const figures = $derived([
 		{ label: 'Spent', value: money(s.spent) },
 		{ label: 'Swipes', value: count(s.swipes) },
 		{ label: 'Organizations', value: count(s.orgs) }
 	]);
-	const orgHref = (slug: string) => `/org/${slug}?q=${encodeURIComponent(filterToken('merchant', s.name))}`;
+	const orgHref = (slug: string) => `/org/${slug}?q=${encodeURIComponent(filterToken(data.exact ? 'memo' : 'merchant', s.name))}`;
 </script>
 
 <svelte:head><title>{s.name} · HCB Search</title></svelte:head>
 
 <PageHeader title={s.name} crumbs={[{ href: '/merchants', label: 'Merchants' }]} {figures}>
-	{#snippet facts()}Card swipes with this name{#if s.first}, since {date(s.first)}{/if}{/snippet}
+	{#snippet facts()}
+		{#if data.exact}
+			Card swipes named exactly this{#if s.first}, since {date(s.first)}{/if}. <a href={merchantHref(s.name)}>All spellings</a>
+		{:else}
+			Card swipes {names > 1 ? `under ${count(names)} names` : 'with this name'}{#if s.first}, since {date(s.first)}{/if}
+		{/if}
+	{/snippet}
 </PageHeader>
 
 <h2>Spent per month</h2>
-<MonthChart months={data.months} unit={data.unit} outLabel="Spent" href={(m) => `${base}?q=${encodeURIComponent(periodFilter(m, data.unit))}#swipes`} />
+<MonthChart months={data.months} unit={data.unit} outLabel="Spent" href={(m) => `${withQ(periodFilter(m, data.unit))}#swipes`} />
 
 <div class="cols">
 	<section>
@@ -67,8 +77,26 @@
 	</section>
 </div>
 
+{#if data.spellings.length > 1}
+	<h2>Names on the swipes</h2>
+	<div class="scroll spellings">
+		<table>
+			<thead><tr><th>Name</th><th class="num">Swipes</th></tr></thead>
+			<tbody>
+				{#each data.spellings as sp (sp.name)}
+					<tr>
+						<td><a href={merchantHref(sp.name, true)}>{sp.name}</a></td>
+						<td class="num muted">{count(sp.swipes)}</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+	{#if names > data.spellings.length}<p class="muted more">The {data.spellings.length} used most, of {count(names)}.</p>{/if}
+{/if}
+
 <h2 id="swipes">Swipes</h2>
-<SearchView result={data.result} {base} placeholder="Search {s.name} swipes" />
+<SearchView result={data.result} {base} {keep} placeholder="Search {s.name} swipes" />
 
 <style>
 	.cols {
@@ -89,6 +117,9 @@
 		margin-block: -0.2rem;
 		border-radius: 4px;
 		object-fit: cover;
+	}
+	.spellings {
+		max-width: 32rem;
 	}
 	.more {
 		margin: 0.6rem 0 0;

@@ -135,9 +135,9 @@
 		</dd>
 	{/if}
 
-	{#if data.merchant && t.memo}
+	{#if data.merchant}
 		<dt>Merchant</dt>
-		<dd><a href={merchantHref(t.memo)}>{t.memo}</a></dd>
+		<dd><a href={merchantHref(data.merchant)}>{data.merchant}</a></dd>
 	{/if}
 
 	{#if t.category_label}

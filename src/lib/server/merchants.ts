@@ -1,7 +1,9 @@
 // Card swipes grouped by merchant. HCB has no merchant field, but a swipe's memo is the merchant's name.
+// Spellings of one merchant share a key (see merchant-name.ts); `exact` groups by the memo itself instead.
 import { sql } from './db.ts';
 import type { Fragment } from 'postgres';
 import { WEEKLY_UNDER, currentPeriod, fillMonths, type Unit } from '../months.ts';
+import { merchantKey } from '../merchant-name.ts';
 import { periodOf } from './records.ts';
 
 const SWIPES = sql`t.type = 'card_charge' and t.deleted_at is null and not t.ledger_dup`;
@@ -16,38 +18,55 @@ export interface MerchantRow {
 
 const like = (s: string) => `%${s.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 
+/** The swipes at one merchant: every spelling, or only this exact name. */
+export const atMerchant = (name: string, exact = false) =>
+	exact
+		? sql`t.type = 'card_charge' and lower(t.memo) = ${name.toLowerCase()}`
+		: sql`t.type = 'card_charge' and t.merchant_key = ${merchantKey(name) ?? ''}`;
+
 // Memos are free text, so a name only counts as a merchant once two organizations swipe there.
 // Below that it's often a note like "Pens" or "Blahaj for Neon".
 const MERCHANT_MIN_ORGS = 2;
 
-/** True when a memo looks like a merchant: more than one organization has swiped there. */
-export async function isMerchant(memo: string) {
-	const [{ n }] = await sql<{ n: number }[]>`
-		select count(*)::int as n from (
-			select distinct t.org_id from transactions t where ${SWIPES} and lower(t.memo) = ${memo.toLowerCase()} limit ${MERCHANT_MIN_ORGS}
-		) x
+/** The merchant's name when a memo is a merchant (more than one organization swipes there), else null. */
+export async function merchantOf(memo: string) {
+	const [row] = await sql<{ name: string | null; n: number }[]>`
+		select mode() within group (order by t.merchant) as name, count(distinct t.org_id)::int as n
+		from transactions t where ${SWIPES} and t.merchant_key = ${merchantKey(memo) ?? ''}
 	`;
-	return n >= MERCHANT_MIN_ORGS;
+	return row && row.n >= MERCHANT_MIN_ORGS ? row.name : null;
 }
 
 // The full list takes a while to group, and barely changes between visits.
-let cached: { at: number; rows: MerchantRow[] } | null = null;
+const cached = new Map<boolean, { at: number; rows: MerchantRow[] }>();
 const CACHE_MS = 10 * 60_000;
 
 /** Merchants by how many organizations swipe there, optionally narrowed to names containing `q`. */
-export async function merchants(q: string, limit = 100): Promise<MerchantRow[]> {
-	if (!q && cached && Date.now() - cached.at < CACHE_MS) return cached.rows.slice(0, limit);
+export async function merchants(q: string, exact = false, limit = 100): Promise<MerchantRow[]> {
+	const hit = cached.get(exact);
+	if (!q && hit && Date.now() - hit.at < CACHE_MS) return hit.rows.slice(0, limit);
+	const name = exact ? sql`t.memo` : sql`t.merchant`;
+	const group = exact ? sql`lower(t.memo)` : sql`t.merchant_key`;
+	// A search keeps whole merchants: all of one's spellings when any of them matches.
+	const match = !q
+		? sql``
+		: exact
+			? sql`and t.memo ilike ${like(q)}`
+			: sql`and t.merchant_key in (
+					select merchant_key from transactions
+					where type = 'card_charge' and (merchant ilike ${like(q)} or memo ilike ${like(q)})
+				)`;
 	const rows = await sql<MerchantRow[]>`
-		select mode() within group (order by t.memo) as name, count(*)::int as swipes,
+		select mode() within group (order by ${name}) as name, count(*)::int as swipes,
 			(-sum(t.amount_cents))::float8 as spent, count(distinct t.org_id)::int as orgs, max(t.date)::text as last
 		from transactions t
-		where ${SWIPES} and t.memo <> '' ${q ? sql`and t.memo ilike ${like(q)}` : sql``}
-		group by lower(t.memo)
+		where ${SWIPES} and t.memo <> '' ${match}
+		group by ${group}
 		having count(distinct t.org_id) >= ${MERCHANT_MIN_ORGS}
 		order by orgs desc, swipes desc
 		limit ${q ? limit : 500}
 	`;
-	if (!q) cached = { at: Date.now(), rows: [...rows] };
+	if (!q) cached.set(exact, { at: Date.now(), rows: [...rows] });
 	return [...rows].slice(0, limit);
 }
 
@@ -78,6 +97,13 @@ export interface MerchantSwipe {
 	user_name: string | null;
 }
 
+export interface MerchantSpelling {
+	name: string;
+	swipes: number;
+	/** How many names the merchant has in all. */
+	total: number;
+}
+
 /** Spending per month or week, filled in to now. */
 async function spentPer(where: Fragment, unit: Unit) {
 	const rows = await sql<{ month: string; spent: number }[]>`
@@ -93,12 +119,11 @@ async function spentPer(where: Fragment, unit: Unit) {
 	);
 }
 
-export async function merchant(name: string) {
-	const key = name.toLowerCase();
-	const where = sql`${SWIPES} and lower(t.memo) = ${key}`;
-	const [[summary], months, orgs, biggest] = await Promise.all([
+export async function merchant(name: string, exact = false) {
+	const where = sql`${SWIPES} and ${atMerchant(name, exact)}`;
+	const [[summary], months, orgs, biggest, spellings] = await Promise.all([
 		sql<MerchantSummary[]>`
-			select mode() within group (order by t.memo) as name, count(*)::int as swipes,
+			select mode() within group (order by ${exact ? sql`t.memo` : sql`t.merchant`}) as name, count(*)::int as swipes,
 				(-sum(t.amount_cents))::float8 as spent, count(distinct t.org_id)::int as orgs, min(t.date)::text as first
 			from transactions t where ${where}
 			having count(*) > 0
@@ -119,7 +144,17 @@ export async function merchant(name: string) {
 			where ${where}
 			order by t.amount_cents asc
 			limit 12
-		`
+		`,
+		// The names on the swipes this merchant covers, most used first.
+		exact
+			? []
+			: sql<MerchantSpelling[]>`
+					select mode() within group (order by t.memo) as name, count(*)::int as swipes, (count(*) over ())::int as total
+					from transactions t where ${where}
+					group by lower(t.memo)
+					order by swipes desc
+					limit 20
+				`
 	]);
 	if (!summary) return null;
 	const unit: Unit = months.length >= WEEKLY_UNDER ? 'month' : 'week';
@@ -128,6 +163,8 @@ export async function merchant(name: string) {
 		unit,
 		months: unit === 'month' ? months : await spentPer(where, 'week'),
 		orgs: [...orgs],
-		biggest: [...biggest]
+		biggest: [...biggest],
+		exact,
+		spellings: [...spellings]
 	};
 }

@@ -2,16 +2,27 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { count, date, merchantHref, money } from '#lib/format.ts';
 	let { data } = $props();
+	const listHref = (exact: boolean) => {
+		const parts = [exact && 'exact', data.q && `q=${encodeURIComponent(data.q)}`].filter(Boolean);
+		return parts.length ? `/merchants?${parts.join('&')}` : '/merchants';
+	};
 </script>
 
 <svelte:head><title>Merchants · HCB Search</title></svelte:head>
 
 <PageHeader title="Merchants">
-	{#snippet facts()}Where card swipes go, by the name on the swipe. Most organizations first.{/snippet}
+	{#snippet facts()}
+		{#if data.exact}
+			Where card swipes go, most organizations first, by the exact name on each swipe. <a href={listHref(false)}>Group spellings</a>
+		{:else}
+			Where card swipes go, most organizations first. Spellings of the same name count as one merchant. <a href={listHref(true)}>Exact names</a>
+		{/if}
+	{/snippet}
 </PageHeader>
 
 <form method="GET" action="/merchants" class="searchbar">
 	<input type="search" name="q" value={data.q} placeholder="Find a merchant" aria-label="Find a merchant" autocomplete="off" spellcheck="false" />
+	{#if data.exact}<input type="hidden" name="exact" value="" />{/if}
 	<button type="submit" class="button">Search</button>
 </form>
 
@@ -30,7 +41,7 @@
 			<tbody>
 				{#each data.rows as m (m.name)}
 					<tr>
-						<td><a class="name" href={merchantHref(m.name)}>{m.name}</a></td>
+						<td><a class="name" href={merchantHref(m.name, data.exact)}>{m.name}</a></td>
 						<td class="num">{count(m.orgs)}</td>
 						<td class="num muted">{count(m.swipes)}</td>
 						<td class="num">{money(m.spent)}</td>

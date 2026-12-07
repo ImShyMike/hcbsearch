@@ -1,6 +1,7 @@
 import type { Fragment } from 'postgres';
 import { sql } from './db';
 import { parseAmount, parseDateRange, parseQuery, type Filter, type FilterKey, type ParsedQuery } from '../search/query';
+import { merchantKey } from '../merchant-name';
 
 export const PAGE_SIZE = 50;
 
@@ -29,8 +30,8 @@ function filterCondition(f: Filter): Fragment {
 		case 'memo':
 			return sql`t.memo ilike ${like(v)}`;
 		case 'merchant':
-			// Card swipes whose memo is exactly the merchant's name.
-			return sql`t.type = 'card_charge' and lower(t.memo) = ${v.toLowerCase()}`;
+			// Card swipes at the merchant, under any of its spellings.
+			return sql`t.type = 'card_charge' and t.merchant_key = ${merchantKey(v) ?? ''}`;
 		case 'sponsor':
 			// Paid invoices, by the sponsor's ID or its exact name.
 			return v.startsWith('spr_')
