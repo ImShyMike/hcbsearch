@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Meta from '#lib/components/Meta.svelte';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import LocalTime from '#lib/components/LocalTime.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
@@ -16,7 +17,7 @@
 	]);
 </script>
 
-<svelte:head><title>{t.memo || t.id} · HCB Search</title></svelte:head>
+<Meta title={t.memo || t.id} index={false} />
 
 {#if t.deleted_at}
 	<p class="notice">HCB no longer lists this transaction. It was last seen {when(t.last_seen_at)} and marked removed {when(t.deleted_at)}.</p>

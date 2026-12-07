@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Meta from '#lib/components/Meta.svelte';
 	import SearchView from '#lib/components/SearchView.svelte';
 	import ModeSearch from '#lib/components/ModeSearch.svelte';
 	import FeedTable from '#lib/components/FeedTable.svelte';
@@ -18,9 +19,7 @@
 	const subject = $derived(data.home ? null : data.subject);
 	const subjectName = $derived(subject ? subjectTitle(subject) : null);
 	const title = $derived(
-		data.home
-			? 'HCB Search'
-			: [subjectName ?? q, data.mode !== 'transactions' && SEARCH_MODES[data.mode].label, 'HCB Search'].filter(Boolean).join(' · ')
+		data.home ? null : [subjectName ?? q, data.mode !== 'transactions' && SEARCH_MODES[data.mode].label].filter(Boolean).join(' · ')
 	);
 
 	const tabs = $derived.by(() => {
@@ -37,9 +36,8 @@
 	});
 </script>
 
-<svelte:head>
-	<title>{title}</title>
-</svelte:head>
+<!-- Result pages change with every search, so only the front page is listed. -->
+<Meta {title} description={data.home ? 'Search the public transactions of organizations on HCB.' : null} index={data.home} />
 
 {#if data.home}
 	<section class="hero">

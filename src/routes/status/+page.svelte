@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Meta from '#lib/components/Meta.svelte';
 	import { count } from '#lib/format.ts';
 	import Ago from '#lib/components/Ago.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
@@ -102,7 +103,7 @@
 	const mb = (bytes: number) => `${count(Math.round(bytes / 1048576))} MB`;
 </script>
 
-<svelte:head><title>Status · HCB Search</title></svelte:head>
+<Meta title="Status" index={false} />
 
 <PageHeader title="Status" {figures}>
 	{#snippet facts()}

@@ -1,0 +1,45 @@
+<script lang="ts">
+	// The page's <title> plus what search engines and link previews read. Addresses are made
+	// absolute from the site's origin (ORIGIN when the server sets it).
+	import { page } from '$app/state';
+
+	let {
+		title,
+		description = null,
+		image = '/og/site',
+		index = true
+	}: {
+		/** Without the site's name, which is added here. */
+		title?: string | null;
+		description?: string | null;
+		/** A path under /og. */
+		image?: string;
+		/** False for pages search engines shouldn't list. */
+		index?: boolean;
+	} = $props();
+
+	const SITE = 'HCB Search';
+	// Search results show about this much, so a longer one ends on a whole word.
+	const MAX = 200;
+	const clipped = $derived(
+		description && description.length > MAX ? description.slice(0, MAX).replace(/\s+\S*$/, '') + '…' : description
+	);
+	const full = $derived(title ? `${title} · ${SITE}` : SITE);
+	const origin = $derived(page.url.origin);
+	const canonical = $derived(origin + page.url.pathname);
+</script>
+
+<svelte:head>
+	<title>{full}</title>
+	{#if clipped}<meta name="description" content={clipped} />{/if}
+	{#if index}<link rel="canonical" href={canonical} />{:else}<meta name="robots" content="noindex" />{/if}
+	<meta property="og:site_name" content={SITE} />
+	<meta property="og:type" content="website" />
+	<meta property="og:title" content={title ?? SITE} />
+	{#if clipped}<meta property="og:description" content={clipped} />{/if}
+	<meta property="og:url" content={canonical} />
+	<meta property="og:image" content={origin + image} />
+	<meta property="og:image:width" content="1200" />
+	<meta property="og:image:height" content="630" />
+	<meta name="twitter:card" content="summary_large_image" />
+</svelte:head>

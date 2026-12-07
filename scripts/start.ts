@@ -12,6 +12,8 @@ if (!existsSync(server)) {
 }
 
 process.env.HOST ??= '127.0.0.1';
+// Full links (link previews, the sitemap) start with ORIGIN. Behind a proxy, set it to the public address.
+process.env.ORIGIN ??= `http://localhost:${process.env.PORT ?? 3000}`;
 await migrate();
 await import(server);
 if (process.env.WORKER !== '0') await startWorker();

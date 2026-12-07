@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Meta from '#lib/components/Meta.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import MonthChart from '#lib/components/MonthChart.svelte';
 	import SearchView from '#lib/components/SearchView.svelte';
@@ -22,7 +23,7 @@
 	const orgHref = (slug: string) => `/org/${slug}?q=${encodeURIComponent(filterToken(data.exact ? 'memo' : 'merchant', s.name))}`;
 </script>
 
-<svelte:head><title>{s.name} · HCB Search</title></svelte:head>
+<Meta title={s.name} description="Card swipes at {s.name} by organizations on HCB." image="/og/merchant/{encodeURIComponent(s.name)}" index={!data.exact} />
 
 <PageHeader title={s.name} crumbs={[{ href: '/merchants', label: 'Merchants' }]} {figures}>
 	{#snippet facts()}

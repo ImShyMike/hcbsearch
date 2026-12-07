@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Meta from '#lib/components/Meta.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
 	import SearchView from '#lib/components/SearchView.svelte';
@@ -27,7 +28,8 @@
 	);
 </script>
 
-<svelte:head><title>{name} · HCB Search</title></svelte:head>
+<!-- Shareable, but kept out of search engines so nobody is found by name. -->
+<Meta title={name} image="/og/user/{user.id}" index={false} />
 
 <PageHeader
 	title={name}

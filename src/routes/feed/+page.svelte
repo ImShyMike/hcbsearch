@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Meta from '#lib/components/Meta.svelte';
 	import { ACTIVITY_GROUPS, type ActivityGroup } from '#lib/activity.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
@@ -20,7 +21,7 @@
 	]);
 </script>
 
-<svelte:head><title>Feed · HCB Search</title></svelte:head>
+<Meta title="Feed" index={false} />
 
 <PageHeader title="Feed">
 	{#snippet facts()}What's happening in public organizations, newest first. HCB's activity history starts in May 2024.{/snippet}

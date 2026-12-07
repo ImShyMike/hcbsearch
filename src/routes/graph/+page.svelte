@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Meta from '#lib/components/Meta.svelte';
 	import { onMount, untrack } from 'svelte';
 	import {
 		forceCollide,
@@ -290,7 +291,7 @@
 	});
 </script>
 
-<svelte:head><title>Money between orgs · HCB Search</title></svelte:head>
+<Meta title="Money between orgs" description="Money that moved between organizations on HCB." />
 
 <div class="layout">
 	<aside>

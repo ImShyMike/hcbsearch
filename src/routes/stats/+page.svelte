@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Meta from '#lib/components/Meta.svelte';
 	import { typeIcon } from '#lib/icons.ts';
 	import { categoryLabel, count, date, money } from '#lib/format.ts';
 	import { filterToken } from '#lib/search/query.ts';
@@ -60,7 +61,7 @@
 	}
 </script>
 
-<svelte:head><title>Stats · HCB Search</title></svelte:head>
+<Meta title="Stats" description="Totals across organizations on HCB." />
 
 <PageHeader title="Stats" {figures}>
 	{#snippet facts()}Updated <Ago at={data.at} serverNow={data.at} />{/snippet}

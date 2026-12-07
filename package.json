@@ -18,7 +18,9 @@
     "worker": "bun crawler/worker.ts"
   },
   "dependencies": {
-    "postgres": "^4.1.1"
+    "@resvg/resvg-js": "^2.6.2",
+    "postgres": "^4.1.1",
+    "satori": "^0.64.2"
   },
   "devDependencies": {
     "@lucide/svelte": "^1.84.0",

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Meta from '#lib/components/Meta.svelte';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import Snowflake from '@lucide/svelte/icons/snowflake';
@@ -83,7 +84,7 @@
 	);
 </script>
 
-<svelte:head><title>{org.name} · HCB Search</title></svelte:head>
+<Meta title={org.name} description={org.description || `Public transactions of ${org.name} on HCB.`} image="/og/org/{org.slug}" />
 
 <PageHeader title={org.name} {crumbs} image={org.logo} {figures}>
 	{#snippet facts()}

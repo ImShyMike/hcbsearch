@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Meta from '#lib/components/Meta.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { count, date, merchantHref, money } from '#lib/format.ts';
 	let { data } = $props();
@@ -8,7 +9,7 @@
 	};
 </script>
 
-<svelte:head><title>Merchants · HCB Search</title></svelte:head>
+<Meta title="Merchants" description="Where organizations on HCB spend with their cards." />
 
 <PageHeader title="Merchants">
 	{#snippet facts()}

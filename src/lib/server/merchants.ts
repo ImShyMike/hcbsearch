@@ -121,15 +121,21 @@ async function spentPer(where: Fragment, unit: Unit) {
 	);
 }
 
+/** Totals for the card swipes at a merchant, or undefined when there are none. */
+export async function merchantSummary(name: string, exact = false) {
+	const [summary] = await sql<MerchantSummary[]>`
+		select mode() within group (order by ${exact ? sql`t.memo` : sql`t.merchant`}) as name, count(*)::int as swipes,
+			(-sum(t.amount_cents))::float8 as spent, count(distinct t.org_id)::int as orgs, min(t.date)::text as first
+		from transactions t where ${SWIPES} and ${atMerchant(name, exact)}
+		having count(*) > 0
+	`;
+	return summary;
+}
+
 export async function merchant(name: string, exact = false) {
 	const where = sql`${SWIPES} and ${atMerchant(name, exact)}`;
-	const [[summary], months, orgs, biggest, spellings] = await Promise.all([
-		sql<MerchantSummary[]>`
-			select mode() within group (order by ${exact ? sql`t.memo` : sql`t.merchant`}) as name, count(*)::int as swipes,
-				(-sum(t.amount_cents))::float8 as spent, count(distinct t.org_id)::int as orgs, min(t.date)::text as first
-			from transactions t where ${where}
-			having count(*) > 0
-		`,
+	const [summary, months, orgs, biggest, spellings] = await Promise.all([
+		merchantSummary(name, exact),
 		spentPer(where, 'month'),
 		sql<MerchantOrg[]>`
 			select o.slug, o.name, o.logo, count(*)::int as swipes, (-sum(t.amount_cents))::float8 as spent, max(t.date)::text as last
