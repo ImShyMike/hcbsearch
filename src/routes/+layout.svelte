@@ -10,11 +10,16 @@
 	import Moon from '@lucide/svelte/icons/moon';
 	import Sun from '@lucide/svelte/icons/sun';
 	import Monitor from '@lucide/svelte/icons/monitor';
-	import { THEMES, initTheme, isDark, setTheme, theme } from '#lib/theme.svelte.ts';
+	import { THEMES, initTheme, setTheme, theme } from '#lib/theme.svelte.ts';
 	let { data, children } = $props();
 
 	setLucideProps({ size: 16, strokeWidth: 1.75, class: 'icon' });
+	// The header button steps through the themes: system, light, dark, then system again.
 	const THEME_ICONS = { system: Monitor, light: Sun, dark: Moon };
+	const at = $derived(THEMES.findIndex((t) => t.value === theme.choice));
+	const current = $derived(THEMES[at]);
+	const next = $derived(THEMES[(at + 1) % THEMES.length]);
+	const ThemeIcon = $derived(THEME_ICONS[theme.choice]);
 
 	const links = [
 		{ href: '/feed', label: 'Feed' },
@@ -41,14 +46,8 @@
 			{/each}
 		</nav>
 		<CommandPalette />
-		<button
-			type="button"
-			class="flip"
-			aria-label={isDark() ? 'Switch to light theme' : 'Switch to dark theme'}
-			title={isDark() ? 'Light theme' : 'Dark theme'}
-			onclick={() => setTheme(isDark() ? 'light' : 'dark')}
-		>
-			{#if isDark()}<Sun size={16} />{:else}<Moon size={16} />{/if}
+		<button type="button" class="flip" aria-label="{current.label} theme, switch to {next.label}" title="{current.label} theme" onclick={() => setTheme(next.value)}>
+			<ThemeIcon size={16} />
 		</button>
 	</div>
 </header>
@@ -62,12 +61,6 @@
 	<div class="bar">
 		<span>Not affiliated with <a href="https://hcb.hackclub.com" rel="noopener" target="_blank">HCB<ExternalLink class="after" size={13} /></a>.</span>
 		<div class="end">
-			<div class="theme" role="group" aria-label="Theme">
-				{#each THEMES as t (t.value)}
-					{@const Icon = THEME_ICONS[t.value]}
-					<button type="button" aria-pressed={theme.choice === t.value} onclick={() => setTheme(t.value)}><Icon size={14} />{t.label}</button>
-				{/each}
-			</div>
 			<a href="/status">Status</a>
 		</div>
 	</div>
@@ -145,6 +138,10 @@
 		color: var(--muted);
 		cursor: pointer;
 	}
+	/* Icons carry a right margin for sitting before text; alone, it would pull this one off center. */
+	.flip :global(.icon) {
+		margin: 0;
+	}
 	.flip:hover {
 		color: var(--text);
 		background: var(--hover);
@@ -176,38 +173,6 @@
 		align-items: center;
 		gap: 1.5rem;
 	}
-	.theme {
-		display: inline-flex;
-		gap: 2px;
-		padding: 2px;
-		border: 1px solid var(--border-strong);
-		border-radius: 6px;
-	}
-	.theme button {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		font: inherit;
-		padding: 0.2rem 0.55rem;
-		border: 0;
-		border-radius: 4px;
-		background: none;
-		color: var(--muted);
-		cursor: pointer;
-	}
-	.theme button:hover {
-		color: var(--text);
-		background: var(--hover);
-	}
-	.theme button[aria-pressed='true'] {
-		color: var(--on-accent);
-		background: var(--accent);
-	}
-	@media (pointer: coarse) {
-		.theme button {
-			padding-block: 0.5rem;
-		}
-	}
 	@media (max-width: 720px) {
 		.bar {
 			gap: 0.9rem;
@@ -222,7 +187,7 @@
 			gap: 0.4rem;
 		}
 	}
-	/* Small phones: the footer's theme switch stands in for the button, and the links scroll before the page does. */
+	/* Small phones: the links scroll before the page does. */
 	@media (max-width: 480px) {
 		.bar {
 			gap: 0.75rem;
@@ -232,9 +197,6 @@
 			min-width: 0;
 			overflow-x: auto;
 			scrollbar-width: none;
-		}
-		header .flip {
-			display: none;
 		}
 	}
 </style>
