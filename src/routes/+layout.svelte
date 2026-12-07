@@ -61,6 +61,7 @@
 		border-bottom: 1px solid var(--border);
 	}
 	.bar {
+		box-sizing: border-box;
 		display: flex;
 		align-items: center;
 		gap: 1.25rem;
