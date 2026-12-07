@@ -6,7 +6,9 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { count } from '#lib/format.ts';
-	import { THEMES, initTheme, setTheme, theme } from '#lib/theme.svelte.ts';
+	import Moon from '@lucide/svelte/icons/moon';
+	import Sun from '@lucide/svelte/icons/sun';
+	import { THEMES, initTheme, isDark, setTheme, theme } from '#lib/theme.svelte.ts';
 	let { data, children } = $props();
 
 	setLucideProps({ size: 16, strokeWidth: 1.75, class: 'icon' });
@@ -30,6 +32,15 @@
 			{/each}
 		</nav>
 		<CommandPalette />
+		<button
+			type="button"
+			class="flip"
+			aria-label={isDark() ? 'Switch to light theme' : 'Switch to dark theme'}
+			title={isDark() ? 'Light theme' : 'Dark theme'}
+			onclick={() => setTheme(isDark() ? 'light' : 'dark')}
+		>
+			{#if isDark()}<Sun size={16} />{:else}<Moon size={16} />{/if}
+		</button>
 	</div>
 </header>
 {#if data.stale.length}
@@ -109,6 +120,24 @@
 	}
 	nav a:hover {
 		color: var(--text);
+	}
+	.flip {
+		display: grid;
+		place-items: center;
+		flex-shrink: 0;
+		width: 2rem;
+		height: 2rem;
+		margin-left: -0.75rem;
+		padding: 0;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.flip:hover {
+		color: var(--text);
+		background: var(--hover);
 	}
 	nav a[aria-current='page'] {
 		color: var(--text);

@@ -356,8 +356,19 @@
 			display: flex;
 			flex-wrap: wrap;
 			column-gap: 0.75rem;
-			padding: 0.55rem 0;
+			margin: 0 -0.5rem;
+			padding: 0.55rem 0.5rem;
 			border-bottom: 1px solid var(--border);
+		}
+		/* The cells drop their backgrounds here, so the row carries the tint. */
+		.txns tbody tr:global(.tone-in) {
+			background: var(--row-in);
+		}
+		.txns tbody tr:global(.tone-out) {
+			background: var(--row-out);
+		}
+		.txns tbody tr:global(.tone-wait) {
+			background: var(--row-wait);
 		}
 		.txns tbody tr::after {
 			content: '';
