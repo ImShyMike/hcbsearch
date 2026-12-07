@@ -17,6 +17,7 @@ import {
 import {
 	PAYMENT_TXN_TYPES,
 	linkGrantCards,
+	linkGrantReturns,
 	linkTransfers,
 	retryDeadlock,
 	storeCardGrants,
@@ -709,7 +710,7 @@ export async function enqueue(kind: JobKind, orgId: string, priority: number, si
 	`;
 }
 
-export { linkGrantCards, linkTransfers, limiter };
+export { linkGrantCards, linkGrantReturns, linkTransfers, limiter };
 
 // ---------------------------------------------------------------- gate 1
 

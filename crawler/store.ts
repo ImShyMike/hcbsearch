@@ -454,6 +454,44 @@ export async function storeCardGrants(orgId: string, rows: CardGrantRow[]) {
 }
 
 /**
+ * Pairs canceled grants with the ledger transfer that returned their money. The
+ * grant's spending page lists the return ("Returning canceled grant to <name>")
+ * with its amount and time; the ledger row has the same memo and amount, dated
+ * that day or soon after. Local only, no HCB requests.
+ */
+export async function linkGrantReturns(grantIds: string[] | null = null) {
+	const items = await sql<{ grant_id: string; org_id: string; at: Date; amount_cents: string; memo: string }[]>`
+		select i.grant_id, g.org_id, i.at, i.amount_cents, i.memo
+		from card_grant_items i join card_grants g on g.id = i.grant_id
+		where i.kind = 'Card grant' and i.memo ilike 'Returning canceled grant%' and g.return_txn_id is null
+			${grantIds ? sql`and g.id = any(${grantIds})` : sql``}
+	`;
+	if (!items.length) return 0;
+	const orgIds = [...new Set(items.map((i) => i.org_id))];
+	const txns = await sql<{ id: string; org_id: string; date: Date; amount_cents: string; memo: string }[]>`
+		select t.id, t.org_id, t.date, t.amount_cents, t.memo from transactions t
+		where t.org_id = any(${orgIds}) and t.source = 'ledger' and t.deleted_at is null and t.amount_cents > 0
+			and t.memo ilike 'Returning canceled grant%'
+			and not exists (select 1 from card_grants g where g.return_txn_id = t.id)
+	`;
+	let linked = 0;
+	for (const orgId of orgIds) {
+		const its = items.filter((i) => i.org_id === orgId);
+		const cands = txns.filter((t) => t.org_id === orgId);
+		if (!cands.length) continue;
+		// The page lists the return as money leaving the grant, so its amount is negative there.
+		const pairs = pairByTime(
+			its.map((i) => ({ at: i.at.getTime(), amount: -Number(i.amount_cents), name: i.memo })),
+			cands.map((t) => ({ id: t.id, at: t.date.getTime(), amount: Number(t.amount_cents), text: t.memo })),
+			{ before: DAY, after: 3 * DAY, requireName: true }
+		);
+		for (const [i, id] of pairs) await sql`update card_grants set return_txn_id = ${id} where id = ${its[i].grant_id}`;
+		linked += pairs.size;
+	}
+	return linked;
+}
+
+/**
  * Replaces a grant's spending rows and pairs its card charges with the feed
  * swipes we already have (same amount and merchant, within 5 days: the feed
  * shows when a charge was authorized, the grant page when it settled).
@@ -477,7 +515,7 @@ export async function storeGrantItems(grant: { id: string; org_id: string; balan
 		{ before: 5 * DAY, after: DAY, requireName: true }
 	);
 	for (const [i, id] of pairs) charges[i].txn_id = id;
-	return sql.begin(async (tx) => {
+	const result = await sql.begin(async (tx) => {
 		await tx`delete from card_grant_items where grant_id = ${grant.id}`;
 		for (let i = 0; i < rows.length; i += 1000) await tx`insert into card_grant_items ${tx(rows.slice(i, i + 1000))}`;
 		// The page's receipt and comment counts are current; the feed's are from the moment of the swipe.
@@ -495,6 +533,8 @@ export async function storeGrantItems(grant: { id: string; org_id: string; balan
 		`;
 		return { items: rows.length, charges: charges.length, matched: pairs.size };
 	});
+	await linkGrantReturns([grant.id]);
+	return result;
 }
 
 /**

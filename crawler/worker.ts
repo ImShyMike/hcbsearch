@@ -50,6 +50,7 @@ import {
 	discover,
 	enqueue,
 	linkGrantCards,
+	linkGrantReturns,
 	linkTransfers,
 	pool,
 	refreshUnlistedOrgs,
@@ -460,7 +461,8 @@ const schedules: Schedule[] = [
 		async run() {
 			if (!needsLink) return 'nothing new';
 			needsLink = false;
-			return `${await linkTransfers()} transfer sides linked`;
+			const sides = await linkTransfers();
+			return `${sides} transfer sides linked, ${await linkGrantReturns()} canceled grants paired with their return`;
 		}
 	}
 ];

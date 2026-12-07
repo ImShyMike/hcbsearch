@@ -9,7 +9,7 @@
 
 import { sql } from '../src/lib/server/db';
 import { limiter, startRequestLog } from './hcb';
-import { crawlOrgFull, crawlOrgList, crawlOrgObjects, discover, gateReport, linkTransfers, pool } from './tasks';
+import { crawlOrgFull, crawlOrgList, crawlOrgObjects, discover, gateReport, linkGrantReturns, linkTransfers, pool } from './tasks';
 
 async function findOrgs(refs: string[]) {
 	const orgs = await sql<{ id: string; slug: string }[]>`
@@ -47,7 +47,7 @@ try {
 	else if (cmd === 'txns') await crawlTxns(args);
 	else if (cmd === 'objects') await crawlObjects(args);
 	else if (cmd === 'discover') console.log(await discover(Number(args[0] ?? 60)));
-	else if (cmd === 'link') console.log(`linked ${await linkTransfers()} transfer sides`);
+	else if (cmd === 'link') console.log(`linked ${await linkTransfers()} transfer sides, ${await linkGrantReturns()} canceled grant returns`);
 	else if (cmd === 'check') {
 		const r = await gateReport();
 		for (const p of r.problems) console.log(p);
