@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Money per month: a balance line when the months carry one, and bars for money in (up) and out (down).
+	// The part of money in from monthly donations sits at the bottom of each in bar.
 	// With nothing coming in, the out bars stand up from the baseline on their own.
 	import { money } from '#lib/format.ts';
 	import type { Month } from '#lib/months.ts';
@@ -8,8 +9,9 @@
 		months,
 		href,
 		outLabel = 'Money out',
-		inLabel = 'Money in'
-	}: { months: Month[]; href?: (month: string) => string; outLabel?: string; inLabel?: string } = $props();
+		inLabel = 'Money in',
+		recurringLabel = 'Monthly donations'
+	}: { months: Month[]; href?: (month: string) => string; outLabel?: string; inLabel?: string; recurringLabel?: string } = $props();
 
 	const BAL_H = 96;
 	const BAR_H = 84;
@@ -22,6 +24,7 @@
 
 	const hasBalance = $derived(months.some((m) => m.balance !== undefined));
 	const hasIn = $derived(months.some((m) => m.inflow > 0));
+	const hasRecurring = $derived(months.some((m) => (m.recurring ?? 0) > 0));
 	const top = $derived(hasBalance ? BAL_H + GAP : 0);
 	// The year labels go under the out bars' size label when the bars hang below the baseline.
 	const yearY = $derived(top + BAR_H + (hasIn ? 30 : 15));
@@ -97,6 +100,7 @@
 	<div class="legend" aria-hidden="true">
 		{#if hasBalance}<span><i class="key line"></i>Balance</span>{/if}
 		{#if hasIn}<span><i class="key in"></i>{inLabel}</span>{/if}
+		{#if hasRecurring}<span><i class="key rec"></i>{recurringLabel}</span>{/if}
 		<span><i class="key out"></i>{outLabel}</span>
 	</div>
 {/if}
@@ -125,7 +129,13 @@
 			<text class="tick" x="0" y={zero - (hasIn ? inMax : outMax) * scale - 4}>{short(hasIn ? inMax : outMax)}</text>
 			{#each months as m, i (m.month)}
 				{#if hasIn && m.inflow > 0}
-					<rect class="in" x={i * band + gap / 2} y={zero - m.inflow * scale} width={bw} height={Math.max(1, m.inflow * scale)} rx={Math.min(2, bw / 2)} />
+					{@const rec = Math.min(m.recurring ?? 0, m.inflow) * scale}
+					{#if !rec || m.inflow * scale - rec >= 2}
+						<rect class="in" x={i * band + gap / 2} y={zero - m.inflow * scale} width={bw} height={Math.max(1, m.inflow * scale - (rec ? rec + 1 : 0))} rx={Math.min(2, bw / 2)} />
+					{/if}
+					{#if rec > 0}
+						<rect class="rec" x={i * band + gap / 2} y={zero - rec} width={bw} height={rec} />
+					{/if}
 				{/if}
 				{#if m.outflow > 0}
 					{#if hasIn}
@@ -160,6 +170,7 @@
 		<div class="tip" style="left: {tipLeft}px">
 			<strong>{monthLabel(tip.month)}</strong>
 			{#if hasIn}<span><i class="key in"></i>{inLabel} {money(tip.inflow)}</span>{/if}
+			{#if hasRecurring}<span><i class="key rec"></i>{recurringLabel} {money(tip.recurring ?? 0)}</span>{/if}
 			<span><i class="key out"></i>{outLabel} {money(tip.outflow)}</span>
 			{#if tip.balance !== undefined}<span><i class="key line"></i>Balance {money(tip.balance)}</span>{/if}
 		</div>
@@ -172,6 +183,7 @@
 			<tr>
 				<th>Month</th>
 				{#if hasIn}<th>{inLabel}</th>{/if}
+				{#if hasRecurring}<th>{recurringLabel}</th>{/if}
 				<th>{outLabel}</th>
 				{#if hasBalance}<th>Balance at the end</th>{/if}
 			</tr>
@@ -182,6 +194,7 @@
 					<tr>
 						<td>{monthLabel(m.month)}</td>
 						{#if hasIn}<td>{money(m.inflow)}</td>{/if}
+						{#if hasRecurring}<td>{money(m.recurring ?? 0)}</td>{/if}
 						<td>{money(m.outflow)}</td>
 						{#if hasBalance}<td>{money(m.balance ?? 0)}</td>{/if}
 					</tr>
@@ -214,6 +227,9 @@
 	}
 	.key.in {
 		background: var(--accent-ink);
+	}
+	.key.rec {
+		background: var(--chart-recurring);
 	}
 	.key.out {
 		background: var(--chart-out);
@@ -262,6 +278,9 @@
 	}
 	rect.in {
 		fill: var(--accent-ink);
+	}
+	rect.rec {
+		fill: var(--chart-recurring);
 	}
 	rect.out {
 		fill: var(--chart-out);

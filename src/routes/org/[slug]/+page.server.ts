@@ -48,7 +48,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 
 	const tab = ORG_TABS.find((t) => t === url.searchParams.get('tab')) ?? 'transactions';
 
-	const [members, result, records, grants, payments, activity, [parent], children, [{ txns }], months] = await Promise.all([
+	const [members, result, records, grants, payments, activity, [parent], children, [{ txns }], months, [{ monthly }]] = await Promise.all([
 		sql<{ id: string; full_name: string | null; photo: string | null; admin: boolean | null; auditor: boolean | null }[]>`
 			select u.id, u.full_name, u.photo, u.admin, u.auditor from org_members m join users u on u.id = m.user_id
 			where m.org_id = ${org.id} order by u.full_name
@@ -68,13 +68,20 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		sql<{ txns: number }[]>`
 			select count(*)::int as txns from transactions t where t.org_id = ${org.id} and t.deleted_at is null and not t.ledger_dup
 		`,
-		tab === 'transactions' ? orgMonths(org.id) : []
+		tab === 'transactions' ? orgMonths(org.id) : [],
+		// HCB's recurring donations come once a month, so the last 30 days hold about one per donor.
+		sql<{ monthly: number }[]>`
+			select count(*)::int as monthly from objects
+			where org_id = ${org.id} and kind = 'donation' and (raw->>'recurring')::boolean and status <> 'refunded'
+				and deleted_at is null and happened_at > now() - interval '30 days'
+		`
 	]);
 
 	return {
 		org,
 		tab,
 		txns,
+		monthly,
 		members: [...members],
 		result,
 		...records,

@@ -181,7 +181,7 @@
 								<td class="memo">
 									<I /><a href="/txn/{r.id}">{r.memo || '(no memo)'}</a>
 									<div class="meta">
-										{r.deleted ? 'removed from HCB, ' : ''}{r.feed ? 'from the activity feed, ' : ''}{r.canceled ? 'canceled grant, ' : ''}{typeLabel(r.type)}{#if r.pending}, pending{/if}{#if r.beneficiary}, to {r.beneficiary}{/if}{#if r.donor}, from {r.donor}{/if}{#if r.tags.length}, tagged {r.tags.join(', ')}{/if}{#if r.category_slug && r.category_label}, <a href={filterHref('category', r.category_slug)}>{r.category_label}</a>{/if}{#if r.receipt_count}, {r.receipt_count} {r.receipt_count === 1 ? 'receipt' : 'receipts'}{/if}{#if r.comment_count}, {r.comment_count} {r.comment_count === 1 ? 'comment' : 'comments'}{/if}
+										{r.deleted ? 'removed from HCB, ' : ''}{r.feed ? 'from the activity feed, ' : ''}{r.canceled ? 'canceled grant, ' : ''}{typeLabel(r.type)}{#if r.recurring}, monthly{/if}{#if r.pending}, pending{/if}{#if r.beneficiary}, to {r.beneficiary}{/if}{#if r.donor}, from {r.donor}{/if}{#if r.tags.length}, tagged {r.tags.join(', ')}{/if}{#if r.category_slug && r.category_label}, <a href={filterHref('category', r.category_slug)}>{r.category_label}</a>{/if}{#if r.receipt_count}, {r.receipt_count} {r.receipt_count === 1 ? 'receipt' : 'receipts'}{/if}{#if r.comment_count}, {r.comment_count} {r.comment_count === 1 ? 'comment' : 'comments'}{/if}
 									</div>
 								</td>
 								{#if !hide.includes('user')}

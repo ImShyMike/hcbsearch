@@ -5,6 +5,8 @@ export interface Month {
 	month: string;
 	inflow: number;
 	outflow: number;
+	/** Part of the inflow that came from monthly donations, when known. */
+	recurring?: number;
 	/** At the end of the month, when known. */
 	balance?: number;
 }
@@ -15,14 +17,14 @@ const next = (m: string) => {
 };
 
 /** Every month from the first row's to `end`, with empty months as zeros. */
-export function fillMonths(rows: { month: string; inflow: number; outflow: number }[], end: string): Month[] {
+export function fillMonths(rows: { month: string; inflow: number; outflow: number; recurring?: number }[], end: string): Month[] {
 	if (!rows.length) return [];
 	const byMonth = new Map(rows.map((r) => [r.month, r]));
 	const last = rows.reduce((a, r) => (r.month > a ? r.month : a), end);
 	const out: Month[] = [];
 	for (let m = rows.reduce((a, r) => (r.month < a ? r.month : a), rows[0].month); m <= last; m = next(m)) {
 		const r = byMonth.get(m);
-		out.push({ month: m, inflow: r?.inflow ?? 0, outflow: r?.outflow ?? 0 });
+		out.push({ month: m, inflow: r?.inflow ?? 0, outflow: r?.outflow ?? 0, ...(rows[0].recurring !== undefined && { recurring: r?.recurring ?? 0 }) });
 	}
 	return out;
 }

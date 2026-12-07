@@ -1,6 +1,7 @@
 // Records from HCB's per-org endpoints (objects) and the activity feed.
 import { sql } from './db.ts';
 import { fillMonths } from '../months.ts';
+import { RECURRING } from './search.ts';
 
 export interface RecordRow {
 	id: string;
@@ -175,10 +176,11 @@ export async function orgPayments(orgId: string) {
 
 /** Money in and out of an org per month, from its ledger. */
 export async function orgMonths(orgId: string) {
-	const rows = await sql<{ month: string; inflow: number; outflow: number }[]>`
+	const rows = await sql<{ month: string; inflow: number; outflow: number; recurring: number }[]>`
 		select to_char(t.date, 'YYYY-MM') as month,
 			coalesce(sum(t.amount_cents) filter (where t.amount_cents > 0), 0)::float8 as inflow,
-			coalesce(-sum(t.amount_cents) filter (where t.amount_cents < 0), 0)::float8 as outflow
+			coalesce(-sum(t.amount_cents) filter (where t.amount_cents < 0), 0)::float8 as outflow,
+			coalesce(sum(t.amount_cents) filter (where t.amount_cents > 0 and t.type = 'donation' and ${RECURRING}), 0)::float8 as recurring
 		from transactions t
 		where t.org_id = ${orgId} and t.source = 'ledger' and t.deleted_at is null and t.date is not null
 		group by 1 order by 1

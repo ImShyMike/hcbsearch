@@ -23,7 +23,8 @@
 			org.balance_cents !== null && { label: 'Balance', value: money(org.balance_cents) },
 			org.total_raised_cents !== null && { label: 'Raised', value: money(org.total_raised_cents) },
 			// Money on its way in that hasn't landed in the balance yet. Zero for almost every org.
-			!!org.incoming_balance_cents && { label: 'Incoming', value: money(org.incoming_balance_cents) }
+			!!org.incoming_balance_cents && { label: 'Incoming', value: money(org.incoming_balance_cents) },
+			data.monthly > 0 && { label: 'Monthly donors', value: count(data.monthly), href: `/org/${org.slug}?q=is:recurring` }
 		].filter((f) => f !== false)
 	);
 	const tabHref = (tab: string) => (tab === 'transactions' ? `/org/${org.slug}` : `/org/${org.slug}?tab=${tab}`);

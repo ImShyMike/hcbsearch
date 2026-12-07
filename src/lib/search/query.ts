@@ -96,7 +96,7 @@ export function parseQuery(input: string): ParsedQuery {
 	return out;
 }
 
-export const IS_VALUES = ['pending', 'settled', 'income', 'expense', 'anonymous', 'deleted', 'feed', 'canceled', 'missing-receipt'];
+export const IS_VALUES = ['pending', 'settled', 'income', 'expense', 'anonymous', 'deleted', 'feed', 'canceled', 'missing-receipt', 'recurring'];
 /** First word of HCB's card grant status: "Converted to reimbursement" is `converted`. */
 export const GRANT_STATUSES = ['active', 'invited', 'returned', 'expired', 'converted', 'frozen', 'fraudulent'];
 const HAS_VALUES = ['receipt', 'receipts', 'comment', 'comments', 'tag', 'tags'];

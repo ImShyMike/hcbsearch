@@ -16,6 +16,9 @@ export const isSortKey = (s: string | null): s is SortKey => s !== null && s in 
 
 // Positive filters with these keys are OR'd together (`type:donation type:invoice`).
 // Everything else is AND'd.
+// HCB marks monthly donations on its donation records, not on the transaction.
+export const RECURRING = sql`exists (select 1 from objects d where d.txn_id = t.id and d.kind = 'donation' and (d.raw->>'recurring')::boolean)`;
+
 const OR_KEYS: FilterKey[] = ['org', 'user', 'type', 'to', 'from', 'tag', 'category', 'grant', 'grant-status', 'card', 'memo', 'merchant'];
 
 const like = (s: string) => `%${s.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
@@ -85,6 +88,8 @@ function filterCondition(f: Filter): Fragment {
 					return sql`t.anonymous`;
 				case 'deleted':
 					return sql`t.deleted_at is not null`;
+				case 'recurring':
+					return sql`t.type = 'donation' and ${RECURRING}`;
 				case 'missing-receipt':
 					return sql`t.receipts_missing`;
 				case 'feed':
@@ -182,6 +187,8 @@ export interface ResultRow {
 	feed: boolean;
 	/** Funds or returns a card grant that was canceled. */
 	canceled: boolean;
+	/** A monthly donation. */
+	recurring: boolean;
 	occurred_at: Date | null;
 	org_id: string;
 	org_slug: string;
@@ -214,6 +221,7 @@ export async function search(params: SearchParams, scope: Fragment[] = []) {
 				t.deleted_at is not null as deleted, t.source = 'feed' as feed,
 				(t.type = 'card_grant' and exists (select 1 from card_grants g where g.funding_txn_id = t.id and g.return_txn_id is not null))
 					or (t.type = 'transfer' and exists (select 1 from card_grants g where g.return_txn_id = t.id)) as canceled,
+				t.type = 'donation' and ${RECURRING} as recurring,
 				t.occurred_at, t.org_id, o.slug as org_slug, o.name as org_name
 			from ${from} where ${where}
 			order by ${order}
