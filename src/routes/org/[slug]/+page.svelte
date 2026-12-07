@@ -80,6 +80,7 @@
 				<a href="/user/{m.id}">
 					{#if m.photo}<img src={m.photo} alt="" width="24" height="24" loading="lazy" />{/if}{m.full_name ?? m.id}
 				</a>
+				{#if m.admin}<span class="badge">HCB admin</span>{:else if m.auditor}<span class="badge">HCB auditor</span>{/if}
 			</li>
 		{/each}
 	</ul>
@@ -88,7 +89,13 @@
 	<ActivityList rows={data.activity} show={['user', 'txn']} />
 {:else if data.tab === 'suborgs'}
 	<ul class="names">
-		{#each data.children as c (c.slug)}<li><a href="/org/{c.slug}">{c.name}</a></li>{/each}
+		{#each data.children as c (c.slug)}
+			<li>
+				<a href="/org/{c.slug}">
+					{#if c.logo}<img class="logo" src={c.logo} alt="" width="24" height="24" loading="lazy" />{:else}<span class="logo" aria-hidden="true">{c.name.charAt(0)}</span>{/if}{c.name}
+				</a>
+			</li>
+		{/each}
 	</ul>
 {:else if data.tab === 'records'}
 	<p class="muted">Transfers, invoices and other HCB records with no matching transaction, such as canceled or unpaid ones.</p>
@@ -119,14 +126,36 @@
 		break-inside: avoid;
 		border-bottom: 1px solid var(--border);
 	}
+	.names li:has(.badge) {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+	}
 	.names a {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
+		min-width: 0;
 	}
 	.names img {
 		flex-shrink: 0;
 		border-radius: 50%;
 		object-fit: cover;
+	}
+	.names .logo {
+		border-radius: 5px;
+	}
+	.names span.logo {
+		display: grid;
+		place-items: center;
+		flex-shrink: 0;
+		box-sizing: border-box;
+		width: 24px;
+		height: 24px;
+		border: 1px solid var(--border-strong);
+		color: var(--muted);
+		font-size: var(--fs-xs);
+		font-weight: 600;
 	}
 </style>

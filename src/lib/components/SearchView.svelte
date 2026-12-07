@@ -7,7 +7,7 @@
 	import { typeIcon } from '#lib/icons.ts';
 	import type { SearchResult } from '#lib/server/search.ts';
 	import { addFilter, filterTokens, tokenize, withoutToken, type FilterKey } from '#lib/search/query.ts';
-	import { count, date, money, signedMoney, typeLabel } from '#lib/format.ts';
+	import { count, date, money, signedMoney, txnClass, typeLabel } from '#lib/format.ts';
 	import SyntaxHelp from './SyntaxHelp.svelte';
 	import LocalTime from './LocalTime.svelte';
 
@@ -172,7 +172,7 @@
 					<tbody>
 						{#each result.rows as r (r.id)}
 							{@const I = typeIcon(r.type)}
-							<tr>
+							<tr class={txnClass(r)}>
 								<td class="date">
 									{date(r.date)}
 									{#if sameDay(r)}<span class="time"><LocalTime at={r.occurred_at!} /></span>{/if}

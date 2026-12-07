@@ -14,6 +14,7 @@
 		image = null,
 		round = false,
 		figures = [],
+		badge = null,
 		facts,
 		children
 	}: {
@@ -22,6 +23,7 @@
 		image?: string | null;
 		round?: boolean;
 		figures?: Figure[];
+		badge?: string | null;
 		facts?: Snippet;
 		children?: Snippet;
 	} = $props();
@@ -36,6 +38,7 @@
 	<div class="title">
 		{#if image}<img src={image} alt="" width="48" height="48" class:round />{/if}
 		<h1>{title}</h1>
+		{#if badge}<span class="badge">{badge}</span>{/if}
 	</div>
 	{#if facts}<div class="facts">{@render facts()}</div>{/if}
 	{#if figures.length}

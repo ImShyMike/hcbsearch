@@ -3,7 +3,7 @@
 	import { activityIcon } from '#lib/icons.ts';
 	import { activityLabel } from '#lib/activity.ts';
 	import type { FeedRow } from '#lib/server/feed.ts';
-	import { signedMoney } from '#lib/format.ts';
+	import { signedMoney, txnClass } from '#lib/format.ts';
 	import LocalTime from './LocalTime.svelte';
 
 	let { rows }: { rows: FeedRow[] } = $props();
@@ -18,7 +18,7 @@
 			{#each rows as a (a.id)}
 				{@const I = activityIcon(a.key)}
 				{@const href = a.txn_id ? `/txn/${a.txn_id}` : a.org_slug ? `/org/${a.org_slug}` : null}
-				<tr>
+				<tr class={txnClass(a)}>
 					<td class="date"><LocalTime at={a.created_at} withDate /></td>
 					<td class="event">
 						<I />{#if href}<a {href}>{activityLabel(a.key)}</a>{:else}{activityLabel(a.key)}{/if}
