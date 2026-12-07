@@ -8,6 +8,7 @@
 	const day = (d: Date) => date(new Date(d).toISOString().slice(0, 10));
 </script>
 
+<div class="scroll">
 <table>
 	<thead>
 		<tr>
@@ -38,39 +39,13 @@
 		{/each}
 	</tbody>
 </table>
+</div>
 
 <style>
-	table {
-		width: 100%;
-		border-collapse: collapse;
-		margin: 0.5rem 0 0;
-	}
-	th {
-		text-align: left;
-		font-size: 0.8rem;
+	.what {
 		font-weight: 600;
-		border-bottom: 1px solid var(--border-strong);
-		padding: 0.35rem 0.5rem;
-	}
-	td {
-		border-bottom: 1px solid var(--border);
-		padding: 0.4rem 0.5rem;
-		vertical-align: top;
-	}
-	.date {
-		white-space: nowrap;
-		color: var(--muted);
-	}
-	.meta {
-		font-size: 0.85rem;
-		color: var(--muted);
 	}
 	.meta a {
-		color: inherit;
 		margin-right: 0.4rem;
-	}
-	.num {
-		text-align: right;
-		white-space: nowrap;
 	}
 </style>

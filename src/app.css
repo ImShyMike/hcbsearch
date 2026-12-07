@@ -1,58 +1,68 @@
+/* The design system lives in PLAN.md ("Design system"). Components use these
+   tokens and shared classes instead of restyling tables, links or inputs. */
+
 :root {
 	--text: #1f2328;
 	--muted: #59636e;
 	--border: #e5e8eb;
 	--border-strong: #d1d9e0;
+	--bg: #fbfbfc;
+	--surface: #ffffff;
 	--accent: #d7baff;
 	--accent-ink: #3f0a87;
+	--hover: #f5effd;
 	--green: #1a7f37;
+	--warn-bg: #fff8e1;
+	--warn-border: #ecd58a;
+
+	--fs-xs: 0.8rem;
+	--fs-sm: 0.867rem;
+	--fs-md: 1rem;
+	--fs-lg: 1.2rem;
+	--fs-xl: 1.6rem;
+
+	--width: 1160px;
+
 	color: var(--text);
-	background: #fbfbfc;
+	background: var(--bg);
 	font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
 	font-size: 15px;
 	line-height: 1.45;
+	accent-color: var(--accent-ink);
 }
 
 body {
 	margin: 0;
 }
 
-header {
-	display: flex;
-	align-items: baseline;
-	gap: 1rem;
-	padding: 0.9rem 1.5rem;
-	border-bottom: 1px solid var(--border);
-	background: white;
+::selection {
+	background: var(--accent);
+	color: var(--accent-ink);
 }
 
-header .name {
-	font-weight: 700;
-	font-size: 1.05rem;
-	color: var(--text);
-	text-decoration: none;
-}
+/* ---------------------------------------------------------------- type */
 
-header .status {
-	font-size: 0.85rem;
-	color: var(--muted);
-}
-
-header .note {
-	margin-right: auto;
-	color: var(--muted);
-	font-size: 0.85rem;
-}
-
-/* Same-width digits, so amounts line up in number columns. */
-.num {
-	font-variant-numeric: tabular-nums;
-}
-
-/* Long headings break into even lines, and paragraphs avoid a lonely last word. */
 h1,
-h2 {
+h2,
+h3 {
+	font-weight: 600;
+	line-height: 1.25;
 	text-wrap: balance;
+}
+
+h1 {
+	font-size: var(--fs-xl);
+	margin: 0;
+}
+
+h2 {
+	font-size: var(--fs-lg);
+	margin: 2rem 0 0.75rem;
+}
+
+h3 {
+	font-size: var(--fs-md);
+	margin: 1.5rem 0 0.5rem;
 }
 
 p,
@@ -60,6 +70,57 @@ li,
 dd {
 	text-wrap: pretty;
 }
+
+code {
+	font-size: 0.9em;
+}
+
+strong {
+	font-weight: 600;
+}
+
+.muted {
+	color: var(--muted);
+}
+
+.meta {
+	font-size: var(--fs-sm);
+	color: var(--muted);
+	margin-top: 0.1rem;
+}
+
+.income {
+	color: var(--green);
+}
+
+/* Same-width digits, so amounts line up in number columns. */
+.num {
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+	white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- links and focus */
+
+a {
+	color: var(--accent-ink);
+	text-decoration: none;
+	text-underline-offset: 0.15em;
+}
+
+a:hover,
+p a,
+dd a {
+	text-decoration: underline;
+}
+
+:focus-visible {
+	outline: 2px solid var(--accent-ink);
+	outline-offset: 2px;
+	border-radius: 2px;
+}
+
+/* ---------------------------------------------------------------- icons */
 
 /* Lucide icons, set up in the root layout: muted, sitting on the text's baseline. */
 .icon {
@@ -79,20 +140,131 @@ button .icon,
 	color: inherit;
 }
 
-.stale {
-	margin: 0;
-	padding: 0.4rem 1.5rem;
-	font-size: 0.85rem;
-	background: #fff8e1;
-	border-bottom: 1px solid #ecd58a;
-}
+/* ---------------------------------------------------------------- page frame */
 
 main {
-	max-width: 1280px;
+	max-width: var(--width);
 	margin: 0 auto;
-	padding: 1.25rem 1.5rem 3rem;
+	padding: 1.5rem 1.5rem 3rem;
 }
 
-a {
+main.wide {
+	max-width: none;
+}
+
+.notice {
+	margin: 0 0 1rem;
+	padding: 0.5rem 0.75rem;
+	background: var(--warn-bg);
+	border: 1px solid var(--warn-border);
+	border-radius: 6px;
+}
+
+/* ---------------------------------------------------------------- search box */
+
+.searchbar {
+	display: flex;
+	gap: 0.5rem;
+}
+
+.searchbar input {
+	flex: 1;
+	min-width: 0;
+	font: inherit;
+	font-size: var(--fs-md);
+	padding: 0.55rem 0.75rem;
+	border: 1px solid var(--border-strong);
+	border-radius: 6px;
+	background: var(--surface);
+	color: var(--text);
+}
+
+.searchbar input:focus {
+	outline: none;
+	border-color: var(--accent-ink);
+	box-shadow: 0 0 0 3px var(--accent);
+}
+
+.button {
+	font: inherit;
+	font-weight: 600;
+	padding: 0.55rem 1.1rem;
+	border: 1px solid var(--accent-ink);
+	border-radius: 6px;
+	background: var(--accent);
 	color: var(--accent-ink);
+	cursor: pointer;
+}
+
+.button:hover {
+	background: #cba6ff;
+}
+
+/* ---------------------------------------------------------------- tables */
+
+.scroll {
+	overflow-x: auto;
+}
+
+table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+th {
+	text-align: left;
+	font-size: var(--fs-xs);
+	font-weight: 600;
+	color: var(--muted);
+	border-bottom: 1px solid var(--border-strong);
+	padding: 0.4rem 0.6rem;
+	white-space: nowrap;
+}
+
+th a {
+	color: inherit;
+}
+
+/* Rows are full of links, so they read as text and only show up on hover. */
+td a {
+	color: var(--text);
+}
+
+td a:hover {
+	color: var(--accent-ink);
+}
+
+td .meta a {
+	color: inherit;
+}
+
+td {
+	border-bottom: 1px solid var(--border);
+	padding: 0.5rem 0.6rem;
+	vertical-align: top;
+}
+
+tbody tr:hover td {
+	background: var(--hover);
+}
+
+td.date {
+	white-space: nowrap;
+	color: var(--muted);
+	font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- pager and empty states */
+
+.pager {
+	display: flex;
+	gap: 1.25rem;
+	justify-content: center;
+	margin: 1.5rem 0;
+	color: var(--muted);
+}
+
+.empty {
+	color: var(--muted);
+	padding: 2rem 0;
 }

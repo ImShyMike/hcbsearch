@@ -12,7 +12,8 @@ export const date = (d: string | null) => (d ? dateFmt.format(new Date(d + 'T00:
 
 export const count = (n: number) => n.toLocaleString('en-US');
 
-export const typeLabel = (t: string | null) => (t ?? 'unknown').replace(/_/g, ' ');
+const TYPE_LABELS: Record<string, string> = { card_charge: 'card swipe', card_force_capture: 'card swipe', hcb_fee: 'HCB fee', ach_transfer: 'ACH transfer' };
+export const typeLabel = (t: string | null) => (t && TYPE_LABELS[t]) ?? (t ?? 'unknown').replace(/_/g, ' ');
 
 /** HCB's own page for a transaction. Needs an HCB sign-in. */
 export const hcbTxnUrl = (id: string) => `https://hcb.hackclub.com/hcb/${id.replace(/^txn_/, '')}`;

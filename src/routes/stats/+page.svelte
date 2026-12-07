@@ -2,12 +2,13 @@
 	import { typeIcon } from '#lib/icons.ts';
 	import { categoryLabel, count, date, money } from '#lib/format.ts';
 	import Ago from '#lib/components/Ago.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	let { data } = $props();
 
 	const LABELS: Record<string, string> = {
 		donation: 'Donations',
 		invoice: 'Invoices',
-		card_charge: 'Card charges',
+		card_charge: 'Card swipes',
 		reimbursed_expense: 'Reimbursements',
 		ach_transfer: 'ACH transfers',
 		card_grant: 'Card grants',
@@ -23,19 +24,18 @@
 	const yearMax = $derived(Math.max(1, ...data.years.flatMap((y) => [y.inflow, y.outflow])));
 	const given = $derived(data.grants.reduce((n, g) => n + g.given, 0));
 	const grantCount = $derived(data.grants.reduce((n, g) => n + g.n, 0));
+	const figures = $derived([
+		{ label: 'Held by public organizations', value: dollars(data.totals.balance) },
+		{ label: 'Organizations', value: count(data.totals.orgs) },
+		{ label: data.totals.first ? `Transactions since ${date(data.totals.first)}` : 'Transactions', value: count(data.totals.txns) }
+	]);
 </script>
 
 <svelte:head><title>Stats · HCB Search</title></svelte:head>
 
-<div class="title">
-	<h1>Stats</h1>
-	<p class="muted">Updated <Ago at={data.at} serverNow={data.at} /></p>
-</div>
-
-<p class="lead">
-	<strong>{dollars(data.totals.balance)}</strong> held by {count(data.totals.orgs)} public organizations.
-	{count(data.totals.txns)} transactions{#if data.totals.first}{` since ${date(data.totals.first)}`}{/if}.
-</p>
+<PageHeader title="Stats" {figures}>
+	{#snippet facts()}Updated <Ago at={data.at} serverNow={data.at} />{/snippet}
+</PageHeader>
 
 <div class="cols">
 	<section>
@@ -67,6 +67,7 @@
 </p>
 
 <h2>By year</h2>
+<div class="scroll">
 <table class="years">
 	<thead><tr><th></th><th class="num"><span class="key in"></span>Donations and invoices</th><th class="num"><span class="key out"></span>Spending</th><th class="num">Transactions</th><th></th></tr></thead>
 	<tbody>
@@ -84,6 +85,7 @@
 		{/each}
 	</tbody>
 </table>
+</div>
 
 <div class="cols">
 	<section>
@@ -144,57 +146,19 @@
 </div>
 
 <style>
-	h1 {
-		margin: 0 0 0.5rem;
-		font-size: 1.5rem;
-	}
-	h2 {
-		font-size: 1rem;
-		margin: 1.5rem 0 0.4rem;
-	}
-	.title {
-		display: flex;
-		align-items: baseline;
-		gap: 1rem;
-		flex-wrap: wrap;
-	}
-	.title p {
-		margin: 0;
-		font-size: 0.875rem;
-	}
-	.lead {
-		font-size: 1.125rem;
-	}
 	.cols {
-		display: flex;
-		flex-wrap: wrap;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
 		gap: 0 3rem;
 	}
 	section p {
 		margin: 0 0 0.4rem;
 	}
-	table {
-		border-collapse: collapse;
-	}
-	th {
-		text-align: left;
-		font-weight: 500;
-		color: var(--muted);
-		padding: 0 1.25rem 0.25rem 0;
-	}
-	td {
-		padding: 0.25rem 1.25rem 0.25rem 0;
-		border-bottom: 1px solid var(--border);
-		vertical-align: top;
-	}
-	.num {
-		text-align: right;
-	}
-	.muted {
-		color: var(--muted);
-	}
 	.small {
-		font-size: 0.875rem;
+		font-size: var(--fs-sm);
+	}
+	.years td:first-child {
+		font-weight: 600;
 	}
 	.bars {
 		width: 16rem;
@@ -217,5 +181,11 @@
 	}
 	.out {
 		background: var(--accent);
+	}
+	@media (max-width: 720px) {
+		.bars,
+		.years th:last-child {
+			display: none;
+		}
 	}
 </style>

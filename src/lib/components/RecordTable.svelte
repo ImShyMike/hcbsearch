@@ -10,6 +10,7 @@
 		r.kind === 'card' ? `${r.card_type ?? ''} card`.trim() : typeLabel(r.kind);
 </script>
 
+<div class="scroll">
 <table>
 	<thead>
 		<tr>
@@ -39,47 +40,15 @@
 		{/each}
 	</tbody>
 </table>
+</div>
 
 <style>
-	table {
-		width: 100%;
-		border-collapse: collapse;
-		margin: 0.5rem 0 0;
-	}
-	th {
-		text-align: left;
-		font-size: 0.8rem;
-		font-weight: 600;
-		border-bottom: 1px solid var(--border-strong);
-		padding: 0.35rem 0.5rem;
-	}
-	td {
-		border-bottom: 1px solid var(--border);
-		padding: 0.4rem 0.5rem;
-		vertical-align: top;
-	}
-	td a {
-		color: inherit;
-	}
-	.date {
-		white-space: nowrap;
-		color: var(--muted);
-		font-variant-numeric: tabular-nums;
-	}
 	.what {
-		font-weight: 500;
+		font-weight: 600;
 		text-transform: capitalize;
-	}
-	.meta {
-		font-size: 0.8rem;
-		color: var(--muted);
 	}
 	.meta code {
 		margin-left: 0.25rem;
-		font-size: 0.75rem;
-	}
-	.num {
-		text-align: right;
-		white-space: nowrap;
+		font-size: var(--fs-xs);
 	}
 </style>

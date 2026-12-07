@@ -16,10 +16,24 @@ async function pausedScrapers(): Promise<string[]> {
 	return cached.paused;
 }
 
+let totals: { at: number; orgs: number; txns: number } | null = null;
+
+/** Site-wide counts for the header, refreshed every 10 minutes. */
+async function siteTotals() {
+	if (totals && Date.now() - totals.at < 10 * 60_000) return totals;
+	const [r] = await sql<{ orgs: number; txns: number }[]>`
+		select
+			(select count(*) from orgs where not stale and not coalesce(demo_mode, false))::int as orgs,
+			(select count(*) from transactions where deleted_at is null and not ledger_dup)::int as txns
+	`;
+	totals = { at: Date.now(), ...r };
+	return totals;
+}
+
 export const load: LayoutServerLoad = async () => {
-	const paused = await pausedScrapers();
+	const [paused, { orgs, txns }] = await Promise.all([pausedScrapers(), siteTotals()]);
 	const stale: string[] = [];
 	if (paused.includes('payments')) stale.push('Payment details');
 	if (paused.includes('card-grants') || paused.includes('grant-spending')) stale.push('Card grant details');
-	return { stale };
+	return { stale, totals: { orgs, txns } };
 };

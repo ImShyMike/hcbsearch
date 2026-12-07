@@ -105,7 +105,7 @@
 </div>
 
 {#if data.htmlErrors.length}
-	<div class="warn">
+	<div class="notice">
 		<p><strong>Some HCB pages didn't parse in the last day.</strong> HCB may have changed a template.</p>
 		<ul>
 			{#each data.htmlErrors as e}
@@ -184,24 +184,12 @@
 	td {
 		font-variant-numeric: tabular-nums;
 	}
-	.warn {
-		margin: 1rem 0;
-		padding: 0.5rem 0.75rem;
-		background: #fff8e1;
-		border: 1px solid #ecd58a;
-		border-radius: 6px;
-	}
-	.warn p,
-	.warn ul {
+	.notice p,
+	.notice ul {
 		margin: 0.25rem 0;
 	}
-	h1 {
-		margin: 0 0 0.5rem;
-		font-size: 1.5rem;
-	}
-	h2 {
-		font-size: 1rem;
-		margin: 1.5rem 0 0.4rem;
+	.title {
+		margin-bottom: 1rem;
 	}
 	.title {
 		display: flex;
@@ -224,15 +212,7 @@
 		height: 100%;
 		background: var(--accent-ink);
 	}
-	table {
-		border-collapse: collapse;
-	}
 	td {
-		padding: 0.25rem 1.25rem 0.25rem 0;
-		border-bottom: 1px solid var(--border);
-		vertical-align: top;
-	}
-	.muted {
-		color: var(--muted);
+		padding: 0.3rem 1.25rem 0.3rem 0;
 	}
 </style>

@@ -118,7 +118,7 @@
 	const start = (gi: number) => groups.slice(0, gi).reduce((n, g) => n + g.items.length, 0);
 </script>
 
-<button type="button" class="open" onclick={open}><Search />Search <kbd>{shortcut}</kbd></button>
+<button type="button" class="open" onclick={open} aria-label="Search everything"><Search /><span class="text">Search</span><kbd>{shortcut}</kbd></button>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog bind:this={dialog} aria-label="Quick search" onclick={(e) => e.target === dialog && close()}>
@@ -176,18 +176,38 @@
 
 <style>
 	.open {
-		align-self: center;
+		display: flex;
+		align-items: center;
+		width: 14rem;
 		font: inherit;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		color: var(--muted);
-		padding: 0.25rem 0.4rem 0.25rem 0.6rem;
+		padding: 0.3rem 0.4rem 0.3rem 0.6rem;
 		border: 1px solid var(--border-strong);
 		border-radius: 6px;
-		background: white;
-		cursor: pointer;
+		background: var(--bg);
+		cursor: text;
 	}
 	.open:hover {
 		border-color: var(--accent-ink);
+	}
+	.open .text {
+		flex: 1;
+		text-align: left;
+	}
+	@media (max-width: 720px) {
+		.open {
+			width: auto;
+			padding: 0.35rem 0.45rem;
+			cursor: pointer;
+		}
+		.open .text,
+		.open kbd {
+			display: none;
+		}
+		.open :global(.icon) {
+			margin: 0;
+		}
 	}
 	kbd {
 		font: inherit;
@@ -195,11 +215,11 @@
 		padding: 0 0.3rem;
 		border: 1px solid var(--border-strong);
 		border-radius: 4px;
-		background: #fbfbfc;
+		background: var(--surface);
 		color: var(--muted);
 	}
 	.open kbd {
-		margin-left: 0.3rem;
+		margin-left: 0.5rem;
 	}
 	dialog {
 		width: min(640px, calc(100vw - 2rem));

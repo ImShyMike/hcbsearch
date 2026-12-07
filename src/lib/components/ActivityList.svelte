@@ -27,17 +27,18 @@
 		padding: 0;
 	}
 	li {
-		padding: 0.2rem 0;
+		padding: 0.4rem 0;
+		border-bottom: 1px solid var(--border);
 	}
 	li :global(time) {
+		display: inline-block;
+		min-width: 9.5rem;
 		color: var(--muted);
+		font-size: var(--fs-sm);
 		font-variant-numeric: tabular-nums;
-		margin-right: 0.4rem;
+		margin-right: 0.5rem;
 	}
 	.key {
-		font-weight: 500;
-	}
-	a {
-		color: inherit;
+		font-weight: 600;
 	}
 </style>

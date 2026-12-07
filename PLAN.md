@@ -143,7 +143,7 @@ Restrained and conventional. Color only where it means something. No pills, grad
 - **Spacing:** rem steps 0.25, 0.5, 0.75, 1, 1.5, 2, 3. More space above a heading than below it.
 - **Width:** `main` caps at 1160px. The graph page is full width.
 - **Lavender** (`--accent` #D7BAFF, `--accent-ink` #3F0A87 text) only marks state or the main action: current nav item and tab (ink underline), primary button, row hover tint (`--hover`), focus ring (ink), text selection, the palette's highlighted row. Never decoration.
-- **Links:** one style everywhere, accent-ink with no underline, underlined on hover. Links inside sentences (`p a`, `dd a`) keep an underline.
+- **Links:** accent-ink with no underline, underlined on hover. Links inside sentences (`p a`, `dd a`) keep an underline. In table rows, where nearly everything is a link, they read as text and turn ink on hover.
 - **Focus:** a 2px ink outline on `:focus-visible`. Inputs get an ink border plus a lavender halo.
 - **Tables:** one global style. Horizontal hairlines only, header 12px 600 muted, right-aligned tabular `.num` cells, lavender hover tint on rows. Components don't restyle `th`/`td`. Wide tables sit in `.scroll` so the page never scrolls sideways.
 - **Tabs** (`Tabs.svelte`): plain text links, count after the label in muted text, ink underline on the current one. Used for search kinds, feed kinds, org and user pages.

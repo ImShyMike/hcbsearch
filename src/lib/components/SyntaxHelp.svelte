@@ -14,7 +14,7 @@
 			<tr><td><code>type:donation</code></td><td>card_charge, transfer, donation, invoice, ach_transfer, wise_transfer, card_grant and more</td></tr>
 			<tr><td><code>amount:50</code> <code>amount:&gt;50</code> <code>amount:10..100</code></td><td>Dollars, ignoring sign</td></tr>
 			<tr><td><code>after:2026-11-01</code> <code>before:2026</code> <code>on:2026-11</code></td><td>Date, inclusive</td></tr>
-			<tr><td><code>is:pending</code> <code>is:income</code> <code>is:expense</code> <code>is:anonymous</code> <code>is:deleted</code> <code>is:feed</code></td><td>Status, direction, anonymous donations, rows HCB removed (hidden otherwise), or spending seen only in HCB's activity feed, mostly card grants (<code>-is:feed</code> for ledgers only)</td></tr>
+			<tr><td><code>is:pending</code> <code>is:income</code> <code>is:expense</code> <code>is:anonymous</code> <code>is:deleted</code> <code>is:feed</code></td><td>Status, direction, anonymous donations, rows HCB removed (hidden otherwise), or spending seen only in HCB's activity feed, mostly card grants (<code>-is:feed</code> to hide them)</td></tr>
 			<tr><td><code>is:missing-receipt</code></td><td>HCB requires a receipt and there isn't one yet</td></tr>
 			<tr><td><code>has:receipt</code> <code>has:comments</code> <code>tag:food</code> <code>category:shipping-postage</code></td><td>Receipts, comments, tags, categories (from HCB's CSV export, small orgs only)</td></tr>
 			<tr><td><code>grant:3OIn1m</code></td><td>A card grant's spending, by the ID in its HCB link</td></tr>
@@ -53,5 +53,22 @@
 	}
 	p {
 		margin: 0.5rem 0 0;
+	}
+	@media (max-width: 720px) {
+		tr,
+		td {
+			display: block;
+		}
+		tr {
+			padding: 0.3rem 0;
+			border-bottom: 1px solid var(--border);
+		}
+		td {
+			padding: 0;
+			border: 0;
+		}
+		td:first-child {
+			white-space: normal;
+		}
 	}
 </style>
