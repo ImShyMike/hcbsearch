@@ -3,7 +3,7 @@
 	import Ago from '#lib/components/Ago.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import ProgressNote from '#lib/components/ProgressNote.svelte';
-	import { addSample, durationLabel, type Sample } from '#lib/progress.ts';
+	import { addSample, type Sample } from '#lib/progress.ts';
 	import { liveRefresh } from '#lib/live.svelte.ts';
 	let { data } = $props();
 
@@ -51,9 +51,11 @@
 		{ label: 'Payments', value: count(data.extra.payments) }
 	]);
 
+	// Once the walk is through, the rest of HCB's count is events it counts but doesn't list, so there's no ETA.
+	const historyDone = $derived(data.schedules.some((s) => s.name === 'activity-history' && s.last_result === 'done'));
 	const progress = $derived([
 		{ label: 'Organizations crawled', done: data.orgs.crawled, of: data.orgs.total, samples: history.orgs },
-		{ label: 'Activity feed history', done: data.extra.activities, of: data.extra.feed_total, samples: history.feed },
+		{ label: 'Activity feed history', done: data.extra.activities, of: data.extra.feed_total, samples: history.feed, finished: historyDone },
 		{ label: 'Organizations with records', done: data.extra.objects_crawled, of: data.orgs.total, samples: history.records }
 	]);
 	const requestPct = $derived(percent(data.requests.recent, data.requests.max));
@@ -82,11 +84,20 @@
 			.map((s) => ({ ...s, label: SCHEDULES[s.name] ?? s.name }))
 			.sort((a, b) => a.label.localeCompare(b.label))
 	);
+	// Short and fixed-width enough that refreshes don't shift the table: <1m, 5m, 2h 10m, 3d.
+	const short = (ms: number) => {
+		const m = Math.floor(ms / 60_000);
+		if (m < 1) return '<1m';
+		if (m < 60) return `${m}m`;
+		const h = Math.floor(m / 60);
+		if (h < 48) return m % 60 ? `${h}h ${m % 60}m` : `${h}h`;
+		return `${Math.floor(h / 24)}d`;
+	};
 	const nextRun = (s: (typeof data.schedules)[number]) => {
 		if (s.started_at) return 'Running';
 		if (!s.last_run_at || !s.every_ms) return '';
 		const ms = new Date(s.last_run_at).getTime() + s.every_ms - new Date(data.now).getTime();
-		return ms <= 0 ? 'Due' : `In ${durationLabel(ms).replace('about ', '')}`;
+		return ms <= 0 ? 'Due' : `In ${short(ms)}`;
 	};
 	const mb = (bytes: number) => `${count(Math.round(bytes / 1048576))} MB`;
 </script>
@@ -122,7 +133,9 @@
 				<th scope="row">{p.label}</th>
 				<td class="meter"><div class="bar" role="progressbar" aria-label={p.label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div style="width: {pct}%"></div></div></td>
 				<td class="num">{count(p.done)}{#if p.of}{` of ${count(p.of)}`}{/if}</td>
-				<td class="note"><ProgressNote samples={p.samples} total={p.of} /></td>
+				<td class="note">
+					{#if p.finished}done{#if p.of && p.of > p.done}{`, HCB counts ${count(p.of - p.done)} more than it lists`}{/if}{:else}<ProgressNote samples={p.samples} total={p.of} />{/if}
+				</td>
 			</tr>
 		{/each}
 		<tr>
@@ -143,7 +156,7 @@
 <h2>Server</h2>
 <dl class="server">
 	<div><dt>Memory</dt><dd>{mb(data.server.memory)}</dd></div>
-	<div><dt>Running for</dt><dd>{durationLabel(data.server.uptime).replace('about ', '')}</dd></div>
+	<div><dt>Running for</dt><dd>{short(data.server.uptime)}</dd></div>
 	<div><dt>Newest activity</dt><dd>{#if data.newestActivity}<Ago at={data.newestActivity} serverNow={data.now} />{:else}None yet{/if}</dd></div>
 </dl>
 
@@ -295,10 +308,10 @@
 		color: var(--muted);
 		font-weight: 500;
 		font-size: var(--fs-sm);
-		padding: 0.3rem 1.25rem 0.3rem 0;
+		padding: 0.3rem 1.25rem 0.3rem 0.6rem;
 	}
 	.log td {
-		padding: 0.3rem 1.25rem 0.3rem 0;
+		padding: 0.3rem 1.25rem 0.3rem 0.6rem;
 	}
 	.log .right {
 		text-align: right;
