@@ -33,7 +33,7 @@
 	}
 	a {
 		display: inline-flex;
-		align-items: baseline;
+		align-items: center;
 		padding: 0.55rem 0 0.5rem;
 		margin-bottom: -1px;
 		border-bottom: 2px solid transparent;
@@ -50,6 +50,10 @@
 		color: var(--text);
 		font-weight: 600;
 		border-bottom-color: var(--accent-ink);
+	}
+	/* In a flex row the icon's vertical-align does nothing, so centering does the lining up. */
+	a :global(.icon) {
+		vertical-align: 0;
 	}
 	.count {
 		margin-left: 0.4em;
