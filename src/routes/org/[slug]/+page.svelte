@@ -12,6 +12,7 @@
 	import ActivityList from '#lib/components/ActivityList.svelte';
 	import { categoryLabel, count, date, hcbOrgUrl, money } from '#lib/format.ts';
 	import { addFilter } from '#lib/search/query.ts';
+	import { periodFilter } from '#lib/months.ts';
 	let { data } = $props();
 	const org = $derived(data.org);
 
@@ -78,7 +79,7 @@
 {#if data.tab === 'transactions' && data.result}
 	{#if data.months.length >= 3}
 		<section class="money">
-			<MonthChart months={data.months} href={(m) => `/org/${org.slug}?q=${encodeURIComponent(`on:${m}`)}`} />
+			<MonthChart months={data.months} unit={data.unit} href={(m) => `/org/${org.slug}?q=${encodeURIComponent(periodFilter(m, data.unit))}`} />
 			{#if Math.abs(chartGap) >= 10_000}
 				<p class="muted gap">Money in on the chart adds up to {money(Math.abs(chartGap))} {chartGap < 0 ? 'less' : 'more'} than Raised.</p>
 			{/if}

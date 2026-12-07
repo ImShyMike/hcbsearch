@@ -1,6 +1,6 @@
 // Records from HCB's per-org endpoints (objects) and the activity feed.
 import { sql } from './db.ts';
-import { fillMonths } from '../months.ts';
+import { WEEKLY_UNDER, currentPeriod, fillMonths, type Unit } from '../months.ts';
 import { RECURRING } from './search.ts';
 
 export interface RecordRow {
@@ -206,9 +206,9 @@ export async function orgSponsors(orgId: string) {
 }
 
 /** Money in and out of an org per month, from its ledger. Like HCB's totals, a repayment comes off money out instead of counting as money in. */
-export async function orgMonths(orgId: string) {
+async function orgMonths(orgId: string, unit: Unit) {
 	const rows = await sql<{ month: string; inflow: number; outflow: number; recurring: number; repaid: number }[]>`
-		select to_char(t.date, 'YYYY-MM') as month,
+		select ${periodOf(unit)} as month,
 			coalesce(sum(t.amount_cents) filter (where t.amount_cents > 0), 0)::float8 as inflow,
 			coalesce(-sum(t.amount_cents) filter (where t.amount_cents < 0), 0)::float8 as outflow,
 			coalesce(sum(t.amount_cents) filter (where t.amount_cents > 0 and t.type = 'donation' and ${RECURRING}), 0)::float8 as recurring,
@@ -222,5 +222,16 @@ export async function orgMonths(orgId: string) {
 		// A repayment bigger than the month's spending leaves the rest as money in, so the month's net stays the same.
 		return { ...m, inflow: m.inflow - repaid - Math.min(0, outflow), outflow: Math.max(0, outflow) };
 	});
-	return fillMonths(months, new Date().toISOString().slice(0, 7));
+	return fillMonths(months, currentPeriod(unit), unit);
+}
+
+/** A transaction's month, or the Monday of its week. */
+export const periodOf = (unit: Unit) =>
+	unit === 'week' ? sql`to_char(date_trunc('week', t.date), 'YYYY-MM-DD')` : sql`to_char(t.date, 'YYYY-MM')`;
+
+/** An org's money per month, or per week when its history is too short for months to say much. */
+export async function orgPeriods(orgId: string) {
+	const months = await orgMonths(orgId, 'month');
+	if (months.length >= WEEKLY_UNDER) return { unit: 'month' as Unit, months };
+	return { unit: 'week' as Unit, months: await orgMonths(orgId, 'week') };
 }

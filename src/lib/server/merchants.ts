@@ -1,6 +1,8 @@
 // Card swipes grouped by merchant. HCB has no merchant field, but a swipe's memo is the merchant's name.
 import { sql } from './db.ts';
-import { fillMonths } from '../months.ts';
+import type { Fragment } from 'postgres';
+import { WEEKLY_UNDER, currentPeriod, fillMonths, type Unit } from '../months.ts';
+import { periodOf } from './records.ts';
 
 const SWIPES = sql`t.type = 'card_charge' and t.deleted_at is null and not t.ledger_dup`;
 
@@ -76,6 +78,21 @@ export interface MerchantSwipe {
 	user_name: string | null;
 }
 
+/** Spending per month or week, filled in to now. */
+async function spentPer(where: Fragment, unit: Unit) {
+	const rows = await sql<{ month: string; spent: number }[]>`
+		select ${periodOf(unit)} as month, (-sum(t.amount_cents))::float8 as spent
+		from transactions t where ${where} and t.date is not null
+		group by 1 order by 1
+	`;
+	// Refunds can leave a period below zero; the chart only shows spending.
+	return fillMonths(
+		rows.map((m) => ({ month: m.month, inflow: 0, outflow: Math.max(0, m.spent) })),
+		currentPeriod(unit),
+		unit
+	);
+}
+
 export async function merchant(name: string) {
 	const key = name.toLowerCase();
 	const where = sql`${SWIPES} and lower(t.memo) = ${key}`;
@@ -86,11 +103,7 @@ export async function merchant(name: string) {
 			from transactions t where ${where}
 			having count(*) > 0
 		`,
-		sql<{ month: string; spent: number }[]>`
-			select to_char(t.date, 'YYYY-MM') as month, (-sum(t.amount_cents))::float8 as spent
-			from transactions t where ${where} and t.date is not null
-			group by 1 order by 1
-		`,
+		spentPer(where, 'month'),
 		sql<MerchantOrg[]>`
 			select o.slug, o.name, o.logo, count(*)::int as swipes, (-sum(t.amount_cents))::float8 as spent, max(t.date)::text as last
 			from transactions t join orgs o on o.id = t.org_id
@@ -109,14 +122,11 @@ export async function merchant(name: string) {
 		`
 	]);
 	if (!summary) return null;
-	const end = new Date().toISOString().slice(0, 7);
+	const unit: Unit = months.length >= WEEKLY_UNDER ? 'month' : 'week';
 	return {
 		summary,
-		// Refunds can leave a month below zero; the chart only shows spending.
-		months: fillMonths(
-			months.map((m) => ({ month: m.month, inflow: 0, outflow: Math.max(0, m.spent) })),
-			end
-		),
+		unit,
+		months: unit === 'month' ? months : await spentPer(where, 'week'),
 		orgs: [...orgs],
 		biggest: [...biggest]
 	};

@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.ts';
-import { activityFor, orgGrants, orgMonths, orgPayments, orgRecords, orgSponsors } from '#lib/server/records.ts';
+import { activityFor, orgGrants, orgPayments, orgPeriods, orgRecords, orgSponsors } from '#lib/server/records.ts';
 import { readParams, search } from '#lib/server/search.ts';
 import { withBalance, type Month } from '#lib/months.ts';
 import type { PageServerLoad } from './$types';
@@ -48,7 +48,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 
 	const tab = ORG_TABS.find((t) => t === url.searchParams.get('tab')) ?? 'transactions';
 
-	const [members, result, records, grants, payments, activity, [parent], children, [{ txns }], months, [{ monthly }], sponsors] = await Promise.all([
+	const [members, result, records, grants, payments, activity, [parent], children, [{ txns }], periods, [{ monthly }], sponsors] = await Promise.all([
 		sql<{ id: string; full_name: string | null; photo: string | null; admin: boolean | null; auditor: boolean | null }[]>`
 			select u.id, u.full_name, u.photo, u.admin, u.auditor from org_members m join users u on u.id = m.user_id
 			where m.org_id = ${org.id} order by u.full_name
@@ -68,7 +68,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		sql<{ txns: number }[]>`
 			select count(*)::int as txns from transactions t where t.org_id = ${org.id} and t.deleted_at is null and not t.ledger_dup
 		`,
-		tab === 'transactions' ? orgMonths(org.id) : [],
+		tab === 'transactions' ? orgPeriods(org.id) : { unit: 'month' as const, months: [] },
 		// HCB's recurring donations come once a month, so the last 30 days hold about one per donor.
 		sql<{ monthly: number }[]>`
 			select count(*)::int as monthly from objects
@@ -92,6 +92,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		activity,
 		parent: parent ?? null,
 		children: [...children],
-		months: balanceFits(months, org.balance_cents) ? withBalance(months, org.balance_cents!) : months
+		unit: periods.unit,
+		months: balanceFits(periods.months, org.balance_cents) ? withBalance(periods.months, org.balance_cents!) : periods.months
 	};
 };

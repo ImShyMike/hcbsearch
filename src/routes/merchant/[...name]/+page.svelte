@@ -5,6 +5,7 @@
 	import UserLink from '#lib/components/UserLink.svelte';
 	import { count, date, merchantHref, money } from '#lib/format.ts';
 	import { filterToken } from '#lib/search/query.ts';
+	import { periodFilter } from '#lib/months.ts';
 	let { data } = $props();
 	const s = $derived(data.summary);
 	const base = $derived(merchantHref(s.name));
@@ -23,7 +24,7 @@
 </PageHeader>
 
 <h2>Spent per month</h2>
-<MonthChart months={data.months} outLabel="Spent" href={(m) => `${base}?q=${encodeURIComponent(`on:${m}`)}#swipes`} />
+<MonthChart months={data.months} unit={data.unit} outLabel="Spent" href={(m) => `${base}?q=${encodeURIComponent(periodFilter(m, data.unit))}#swipes`} />
 
 <div class="cols">
 	<section>

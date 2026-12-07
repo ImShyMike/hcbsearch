@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { fillMonths, withBalance } from './months.ts';
+import { fillMonths, weekStart, withBalance } from './months.ts';
 
 describe('fillMonths', () => {
 	test('fills gaps up to the end month, across a new year', () => {
@@ -21,6 +21,19 @@ describe('fillMonths', () => {
 
 	test('keeps rows dated after the end month', () => {
 		expect(fillMonths([{ month: '2026-04', inflow: 1, outflow: 0 }], '2026-03').map((x) => x.month)).toEqual(['2026-04']);
+	});
+});
+
+describe('weeks', () => {
+	test('weeks start on Monday', () => {
+		expect(weekStart('2026-12-07')).toBe('2026-12-07');
+		expect(weekStart('2026-12-13')).toBe('2026-12-07');
+		expect(weekStart('2027-01-01')).toBe('2026-12-28');
+	});
+
+	test('fills weeks across a new year', () => {
+		const w = fillMonths([{ month: '2026-12-21', inflow: 5, outflow: 0 }], '2027-01-04', 'week');
+		expect(w.map((x) => x.month)).toEqual(['2026-12-21', '2026-12-28', '2027-01-04']);
 	});
 });
 

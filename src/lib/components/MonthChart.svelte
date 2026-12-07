@@ -1,17 +1,26 @@
 <script lang="ts">
 	// Money per month: a balance line when the months carry one, and bars for money in (up) and out (down).
 	// The part of money in from monthly donations sits at the bottom of each in bar.
+	// Short histories come by week instead of by month.
 	// With nothing coming in, the out bars stand up from the baseline on their own.
 	import { money } from '#lib/format.ts';
-	import type { Month } from '#lib/months.ts';
+	import type { Month, Unit } from '#lib/months.ts';
 
 	let {
 		months,
 		href,
 		outLabel = 'Money out',
 		inLabel = 'Money in',
-		recurringLabel = 'Monthly donations'
-	}: { months: Month[]; href?: (month: string) => string; outLabel?: string; inLabel?: string; recurringLabel?: string } = $props();
+		recurringLabel = 'Monthly donations',
+		unit = 'month'
+	}: {
+		months: Month[];
+		href?: (month: string) => string;
+		outLabel?: string;
+		inLabel?: string;
+		recurringLabel?: string;
+		unit?: Unit;
+	} = $props();
 
 	const BAL_H = 96;
 	const BAR_H = 84;
@@ -50,8 +59,32 @@
 	const scale = $derived((BAR_H - PAD) / (hasIn ? inMax + outMax || 1 : outMax || 1));
 	const zero = $derived(hasIn ? top + PAD + inMax * scale : top + BAR_H);
 
-	// Year ticks on each January, dropped when they'd crowd the one before.
-	const ticks = $derived.by(() => {
+	const monthFmt = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+	const monthShort = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
+	const dayFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+	const monthLabel = (m: string) =>
+		unit === 'week' ? `Week of ${dayFmt.format(new Date(`${m}T00:00:00Z`))}` : monthFmt.format(new Date(`${m}-01T00:00:00Z`));
+
+	// By week: a tick on the first week of each month, with the year on the first one and on Januaries.
+	function weekTicks() {
+		const out: { i: number; label: string }[] = [];
+		months.forEach((m, i) => {
+			const month = m.month.slice(0, 7);
+			if (i > 0 && month === months[i - 1].month.slice(0, 7)) return;
+			const day = new Date(`${m.month}T00:00:00Z`);
+			const label = !out.length || month.endsWith('-01') ? monthFmt.format(day) : monthShort.format(day);
+			const prev = out[out.length - 1];
+			if (prev && (i - prev.i) * band < (prev.label.length > 3 ? 56 : 34)) return;
+			out.push({ i, label });
+		});
+		return out;
+	}
+
+	// Axis ticks, minus any that would run off the right edge (about 6.5px a character at 11px).
+	const ticks = $derived((unit === 'week' ? weekTicks() : yearTicks()).filter((t) => t.i * band + t.label.length * 6.5 <= width));
+
+	// By month: year ticks on each January, dropped when they'd crowd the one before.
+	function yearTicks() {
 		const out: { i: number; label: string }[] = [];
 		months.forEach((m, i) => {
 			if (!m.month.endsWith('-01')) return;
@@ -63,10 +96,8 @@
 			out.unshift({ i: 0, label: months[0].month.slice(0, 4) });
 		}
 		return out;
-	});
+	}
 
-	const monthFmt = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-	const monthLabel = (m: string) => monthFmt.format(new Date(`${m}-01T00:00:00Z`));
 	// $1.2k, $34k, $5.6M: the axis only needs a sense of size.
 	function short(cents: number) {
 		const d = Math.abs(cents) / 100;
@@ -181,7 +212,7 @@
 	<table>
 		<thead>
 			<tr>
-				<th>Month</th>
+				<th>{unit === 'week' ? 'Week' : 'Month'}</th>
 				{#if hasIn}<th>{inLabel}</th>{/if}
 				{#if hasRecurring}<th>{recurringLabel}</th>{/if}
 				<th>{outLabel}</th>
