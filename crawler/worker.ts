@@ -3,7 +3,8 @@
 // Schedules (all through the same rate limiter):
 //   org list      hourly     refresh every listed org, queue a full crawl for new ones
 //   unlisted      daily      refresh orgs found outside the list
-//   hot           every 60s  read /activities, queue a recent crawl for orgs that changed
+//   hot           every 60s  read /activities back to the last event seen (up to 60 pages, so
+//                            a few days offline), queue a recent crawl for orgs that changed
 //   count check   every 5m   100 orgs per round (~6h cycle), compare x-total to what we store;
 //                            paused while the queue is busy (e.g. during the backfill) and
 //                            until the history walk and first records pass finish
@@ -63,6 +64,9 @@ const BUSY_QUEUE = 20;
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
+
+// How far back the hot loop pages after the server was off: 60 pages of 50 events, a few days of HCB.
+const HOT_MAX_PAGES = 60;
 
 const isoDaysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 
@@ -140,9 +144,12 @@ const schedules: Schedule[] = [
 			const [state] = await sql<{ cursor: string | null }[]>`select cursor from scheduler_state where name = 'hot'`;
 			const cursor = state?.cursor ?? null;
 			let newest = cursor;
-			const orgs = new Map<string, string>();
+			// Org id -> its newest and oldest new event.
+			const orgs = new Map<string, { newest: string; oldest: string }>();
 			const txnIds: string[] = [];
-			for (let page = 1; page <= 3; page++) {
+			let reached = !cursor;
+			let page = 1;
+			for (; page <= HOT_MAX_PAGES; page++) {
 				const res = await getPage<ApiActivity>('/activities', { page, per_page: 50 });
 				txnIds.push(...(await upsertActivities(res.items)).txnIds);
 				if (page === 1 && res.total !== null) {
@@ -152,26 +159,39 @@ const schedules: Schedule[] = [
 				for (const a of fresh) {
 					if (!newest || a.created_at > newest) newest = a.created_at;
 					const id = a.organization?.id;
-					if (id && !orgs.has(id)) orgs.set(id, a.created_at);
+					if (!id) continue;
+					const seen = orgs.get(id);
+					if (!seen) orgs.set(id, { newest: a.created_at, oldest: a.created_at });
+					else if (a.created_at < seen.oldest) seen.oldest = a.created_at;
 				}
-				// First run, or everything on this page was older: no need to go further.
-				if (!cursor || fresh.length < res.items.length) break;
+				// First run, or this page reached events seen before: no need to go further.
+				// After the server was off, that can take many pages.
+				if (!cursor || fresh.length < res.items.length || res.items.length === 0) {
+					reached = true;
+					break;
+				}
 			}
+			// The cursor only moves once the whole catch-up worked, so a failed page retries from the top.
 			if (newest !== cursor) await sql`update scheduler_state set cursor = ${newest} where name = 'hot'`;
 			await applyActivityTimes(txnIds);
 			if (!cursor) return 'cursor set';
 
 			let queued = 0;
 			for (const [id, at] of orgs) {
-				const [known] = await sql`update orgs set last_activity_at = ${at} where id = ${id} returning txn_crawled_at`;
+				const [known] = await sql`update orgs set last_activity_at = ${at.newest} where id = ${id} returning txn_crawled_at`;
 				if (!known) {
 					await sql`insert into org_refs (id, source) values (${id}, 'activity') on conflict do nothing`;
 				} else if (known.txn_crawled_at) {
-					await enqueue('recent', id, 100, isoDaysAgo(3));
+					// Three days back, or further when the oldest new event is older than that.
+					const oldest = new Date(new Date(at.oldest).getTime() - 86_400_000).toISOString().slice(0, 10);
+					const since = isoDaysAgo(3);
+					await enqueue('recent', id, 100, oldest < since ? oldest : since);
 					queued++;
 				}
 			}
-			return `${orgs.size} orgs active, ${queued} queued`;
+			const caughtUp = page > 1 ? `, caught up over ${Math.min(page, HOT_MAX_PAGES)} pages` : '';
+			const gap = reached ? '' : `, gave up after ${HOT_MAX_PAGES} pages: older new events were skipped`;
+			return `${orgs.size} orgs active, ${queued} queued${caughtUp}${gap}`;
 		}
 	},
 	{
