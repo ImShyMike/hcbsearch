@@ -3,6 +3,7 @@
 	import CommandPalette from '#lib/components/CommandPalette.svelte';
 	import { setLucideProps } from '@lucide/svelte/context';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
+	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { count } from '#lib/format.ts';
@@ -56,7 +57,7 @@
 </main>
 <footer class="site">
 	<div class="bar">
-		<span>Not affiliated with <a href="https://hcb.hackclub.com" rel="noopener">HCB</a>.</span>
+		<span>Not affiliated with <a href="https://hcb.hackclub.com" rel="noopener" target="_blank">HCB<ExternalLink class="after" size={13} /></a>.</span>
 		<div class="end">
 			<div class="theme" role="group" aria-label="Theme">
 				{#each THEMES as t (t.value)}
