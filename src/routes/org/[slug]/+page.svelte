@@ -2,6 +2,8 @@
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import Snowflake from '@lucide/svelte/icons/snowflake';
+	import PageHeader from '#lib/components/PageHeader.svelte';
+	import Tabs from '#lib/components/Tabs.svelte';
 	import SearchView from '#lib/components/SearchView.svelte';
 	import RecordTable from '#lib/components/RecordTable.svelte';
 	import GrantTable from '#lib/components/GrantTable.svelte';
@@ -9,120 +11,96 @@
 	import { categoryLabel, count, hcbOrgUrl, money } from '#lib/format.ts';
 	let { data } = $props();
 	const org = $derived(data.org);
+
+	const crumbs = $derived([
+		{ href: '/?mode=orgs', label: 'Organizations' },
+		...(data.parent ? [{ href: `/org/${data.parent.slug}`, label: data.parent.name }] : [])
+	]);
+	const figures = $derived(
+		[
+			org.balance_cents !== null && { label: 'Balance', value: money(org.balance_cents) },
+			org.total_raised_cents !== null && { label: 'Raised', value: money(org.total_raised_cents) }
+		].filter((f) => f !== false)
+	);
+	const tabHref = (tab: string) => (tab === 'transactions' ? `/org/${org.slug}` : `/org/${org.slug}?tab=${tab}`);
+	const tabs = $derived(
+		[
+			{ key: 'transactions', label: 'Transactions', count: data.txns, show: true },
+			{ key: 'grants', label: 'Card grants', count: data.grantTotal, show: data.grantTotal > 0 },
+			{ key: 'cards', label: 'Cards', count: data.cards.length, show: data.cards.length > 0 },
+			{ key: 'members', label: 'Members', count: data.members.length, show: data.members.length > 0 },
+			{ key: 'activity', label: 'Activity', count: null, show: data.activity.length > 0 },
+			{ key: 'suborgs', label: 'Sub-organizations', count: data.children.length, show: data.children.length > 0 },
+			{ key: 'records', label: 'Other records', count: data.offLedger.length, show: data.offLedger.length > 0 }
+		]
+			.filter((t) => t.show || t.key === data.tab)
+			.map((t) => ({ href: tabHref(t.key), label: t.label, count: t.count, current: t.key === data.tab }))
+	);
 </script>
 
 <svelte:head><title>{org.name} · HCB Search</title></svelte:head>
 
-<div class="head">
-	{#if org.logo}<img src={org.logo} alt="" width="56" height="56" />{/if}
-	<div>
-		{#if data.parent}<p class="parent">Part of <a href="/org/{data.parent.slug}">{data.parent.name}</a></p>{/if}
-		<h1>{org.name}</h1>
-		{#if org.description}<p class="description">{org.description}</p>{/if}
-		<p class="facts">
-			{#if org.category}{categoryLabel(org.category)} · {/if}
-			{#if org.country}{org.country} · {/if}
-			{#if org.balance_cents !== null}Balance {money(org.balance_cents)} · {/if}
-			{#if org.total_raised_cents !== null}Raised {money(org.total_raised_cents)} · {/if}
-			{#if org.txn_total !== null}{count(org.txn_total)} transactions · {/if}
-			<a href={hcbOrgUrl(org.slug)} rel="noopener" target="_blank">View on HCB<ExternalLink class="after" size={13} /></a>
-			{#if org.website} · <a href={org.website} rel="noopener nofollow" target="_blank">Website<ExternalLink class="after" size={13} /></a>{/if}
-		</p>
-		{#if org.frozen}<p class="flag"><Snowflake />This organization's funds are frozen.</p>{/if}
-		{#if !org.listed && !org.stale}<p class="flag"><TriangleAlert />Public on HCB but not listed in its directory.</p>{/if}
-		{#if org.stale}<p class="flag"><TriangleAlert />No longer listed publicly on HCB. What's below may be out of date.</p>{/if}
-		{#if !org.txn_crawled_at}<p class="flag"><TriangleAlert />This organization's transactions aren't here yet.</p>{/if}
-	</div>
-</div>
+<PageHeader title={org.name} {crumbs} image={org.logo} {figures}>
+	{#snippet facts()}
+		{#if org.category}{categoryLabel(org.category)} · {/if}
+		{#if org.country}{org.country} · {/if}
+		<a href={hcbOrgUrl(org.slug)} rel="noopener" target="_blank">View on HCB<ExternalLink class="after" size={13} /></a>
+		{#if org.website} · <a href={org.website} rel="noopener nofollow" target="_blank">Website<ExternalLink class="after" size={13} /></a>{/if}
+	{/snippet}
+	{#if org.description}<p class="description">{org.description}</p>{/if}
+	{#if org.frozen}<p class="notice"><Snowflake />This organization's funds are frozen.</p>{/if}
+	{#if !org.listed && !org.stale}<p class="notice"><TriangleAlert />Public on HCB but not listed in its directory.</p>{/if}
+	{#if org.stale}<p class="notice"><TriangleAlert />No longer listed publicly on HCB. What's below may be out of date.</p>{/if}
+	{#if !org.txn_crawled_at}<p class="notice"><TriangleAlert />This organization's transactions aren't here yet.</p>{/if}
+</PageHeader>
 
-{#if data.children.length}
-	<details class="members">
-		<summary>{count(data.children.length)} sub-organizations</summary>
-		<p>
-			{#each data.children as c, i (c.slug)}<a href="/org/{c.slug}">{c.name}</a>{i < data.children.length - 1 ? ', ' : ''}{/each}
-		</p>
-	</details>
-{/if}
+<Tabs {tabs} label="{org.name} sections" />
 
-{#if data.members.length}
-	<details class="members">
-		<summary>{data.members.length} {data.members.length === 1 ? 'member' : 'members'}</summary>
-		<p>
-			{#each data.members as m, i}<a href="/user/{m.id}">{m.full_name ?? m.id}</a>{i < data.members.length - 1 ? ', ' : ''}{/each}
-		</p>
-	</details>
-{/if}
-
-{#if data.cards.length}
-	<details class="members">
-		<summary>{data.cards.length} {data.cards.length === 1 ? 'card' : 'cards'}</summary>
-		<RecordTable rows={data.cards} />
-	</details>
-{/if}
-{#if data.grants.length}
-	<details class="members">
-		<summary>{count(data.grantTotal)} card {data.grantTotal === 1 ? 'grant' : 'grants'}</summary>
-		{#if data.grantTotal > data.grants.length}<p>The {count(data.grants.length)} newest.</p>{/if}
-		<GrantTable rows={data.grants} />
-	</details>
-{/if}
-{#if data.offLedger.length}
-	<details class="members">
-		<summary>{data.offLedger.length} {data.offLedger.length === 1 ? 'record' : 'records'} not on the ledger</summary>
-		<p>Transfers, invoices and other HCB records with no matching transaction, such as canceled or unpaid ones.</p>
-		<RecordTable rows={data.offLedger} />
-	</details>
-{/if}
-{#if data.activity.length}
-	<details class="members">
-		<summary>Recent activity</summary>
-		<ActivityList rows={data.activity} show={['user', 'txn']} />
-	</details>
+{#if data.tab === 'transactions' && data.result}
+	<SearchView result={data.result} base="/org/{org.slug}" placeholder="Search {org.name}" hide={['org']} />
+{:else if data.tab === 'grants'}
+	{#if data.grantTotal > data.grants.length}<p class="muted">The {count(data.grants.length)} newest of {count(data.grantTotal)}.</p>{/if}
+	<GrantTable rows={data.grants} />
+{:else if data.tab === 'cards'}
+	<RecordTable rows={data.cards} />
+{:else if data.tab === 'members'}
+	<ul class="names">
+		{#each data.members as m (m.id)}<li><a href="/user/{m.id}">{m.full_name ?? m.id}</a></li>{/each}
+	</ul>
+{:else if data.tab === 'activity'}
+	<p class="muted">The 30 newest events. <a href="/feed">Full feed</a></p>
+	<ActivityList rows={data.activity} show={['user', 'txn']} />
+{:else if data.tab === 'suborgs'}
+	<ul class="names">
+		{#each data.children as c (c.slug)}<li><a href="/org/{c.slug}">{c.name}</a></li>{/each}
+	</ul>
+{:else if data.tab === 'records'}
+	<p class="muted">Transfers, invoices and other HCB records with no matching transaction, such as canceled or unpaid ones.</p>
+	<RecordTable rows={data.offLedger} />
 {/if}
 
-<SearchView result={data.result} base="/org/{org.slug}" placeholder="Search {org.name}" hide={['org']} />
+{#if data.tab !== 'transactions' && !tabs.find((t) => t.current)?.count && data.tab !== 'activity'}
+	<p class="empty">Nothing here.</p>
+{/if}
 
 <style>
-	.head {
-		display: flex;
-		gap: 1rem;
-		align-items: center;
-		margin-bottom: 0.75rem;
-	}
-	img {
-		border-radius: 8px;
-		object-fit: cover;
-	}
-	h1 {
-		margin: 0;
-		font-size: 1.5rem;
-	}
-	.parent {
-		margin: 0 0 0.1rem;
-		font-size: 0.85rem;
-		color: var(--muted);
-	}
 	.description {
-		margin: 0.2rem 0 0;
 		max-width: 70ch;
+		margin: 0.6rem 0 0;
 	}
-	.facts {
-		margin: 0.15rem 0 0;
-		color: var(--muted);
+	.notice {
+		margin: 0.75rem 0 0;
 	}
-	.flag {
-		margin: 0.3rem 0 0;
-		color: #9a6700;
+	.names {
+		columns: 16rem;
+		column-gap: 2rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
 	}
-	.members {
-		margin-bottom: 1rem;
-		color: var(--muted);
-	}
-	.members summary {
-		cursor: pointer;
-		width: fit-content;
-	}
-	.members p {
-		margin: 0.4rem 0 0;
+	.names li {
+		padding: 0.3rem 0;
+		break-inside: avoid;
+		border-bottom: 1px solid var(--border);
 	}
 </style>

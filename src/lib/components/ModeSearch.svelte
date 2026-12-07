@@ -1,5 +1,4 @@
 <script lang="ts">
-	import Search from '@lucide/svelte/icons/search';
 	import type { ModeResult } from '#lib/server/modes.ts';
 	import { SEARCH_MODES, modeHref } from '#lib/search/modes.ts';
 	import { categoryLabel, count, money } from '#lib/format.ts';
@@ -13,7 +12,7 @@
 	);
 </script>
 
-<form method="GET" action="/" class="search">
+<form method="GET" action="/" class="searchbar">
 	<input type="hidden" name="mode" value={result.mode} />
 	<input
 		type="search"
@@ -24,12 +23,13 @@
 		autocomplete="off"
 		spellcheck="false"
 	/>
-	<button type="submit">Search</button>
+	<button type="submit" class="button">Search</button>
 </form>
 
-<p class="totals">{count(result.total)} {result.total === 1 ? noun[0] : noun[1]}</p>
+<p class="summary"><strong>{count(result.total)}</strong> {result.total === 1 ? noun[0] : noun[1]}</p>
 
 {#if result.rows.length}
+	<div class="scroll">
 	<table>
 		{#if result.mode === 'orgs'}
 			<thead><tr><th>Name</th><th>Category</th><th>Country</th><th class="num">Transactions</th><th class="num">Balance</th></tr></thead>
@@ -90,81 +90,34 @@
 			</tbody>
 		{/if}
 	</table>
+	</div>
 
 	{#if result.pages > 1}
-		<nav class="pager">
+		<nav class="pager" aria-label="Pages">
 			{#if result.page > 1}<a href={modeHref(result.mode, result.q, result.page - 1)}>Previous</a>{/if}
 			<span>Page {result.page} of {count(result.pages)}</span>
 			{#if result.page < result.pages}<a href={modeHref(result.mode, result.q, result.page + 1)}>Next</a>{/if}
 		</nav>
 	{/if}
 {:else}
-	<p class="muted">No {noun[1]} match.</p>
+	<div class="empty">
+		<p>No {noun[1]} match.</p>
+		{#if result.q}<p><a href={modeHref('transactions', result.q)}>Search transactions for “{result.q}”</a></p>{/if}
+	</div>
 {/if}
 
 <style>
-	.search {
-		display: flex;
-		gap: 0.5rem;
+	.summary {
+		margin: 1rem 0 0.75rem;
 	}
-	.search input {
-		flex: 1;
-		font: inherit;
-		font-size: 1rem;
-		padding: 0.55rem 0.75rem;
-		border: 1px solid var(--border-strong);
-		border-radius: 6px;
-		background: white;
-		min-width: 0;
+	.summary strong {
+		font-size: var(--fs-lg);
+		font-variant-numeric: tabular-nums;
 	}
-	.search input:focus {
-		outline: 2px solid var(--accent);
-		outline-offset: 1px;
-		border-color: var(--accent-ink);
-	}
-	.search button {
-		font: inherit;
+	td:first-child a {
 		font-weight: 600;
-		padding: 0.55rem 1.1rem;
-		border: 1px solid var(--accent-ink);
-		border-radius: 6px;
-		background: var(--accent);
-		color: var(--accent-ink);
-		cursor: pointer;
 	}
-	.totals {
-		margin: 1rem 0 0.5rem;
-	}
-	table {
-		border-collapse: collapse;
-		width: 100%;
-	}
-	th {
-		text-align: left;
-		font-size: 0.8rem;
-		font-weight: 600;
-		border-bottom: 1px solid var(--border-strong);
-		padding: 0.4rem 0.5rem;
-	}
-	td {
-		border-bottom: 1px solid var(--border);
-		padding: 0.45rem 0.5rem;
-		vertical-align: top;
-	}
-	.meta {
-		font-size: 0.85rem;
-		color: var(--muted);
-	}
-	.num {
-		text-align: right;
-		white-space: nowrap;
-	}
-	.muted {
-		color: var(--muted);
-	}
-	.pager {
-		display: flex;
-		gap: 1rem;
-		margin: 1rem 0;
+	.empty p {
+		margin: 0 0 0.5rem;
 	}
 </style>

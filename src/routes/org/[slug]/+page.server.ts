@@ -4,6 +4,8 @@ import { activityFor, orgGrants, orgRecords } from '#lib/server/records.ts';
 import { readParams, search } from '#lib/server/search.ts';
 import type { PageServerLoad } from './$types';
 
+const ORG_TABS = ['transactions', 'grants', 'cards', 'members', 'activity', 'suborgs', 'records'] as const;
+
 export const load: PageServerLoad = async ({ params, url }) => {
 	const [org] = await sql<
 		{
@@ -33,12 +35,14 @@ export const load: PageServerLoad = async ({ params, url }) => {
 	`;
 	if (!org) error(404, 'Organization not found');
 
-	const [members, result, records, grants, activity, [parent], children] = await Promise.all([
+	const tab = ORG_TABS.find((t) => t === url.searchParams.get('tab')) ?? 'transactions';
+
+	const [members, result, records, grants, activity, [parent], children, [{ txns }]] = await Promise.all([
 		sql<{ id: string; full_name: string | null }[]>`
 			select u.id, u.full_name from org_members m join users u on u.id = m.user_id
 			where m.org_id = ${org.id} order by u.full_name
 		`,
-		search(readParams(url), [sql`t.org_id = ${org.id}`]),
+		tab === 'transactions' ? search(readParams(url), [sql`t.org_id = ${org.id}`]) : null,
 		orgRecords(org.id),
 		orgGrants(org.id),
 		activityFor({ org: org.id }, 30),
@@ -48,8 +52,22 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		sql<{ slug: string; name: string }[]>`
 			select o.slug, o.name from org_parents p join orgs o on o.id = p.id
 			where p.parent_id = ${org.id} and not o.stale order by o.name
+		`,
+		sql<{ txns: number }[]>`
+			select count(*)::int as txns from transactions t where t.org_id = ${org.id} and t.deleted_at is null and not t.ledger_dup
 		`
 	]);
 
-	return { org, members: [...members], result, ...records, ...grants, activity, parent: parent ?? null, children: [...children] };
+	return {
+		org,
+		tab,
+		txns,
+		members: [...members],
+		result,
+		...records,
+		...grants,
+		activity,
+		parent: parent ?? null,
+		children: [...children]
+	};
 };

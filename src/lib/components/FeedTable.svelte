@@ -1,0 +1,83 @@
+<script lang="ts">
+	import { activityIcon } from '#lib/icons.ts';
+	import { activityLabel } from '#lib/activity.ts';
+	import type { FeedRow } from '#lib/server/feed.ts';
+	import { signedMoney } from '#lib/format.ts';
+	import LocalTime from './LocalTime.svelte';
+
+	let { rows }: { rows: FeedRow[] } = $props();
+</script>
+
+<div class="scroll">
+	<table class="feed">
+		<thead>
+			<tr><th>Time</th><th>Event</th><th>Organization</th><th>User</th><th class="num">Amount</th></tr>
+		</thead>
+		<tbody>
+			{#each rows as a (a.id)}
+				{@const I = activityIcon(a.key)}
+				<tr>
+					<td class="date"><LocalTime at={a.created_at} withDate /></td>
+					<td class="event">
+						<I />{activityLabel(a.key)}
+						{#if a.txn_id}<div class="meta"><a href="/txn/{a.txn_id}">{a.txn_memo || '(no memo)'}</a></div>{/if}
+					</td>
+					<td class="org">{#if a.org_slug}<a href="/org/{a.org_slug}">{a.org_name}</a>{/if}</td>
+					<td class="user">{#if a.user_id}<a href="/user/{a.user_id}">{a.user_name ?? a.user_id}</a>{/if}</td>
+					<td class="num amount" class:income={(a.amount_cents ?? 0) > 0}>{a.amount_cents !== null ? signedMoney(a.amount_cents) : ''}</td>
+				</tr>
+			{/each}
+		</tbody>
+	</table>
+</div>
+
+<style>
+	.event {
+		font-weight: 600;
+	}
+	.event .meta {
+		font-weight: 400;
+	}
+	@media (max-width: 720px) {
+		thead {
+			display: none;
+		}
+		tbody tr {
+			display: flex;
+			flex-wrap: wrap;
+			column-gap: 0.75rem;
+			padding: 0.55rem 0;
+			border-bottom: 1px solid var(--border);
+		}
+		tbody tr::after {
+			content: '';
+			order: 3;
+			flex-basis: 100%;
+		}
+		td {
+			padding: 0;
+			border: 0;
+			background: none !important;
+		}
+		.event {
+			order: 1;
+			flex: 1 1 0;
+			min-width: 0;
+		}
+		.amount {
+			order: 2;
+		}
+		.date,
+		.org,
+		.user {
+			order: 4;
+			font-size: var(--fs-sm);
+			color: var(--muted);
+		}
+		.org:empty,
+		.user:empty,
+		.amount:empty {
+			display: none;
+		}
+	}
+</style>

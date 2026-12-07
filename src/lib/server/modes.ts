@@ -57,7 +57,7 @@ type Hits =
 
 export type ModeResult = Hits & { q: string; page: number; total: number; pages: number };
 
-async function orgs(q: string, offset: number) {
+async function orgs(q: string, offset: number, limit = PAGE_SIZE) {
 	const match = q
 		? sql`(o.name ilike ${like(q)} or o.slug ilike ${like(q)} or o.description ilike ${like(q)})`
 		: sql`true`;
@@ -71,14 +71,14 @@ async function orgs(q: string, offset: number) {
 			select o.slug, o.name, o.category, o.country, o.balance_cents::float8 as balance, o.txn_total as txns
 			from orgs o where ${where}
 			order by ${rank} o.balance_cents desc nulls last, o.name
-			limit ${PAGE_SIZE} offset ${offset}
+			limit ${limit} offset ${offset}
 		`,
 		sql<{ total: number }[]>`select count(*)::int as total from orgs o where ${where}`
 	]);
 	return { mode: 'orgs' as const, rows: [...rows], total };
 }
 
-async function users(q: string, offset: number) {
+async function users(q: string, offset: number, limit = PAGE_SIZE) {
 	const match = q ? sql`u.full_name ilike ${like(q)}` : sql`true`;
 	// Stats come from one pass over the user's transactions; with no query
 	// that's every user, so the busiest come first either way.
@@ -101,14 +101,14 @@ async function users(q: string, offset: number) {
 			) m on true
 			where ${match}
 			order by ${q ? sql`(lower(u.full_name) = ${q.toLowerCase()}) desc,` : sql``} s.txns desc nulls last, u.full_name
-			limit ${PAGE_SIZE} offset ${offset}
+			limit ${limit} offset ${offset}
 		`,
 		sql<{ total: number }[]>`select count(*)::int as total from users u where ${match}`
 	]);
 	return { mode: 'users' as const, rows: [...rows], total };
 }
 
-async function cards(q: string, offset: number) {
+async function cards(q: string, offset: number, limit = PAGE_SIZE) {
 	const match = q ? sql`(c.name ilike ${like(q)} or c.user_name ilike ${like(q)})` : sql`true`;
 	const where = sql`c.kind = 'card' and c.deleted_at is null and not o.stale and ${match}`;
 	const [rows, [{ total }]] = await Promise.all([
@@ -122,14 +122,14 @@ async function cards(q: string, offset: number) {
 			) s on true
 			where ${where}
 			order by c.happened_at desc nulls last, c.id
-			limit ${PAGE_SIZE} offset ${offset}
+			limit ${limit} offset ${offset}
 		`,
 		sql<{ total: number }[]>`select count(*)::int as total from objects c join orgs o on o.id = c.org_id where ${where}`
 	]);
 	return { mode: 'cards' as const, rows: [...rows], total };
 }
 
-async function grants(q: string, offset: number) {
+async function grants(q: string, offset: number, limit = PAGE_SIZE) {
 	const match = q
 		? sql`(g.recipient ilike ${like(q)} or g.purpose ilike ${like(q)} or lower(split_part(g.status, ' ', 1)) = ${q.toLowerCase()})`
 		: sql`true`;
@@ -141,7 +141,7 @@ async function grants(q: string, offset: number) {
 			from card_grants g join orgs o on o.id = g.org_id
 			where ${where}
 			order by g.created_at desc, g.id
-			limit ${PAGE_SIZE} offset ${offset}
+			limit ${limit} offset ${offset}
 		`,
 		sql<{ total: number }[]>`select count(*)::int as total from card_grants g join orgs o on o.id = g.org_id where ${where}`
 	]);
@@ -160,4 +160,17 @@ export async function searchMode(mode: Exclude<SearchMode, 'transactions'>, q: s
 					? await cards(query, offset)
 					: await grants(query, offset);
 	return { ...hits, q, page, pages: Math.max(1, Math.ceil(hits.total / PAGE_SIZE)) };
+}
+
+export interface Preview {
+	orgs: OrgHit[];
+	users: UserHit[];
+	counts: Record<Exclude<SearchMode, 'transactions'>, number>;
+}
+
+/** The best few organizations and people for a plain-text search, and how many of each kind match. */
+export async function preview(q: string, take = 4): Promise<Preview> {
+	const query = q.trim();
+	const [o, u, c, g] = await Promise.all([orgs(query, 0, take), users(query, 0, take), cards(query, 0, 0), grants(query, 0, 0)]);
+	return { orgs: o.rows, users: u.rows, counts: { orgs: o.total, users: u.total, cards: c.total, grants: g.total } };
 }

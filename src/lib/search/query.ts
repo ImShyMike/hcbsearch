@@ -194,3 +194,26 @@ export function addFilter(q: string, key: FilterKey, value: string): string {
 	if (tokenize(q).includes(token)) return q;
 	return q.trim() ? `${q.trim()} ${token}` : token;
 }
+
+/** The query with one token taken out, for "remove this filter" links. */
+export function withoutToken(q: string, token: string): string {
+	const tokens = tokenize(q);
+	const i = tokens.indexOf(token);
+	if (i === -1) return q;
+	tokens.splice(i, 1);
+	return tokens.join(' ');
+}
+
+/** The filters in a query, each with the exact token that wrote it. */
+export function filterTokens(q: string): { token: string; filter: Filter }[] {
+	return tokenize(q).flatMap((token) => {
+		const f = parseQuery(token).filters[0];
+		return f ? [{ token, filter: f }] : [];
+	});
+}
+
+/** True for plain words with no filters, like "macondo" or "zach latta". */
+export function isPlainText(q: string): boolean {
+	const p = parseQuery(q);
+	return p.terms.length > 0 && p.filters.length === 0 && p.errors.length === 0 && p.terms.every((t) => !t.neg);
+}

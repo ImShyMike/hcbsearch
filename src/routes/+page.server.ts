@@ -1,13 +1,25 @@
 import { readParams, search } from '#lib/server/search.ts';
-import { searchMode } from '#lib/server/modes.ts';
+import { preview, searchMode } from '#lib/server/modes.ts';
+import { feedRows } from '#lib/server/feed.ts';
 import { isSearchMode } from '#lib/search/modes.ts';
+import { isPlainText } from '#lib/search/query.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ url }) => {
 	const mode = url.searchParams.get('mode');
-	if (isSearchMode(mode) && mode !== 'transactions') {
-		const params = readParams(url);
-		return { mode, modeResult: await searchMode(mode, params.q, params.page), result: null };
+	const params = readParams(url);
+
+	// The front page: a search box and what just happened.
+	if (!mode && !params.q.trim() && url.searchParams.size === 0) {
+		return { home: true as const, recent: await feedRows({ limit: 12 }) };
 	}
-	return { mode: 'transactions' as const, modeResult: null, result: await search(readParams(url)) };
+
+	// Plain words also match names, so every kind gets a count, and the first page shows the top names.
+	const plain = isPlainText(params.q);
+	if (isSearchMode(mode) && mode !== 'transactions') {
+		const [modeResult, names] = await Promise.all([searchMode(mode, params.q, params.page), plain ? preview(params.q, 0) : null]);
+		return { home: false as const, mode, modeResult, result: null, names, txnCount: null };
+	}
+	const [result, names] = await Promise.all([search(params), plain ? preview(params.q, params.page === 1 ? 4 : 0) : null]);
+	return { home: false as const, mode: 'transactions' as const, modeResult: null, result, names, txnCount: result.totals.count };
 };

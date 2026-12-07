@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { addFilter, parseAmount, parseDateRange, parseQuery, tokenize } from './query';
+import { addFilter, filterTokens, isPlainText, parseAmount, parseDateRange, parseQuery, tokenize, withoutToken } from './query';
 
 describe('tokenize', () => {
 	test('keeps quoted runs together', () => {
@@ -104,5 +104,21 @@ describe('addFilter', () => {
 	});
 	test('does not duplicate', () => {
 		expect(addFilter('uber org:hq', 'org', 'hq')).toBe('uber org:hq');
+	});
+});
+
+describe('filter tokens', () => {
+	test('lists filters with their exact tokens', () => {
+		expect(filterTokens('uber user:"zach latta" -is:feed').map((t) => t.token)).toEqual(['user:"zach latta"', '-is:feed']);
+	});
+	test('removes one token and keeps the rest', () => {
+		expect(withoutToken('uber user:"zach latta" -is:feed', 'user:"zach latta"')).toBe('uber -is:feed');
+		expect(withoutToken('uber', 'org:hq')).toBe('uber');
+	});
+	test('tells plain words from filter queries', () => {
+		expect(isPlainText('zach latta')).toBe(true);
+		expect(isPlainText('grant:3OIn1m')).toBe(false);
+		expect(isPlainText('uber -lyft')).toBe(false);
+		expect(isPlainText('')).toBe(false);
 	});
 });

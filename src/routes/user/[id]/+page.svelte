@@ -1,72 +1,52 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/PageHeader.svelte';
+	import Tabs from '#lib/components/Tabs.svelte';
 	import SearchView from '#lib/components/SearchView.svelte';
 	import RecordTable from '#lib/components/RecordTable.svelte';
 	import GrantTable from '#lib/components/GrantTable.svelte';
 	import ActivityList from '#lib/components/ActivityList.svelte';
+	import { count, money } from '#lib/format.ts';
 	let { data } = $props();
 	const user = $derived(data.user);
+	const name = $derived(user.full_name ?? user.id);
+
+	const figures = $derived([
+		{ label: 'Transactions', value: count(data.stats.txns) },
+		{ label: 'Spent', value: money(data.stats.spent) }
+	]);
+	const tabHref = (tab: string) => (tab === 'transactions' ? `/user/${user.id}` : `/user/${user.id}?tab=${tab}`);
+	const tabs = $derived(
+		[
+			{ key: 'transactions', label: 'Transactions', count: data.stats.txns, show: true },
+			{ key: 'cards', label: 'Cards', count: data.cards.length, show: data.cards.length > 0 },
+			{ key: 'grants', label: 'Card grants', count: data.grants.length, show: data.grants.length > 0 },
+			{ key: 'activity', label: 'Activity', count: null, show: data.activity.length > 0 }
+		]
+			.filter((t) => t.show || t.key === data.tab)
+			.map((t) => ({ href: tabHref(t.key), label: t.label, count: t.count, current: t.key === data.tab }))
+	);
 </script>
 
-<svelte:head><title>{user.full_name ?? user.id} · HCB Search</title></svelte:head>
+<svelte:head><title>{name} · HCB Search</title></svelte:head>
 
-<div class="head">
-	{#if user.photo}<img src={user.photo} alt="" width="48" height="48" />{/if}
-	<div>
-		<h1>{user.full_name ?? user.id}</h1>
+<PageHeader title={name} crumbs={[{ href: '/?mode=users', label: 'Users' }]} image={user.photo} round {figures}>
+	{#snippet facts()}
 		{#if data.orgs.length}
-			<p class="orgs">
-				Member of
-				{#each data.orgs as o, i}<a href="/org/{o.slug}">{o.name}</a>{i < data.orgs.length - 1 ? ', ' : ''}{/each}
-			</p>
+			Member of
+			{#each data.orgs as o, i (o.slug)}<a href="/org/{o.slug}">{o.name}</a>{i < data.orgs.length - 1 ? ', ' : ''}{/each}
 		{/if}
-	</div>
-</div>
+	{/snippet}
+</PageHeader>
 
-{#if data.cards.length}
-	<details class="more">
-		<summary>{data.cards.length} {data.cards.length === 1 ? 'card' : 'cards'}</summary>
-		<RecordTable rows={data.cards} showOrg />
-	</details>
-{/if}
-{#if data.grants.length}
-	<details class="more">
-		<summary>{data.grants.length} card {data.grants.length === 1 ? 'grant' : 'grants'}</summary>
-		<GrantTable rows={data.grants} showOrg />
-	</details>
-{/if}
-{#if data.activity.length}
-	<details class="more">
-		<summary>Recent activity</summary>
-		<ActivityList rows={data.activity} show={['org', 'txn']} />
-	</details>
-{/if}
+<Tabs {tabs} label="{name} sections" />
 
-<SearchView result={data.result} base="/user/{user.id}" placeholder="Search {user.full_name ?? 'this user'}'s transactions" hide={['user']} />
-
-<style>
-	.head {
-		display: flex;
-		gap: 1rem;
-		align-items: center;
-		margin-bottom: 1rem;
-	}
-	img {
-		border-radius: 50%;
-	}
-	h1 {
-		margin: 0;
-		font-size: 1.5rem;
-	}
-	.orgs {
-		margin: 0.15rem 0 0;
-		color: var(--muted);
-	}
-	.more {
-		margin-bottom: 1rem;
-	}
-	.more summary {
-		cursor: pointer;
-		width: fit-content;
-		color: var(--muted);
-	}
-</style>
+{#if data.tab === 'transactions' && data.result}
+	<SearchView result={data.result} base="/user/{user.id}" placeholder="Search {user.full_name ?? 'this user'}'s transactions" hide={['user']} />
+{:else if data.tab === 'cards'}
+	<RecordTable rows={data.cards} showOrg />
+{:else if data.tab === 'grants'}
+	<GrantTable rows={data.grants} showOrg />
+{:else if data.tab === 'activity'}
+	<p class="muted">The 30 newest events.</p>
+	<ActivityList rows={data.activity} show={['org', 'txn']} />
+{/if}

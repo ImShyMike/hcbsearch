@@ -1,54 +1,57 @@
 <script lang="ts">
-	import { typeIcon } from '#lib/icons.ts';
-	import User from '@lucide/svelte/icons/user';
-	import Tags from '@lucide/svelte/icons/tags';
-	import Activity from '@lucide/svelte/icons/activity';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import LocalTime from '#lib/components/LocalTime.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import RecordTable from '#lib/components/RecordTable.svelte';
 	import ActivityList from '#lib/components/ActivityList.svelte';
 	import { date, hcbOrgUrl, hcbTxnUrl, money, signedMoney, typeLabel } from '#lib/format.ts';
 	let { data } = $props();
 	const t = $derived(data.txn);
-	const TypeIcon = $derived(typeIcon(t.type));
 	const when = (d: Date) => new Date(d).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+	const typeName = $derived(typeLabel(t.type).replace(/^./, (c) => c.toUpperCase()));
+	const figures = $derived([
+		{ label: 'Amount', value: signedMoney(t.amount_cents), income: t.amount_cents > 0 },
+		{ label: t.pending ? 'Date, pending' : 'Date', value: date(t.date) || 'Unknown' },
+		{ label: 'Type', value: typeName }
+	]);
 </script>
 
 <svelte:head><title>{t.memo || t.id} · HCB Search</title></svelte:head>
 
 {#if t.deleted_at}
-	<p class="removed">HCB no longer lists this transaction. It was last seen {when(t.last_seen_at)} and marked removed {when(t.deleted_at)}.</p>
+	<p class="notice">HCB no longer lists this transaction. It was last seen {when(t.last_seen_at)} and marked removed {when(t.deleted_at)}.</p>
 {/if}
 
 {#if t.source === 'feed' && t.ledger_dup}
-	<p class="removed">
-		This is HCB's pending copy of a card swipe. The card is on {t.org_name}'s public ledger, so the swipe is listed there too,
-		under a different ID.
+	<p class="notice">
+		This is HCB's pending copy of a card swipe. The same swipe is also in {t.org_name}'s transactions, under a different ID.
 	</p>
 {:else if t.source === 'feed' && data.grant}
-	<p class="removed">
-		This is card grant spending, so it isn't on {t.org_name}'s public ledger. It comes from HCB's activity feed and shows the
-		swipe as it was then, so it may have settled for a different amount since.
+	<p class="notice">
+		This is card grant spending from HCB's activity feed. It shows the swipe as it was then, so it may have settled for a
+		different amount since.
 	</p>
 {:else if t.source === 'feed'}
-	<p class="removed">
-		This isn't on {t.org_name}'s public ledger. It comes from HCB's activity feed and shows the transaction as it was then,
-		so it may have settled for a different amount since. Most of these are card grant spending: grants have their own ledger, which isn't public.
+	<p class="notice">
+		This comes from HCB's activity feed and shows the transaction as it was then, so it may have settled for a different amount
+		since. Most of these are card grant spending, which HCB doesn't list publicly.
 	</p>
 {/if}
 
-<p class="crumb"><a href="/org/{t.org_slug}">{t.org_name}</a></p>
-<h1>{t.memo || '(no memo)'}</h1>
-<p class="amount" class:income={t.amount_cents > 0}>
-	{signedMoney(t.amount_cents)}
-	{#if t.local_currency && t.local_currency !== 'USD' && t.local_amount_cents !== null}
-		<span class="local">({(t.local_amount_cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} {t.local_currency})</span>
-	{/if}
-</p>
+<PageHeader
+	title={t.memo || '(no memo)'}
+	crumbs={[
+		{ href: '/?mode=orgs', label: 'Organizations' },
+		{ href: `/org/${t.org_slug}`, label: t.org_name }
+	]}
+	{figures}
+/>
 
 <dl>
-	<dt>Date</dt>
-	<dd>{date(t.date)}{#if t.pending}, pending{/if}</dd>
+	{#if t.local_currency && t.local_currency !== 'USD' && t.local_amount_cents !== null}
+		<dt>Local amount</dt>
+		<dd>{(t.local_amount_cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} {t.local_currency}</dd>
+	{/if}
 
 	{#if t.occurred_at}
 		<dt>Time</dt>
@@ -60,8 +63,10 @@
 		</dd>
 	{/if}
 
-	<dt>Type</dt>
-	<dd><TypeIcon />{typeLabel(t.type)}{#if t.status}, {t.status.replace(/_/g, ' ')}{/if}</dd>
+	{#if t.status}
+		<dt>Status</dt>
+		<dd>{t.status.replace(/_/g, ' ')}</dd>
+	{/if}
 
 	<dt>Organization</dt>
 	<dd>
@@ -156,32 +161,8 @@
 </p>
 
 <style>
-	.removed {
+	.notice {
 		margin: 0 0 1rem;
-		padding: 0.5rem 0.75rem;
-		background: #fff8e1;
-		border: 1px solid #ecd58a;
-		border-radius: 6px;
-	}
-	.crumb {
-		margin: 0;
-		color: var(--muted);
-	}
-	h1 {
-		margin: 0.2rem 0 0;
-		font-size: 1.5rem;
-	}
-	.amount {
-		margin: 0.2rem 0 1.25rem;
-		font-size: 1.25rem;
-		font-variant-numeric: tabular-nums;
-	}
-	.income {
-		color: var(--green);
-	}
-	.local {
-		color: var(--muted);
-		font-size: 1rem;
 	}
 	dl {
 		display: grid;
@@ -196,14 +177,16 @@
 	dd {
 		margin: 0;
 	}
-	.muted {
-		color: var(--muted);
-	}
 	.links {
 		margin-top: 1.5rem;
 	}
-	h2 {
-		font-size: 1rem;
-		margin: 1.5rem 0 0;
+	@media (max-width: 720px) {
+		dl {
+			grid-template-columns: 1fr;
+			gap: 0.1rem;
+		}
+		dd {
+			margin-bottom: 0.6rem;
+		}
 	}
 </style>
