@@ -19,10 +19,21 @@
 		{ href: '/?mode=orgs', label: 'Organizations' },
 		...(data.parent ? [{ href: `/org/${data.parent.slug}`, label: data.parent.name }] : [])
 	]);
+	const spent = $derived(
+		org.total_raised_cents !== null && org.balance_cents !== null && org.total_raised_cents >= org.balance_cents
+			? org.total_raised_cents - org.balance_cents
+			: null
+	);
+	// How far money in on the chart is from HCB's own total.
+	const chartGap = $derived(
+		org.total_raised_cents === null ? 0 : data.months.reduce((n, m) => n + m.inflow, 0) - org.total_raised_cents
+	);
 	const figures = $derived(
 		[
 			org.balance_cents !== null && { label: 'Balance', value: money(org.balance_cents) },
 			org.total_raised_cents !== null && { label: 'Raised', value: money(org.total_raised_cents) },
+			// HCB's total expenses: everything raised that isn't in the balance anymore.
+			spent !== null && { label: 'Spent', value: money(spent) },
 			// Money on its way in that hasn't landed in the balance yet. Zero for almost every org.
 			!!org.incoming_balance_cents && { label: 'Incoming', value: money(org.incoming_balance_cents) },
 			data.monthly > 0 && { label: 'Monthly donors', value: count(data.monthly), href: `/org/${org.slug}?q=is:recurring` }
@@ -68,6 +79,9 @@
 	{#if data.months.length >= 3}
 		<section class="money">
 			<MonthChart months={data.months} href={(m) => `/org/${org.slug}?q=${encodeURIComponent(`on:${m}`)}`} />
+			{#if Math.abs(chartGap) >= 10_000}
+				<p class="muted gap">Money in on the chart adds up to {money(Math.abs(chartGap))} {chartGap < 0 ? 'less' : 'more'} than Raised.</p>
+			{/if}
 		</section>
 	{/if}
 	<SearchView result={data.result} base="/org/{org.slug}" placeholder="Search {org.name}" hide={['org']} />
@@ -146,6 +160,10 @@
 <style>
 	.money {
 		margin: 0 0 1.75rem;
+	}
+	.gap {
+		margin: 0.5rem 0 0;
+		font-size: var(--fs-sm);
 	}
 	.sponsor {
 		font-weight: 600;

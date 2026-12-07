@@ -205,16 +205,22 @@ export async function orgSponsors(orgId: string) {
 	return [...rows];
 }
 
-/** Money in and out of an org per month, from its ledger. */
+/** Money in and out of an org per month, from its ledger. Like HCB's totals, a repayment comes off money out instead of counting as money in. */
 export async function orgMonths(orgId: string) {
-	const rows = await sql<{ month: string; inflow: number; outflow: number; recurring: number }[]>`
+	const rows = await sql<{ month: string; inflow: number; outflow: number; recurring: number; repaid: number }[]>`
 		select to_char(t.date, 'YYYY-MM') as month,
 			coalesce(sum(t.amount_cents) filter (where t.amount_cents > 0), 0)::float8 as inflow,
 			coalesce(-sum(t.amount_cents) filter (where t.amount_cents < 0), 0)::float8 as outflow,
-			coalesce(sum(t.amount_cents) filter (where t.amount_cents > 0 and t.type = 'donation' and ${RECURRING}), 0)::float8 as recurring
+			coalesce(sum(t.amount_cents) filter (where t.amount_cents > 0 and t.type = 'donation' and ${RECURRING}), 0)::float8 as recurring,
+			coalesce(sum(t.amount_cents) filter (where t.amount_cents > 0 and t.category_slug = 'repayment'), 0)::float8 as repaid
 		from transactions t
 		where t.org_id = ${orgId} and t.source = 'ledger' and t.deleted_at is null and t.date is not null
 		group by 1 order by 1
 	`;
-	return fillMonths([...rows], new Date().toISOString().slice(0, 7));
+	const months = rows.map(({ repaid, ...m }) => {
+		const outflow = m.outflow - repaid;
+		// A repayment bigger than the month's spending leaves the rest as money in, so the month's net stays the same.
+		return { ...m, inflow: m.inflow - repaid - Math.min(0, outflow), outflow: Math.max(0, outflow) };
+	});
+	return fillMonths(months, new Date().toISOString().slice(0, 7));
 }
