@@ -27,7 +27,8 @@
 		const from = monthOf(d.monthly_first);
 		const to = monthOf(d.monthly_last);
 		if (Date.now() - new Date(d.monthly_last).getTime() < 35 * 86_400_000) return `Monthly since ${from}`;
-		return from === to ? `Gave monthly once, in ${to}` : `Gave monthly, ${from} to ${to}`;
+		// A single monthly donation that stopped long ago says nothing worth noting.
+		return from === to ? null : `Gave monthly, ${from} to ${to}`;
 	}
 	function donationNote(d: { recurring: boolean; status: string | null }) {
 		const state = d.status === 'refunded' ? 'refunded' : d.status === 'in_transit' ? 'pending' : null;
@@ -124,7 +125,7 @@
 {:else if data.tab === 'donors'}
 	<p class="muted">Who gave to this organization, biggest givers first. Open a donor to see their donations.</p>
 	<div class="scroll">
-		<table>
+		<table class="donors">
 			<thead>
 				<tr>
 					<th>Donor</th>
@@ -315,9 +316,13 @@
 		border-radius: 50%;
 		object-fit: cover;
 	}
-	/* Not a person, so it sits apart at the bottom and isn't bold. */
+	/* Not a person, so it sits apart at the top and isn't bold. */
 	tr.anon td {
-		border-top: 1px solid var(--border-strong);
+		border-bottom: 1px solid var(--border-strong);
+	}
+	/* The numbers line up with the name and its note together. */
+	.donors > tbody > tr:not(.items) > td {
+		vertical-align: middle;
 	}
 	tr.anon .expand {
 		font-weight: 400;

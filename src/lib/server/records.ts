@@ -269,7 +269,7 @@ export async function orgDonorCount(orgId: string) {
 
 /**
  * An org's donors, biggest givers first, with their newest donations. Refunded donations don't count toward totals.
- * Anonymous donors come last as one row, since they aren't one person.
+ * Anonymous donors come first as one row, since they aren't one person.
  */
 export async function orgDonors(orgId: string) {
 	const rows = await sql<DonorRow[]>`
@@ -288,7 +288,7 @@ export async function orgDonors(orgId: string) {
 		order by bool_or((d.raw->'donor'->>'anonymous')::boolean) desc, total desc, last desc nulls last
 		limit ${DONORS_SHOWN + 1}
 	`;
-	const donors = [...rows.filter((d) => !d.anonymous).slice(0, DONORS_SHOWN), ...rows.filter((d) => d.anonymous)];
+	const donors = [...rows.filter((d) => d.anonymous), ...rows.filter((d) => !d.anonymous).slice(0, DONORS_SHOWN)];
 	const ids = donors.map((d) => d.id);
 	const donations = ids.length
 		? await sql<DonationRow[]>`
