@@ -9,10 +9,13 @@
 	import { count } from '#lib/format.ts';
 	import Moon from '@lucide/svelte/icons/moon';
 	import Sun from '@lucide/svelte/icons/sun';
+	import Monitor from '@lucide/svelte/icons/monitor';
 	import { THEMES, initTheme, isDark, setTheme, theme } from '#lib/theme.svelte.ts';
 	let { data, children } = $props();
 
 	setLucideProps({ size: 16, strokeWidth: 1.75, class: 'icon' });
+	const THEME_ICONS = { system: Monitor, light: Sun, dark: Moon };
+
 	const links = [
 		{ href: '/feed', label: 'Feed' },
 		{ href: '/merchants', label: 'Merchants' },
@@ -61,7 +64,8 @@
 		<div class="end">
 			<div class="theme" role="group" aria-label="Theme">
 				{#each THEMES as t (t.value)}
-					<button type="button" aria-pressed={theme.choice === t.value} onclick={() => setTheme(t.value)}><span class="steady" data-label={t.label}>{t.label}</span></button>
+					{@const Icon = THEME_ICONS[t.value]}
+					<button type="button" aria-pressed={theme.choice === t.value} onclick={() => setTheme(t.value)}><Icon size={14} />{t.label}</button>
 				{/each}
 			</div>
 			<a href="/status">Status</a>
@@ -173,27 +177,35 @@
 		gap: 1.5rem;
 	}
 	.theme {
-		display: flex;
-		gap: 0.75rem;
+		display: inline-flex;
+		gap: 2px;
+		padding: 2px;
+		border: 1px solid var(--border-strong);
+		border-radius: 6px;
 	}
 	.theme button {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
 		font: inherit;
-		padding: 0;
+		padding: 0.2rem 0.55rem;
 		border: 0;
+		border-radius: 4px;
 		background: none;
 		color: var(--muted);
 		cursor: pointer;
 	}
 	.theme button:hover {
 		color: var(--text);
+		background: var(--hover);
 	}
 	.theme button[aria-pressed='true'] {
-		color: var(--text);
-		font-weight: 600;
+		color: var(--on-accent);
+		background: var(--accent);
 	}
 	@media (pointer: coarse) {
 		.theme button {
-			padding-block: 0.6rem;
+			padding-block: 0.5rem;
 		}
 	}
 	@media (max-width: 720px) {
