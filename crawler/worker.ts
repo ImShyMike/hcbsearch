@@ -534,16 +534,19 @@ async function tickSchedules() {
 		const last = state.get(s.name);
 		if (runningSchedules.has(s.name) || (last && Date.now() - last.getTime() < s.every)) continue;
 		runningSchedules.add(s.name);
-		await sql`insert into scheduler_state (name) values (${s.name}) on conflict do nothing`;
+		await sql`
+			insert into scheduler_state (name, every_ms, started_at) values (${s.name}, ${s.every}, now())
+			on conflict (name) do update set every_ms = excluded.every_ms, started_at = excluded.started_at
+		`;
 		s.run()
 			.then(async (result) => {
-				await sql`update scheduler_state set last_run_at = now(), last_result = ${result} where name = ${s.name}`;
+				await sql`update scheduler_state set last_run_at = now(), last_result = ${result}, started_at = null where name = ${s.name}`;
 				if (s.name !== 'hot' || !result.startsWith('0 orgs')) log(`${s.name}: ${result}`);
 			})
 			.catch(async (err) => {
 				log(`${s.name} failed: ${err}`);
 				// Retry in a few minutes rather than waiting a whole interval.
-				await sql`update scheduler_state set last_result = ${'failed: ' + String(err)},
+				await sql`update scheduler_state set last_result = ${'failed: ' + String(err)}, started_at = null,
 					last_run_at = now() - ${s.every}::int * interval '1 millisecond' + interval '3 minutes'
 					where name = ${s.name}`.catch(() => {});
 			})
@@ -629,6 +632,7 @@ export async function startWorker() {
 	// We hold the lock, so any job marked started belongs to a worker that died.
 	const reset = await sql`update jobs set started_at = null where started_at is not null`;
 	if (reset.count) log(`requeued ${reset.count} interrupted jobs`);
+	await sql`update scheduler_state set started_at = null where started_at is not null`;
 	const { seeded } = await startRequestLog();
 	log(
 		`started: ${JOB_SLOTS} job slots, ${MAX_REQUESTS} requests per 5 minutes` +

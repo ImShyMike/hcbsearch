@@ -8,7 +8,11 @@
 	import { MODE_ICONS } from '#lib/icons.ts';
 	import { SEARCH_MODES, modeHref, type SearchMode } from '#lib/search/modes.ts';
 	import { categoryLabel, count, money } from '#lib/format.ts';
+	import { liveRefresh } from '#lib/live.svelte.ts';
 	let { data } = $props();
+
+	// The front page's recent activity keeps itself current.
+	liveRefresh(30_000, () => data.home);
 
 	const q = $derived(data.home ? '' : (data.result?.params.q ?? data.modeResult?.q ?? ''));
 	const subject = $derived(data.home ? null : data.subject);

@@ -1,8 +1,9 @@
 import { sql } from '#lib/server/db.ts';
+import { MAX_REQUESTS } from '#lib/server/limits.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async () => {
-	const [[orgs], [txns], [extra], jobs, running, failing, schedules, runs, refs, htmlErrors] = await Promise.all([
+	const [[orgs], [txns], [extra], jobs, running, failing, schedules, runs, refs, htmlErrors, [requests]] = await Promise.all([
 		sql<{ total: number; crawled: number; unlisted: number; stale: number }[]>`
 			select count(*) filter (where not stale)::int as total,
 				count(*) filter (where not stale and txn_crawled_at is not null)::int as crawled,
@@ -51,11 +52,11 @@ export const load: PageServerLoad = async () => {
 			select j.kind, o.slug, j.attempts, j.last_error, j.run_after from jobs j join orgs o on o.id = j.org_id
 			where j.last_error is not null order by j.attempts desc limit 10
 		`,
-		sql<{ name: string; last_run_at: Date | null; last_result: string | null }[]>`
-			select name, last_run_at, last_result from scheduler_state order by name
+		sql<{ name: string; last_run_at: Date | null; last_result: string | null; every_ms: number | null; started_at: Date | null }[]>`
+			select name, last_run_at, last_result, every_ms, started_at from scheduler_state order by name
 		`,
-		sql<{ slug: string; finished_at: Date; distinct_ids: number; pages: number; error: string | null }[]>`
-			select o.slug, r.finished_at, r.distinct_ids, r.pages, r.error from crawl_runs r join orgs o on o.id = r.org_id
+		sql<{ slug: string; name: string; finished_at: Date; distinct_ids: number; pages: number; error: string | null }[]>`
+			select o.slug, o.name, r.finished_at, r.distinct_ids, r.pages, r.error from crawl_runs r join orgs o on o.id = r.org_id
 			where r.finished_at is not null order by r.finished_at desc limit 12
 		`,
 		sql<{ status: string; count: number }[]>`select status, count(*)::int as count from org_refs group by status`,
@@ -67,6 +68,10 @@ export const load: PageServerLoad = async () => {
 				url, message, at
 			from html_errors where at > now() - interval '1 day'
 			order by page, at desc
+		`,
+		sql<{ recent: number; newest: Date | null }[]>`
+			select (select coalesce(sum(n), 0)::int from hcb_requests where minute > now() - interval '5 minutes') as recent,
+				(select max(created_at) from activities) as newest
 		`
 	]);
 	return {
@@ -80,6 +85,10 @@ export const load: PageServerLoad = async () => {
 		runs: [...runs],
 		refs: [...refs],
 		htmlErrors: [...htmlErrors],
+		requests: { recent: requests.recent, max: MAX_REQUESTS },
+		newestActivity: requests.newest,
+		// The web app and the worker share this process.
+		server: { memory: process.memoryUsage().rss, uptime: process.uptime() * 1000 },
 		now: new Date()
 	};
 };

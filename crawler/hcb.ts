@@ -3,6 +3,7 @@
 // HCB allows 1000 requests per 5 minutes per IP. We stay well under that
 // (the IP is usually shared with someone's browser) and pause everything
 // when a 429 comes back.
+import { MAX_REQUESTS } from '../src/lib/server/limits';
 
 export const API = 'https://hcb.hackclub.com/api/v3';
 const USER_AGENT = 'hcbsearch-crawler';
@@ -101,8 +102,7 @@ export class Limiter {
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-// 85% of HCB's 1,000 per 5 minutes per IP, leaving room for a browser on the same IP.
-export const MAX_REQUESTS = Number(process.env.HCB_MAX_REQUESTS ?? 850);
+export { MAX_REQUESTS };
 
 export const limiter = new Limiter({
 	maxRequests: MAX_REQUESTS,

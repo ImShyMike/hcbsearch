@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { refreshAll } from '$app/navigation';
 	import { count } from '#lib/format.ts';
 	import Ago from '#lib/components/Ago.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import ProgressNote from '#lib/components/ProgressNote.svelte';
-	import { addSample, type Sample } from '#lib/progress.ts';
+	import { addSample, durationLabel, type Sample } from '#lib/progress.ts';
+	import { liveRefresh } from '#lib/live.svelte.ts';
 	let { data } = $props();
 
 	// Each refresh's values, kept in sessionStorage so a reload keeps the
@@ -32,30 +33,7 @@
 		history = { ...saved };
 	});
 
-	// Live updates: reload every 10s while the tab is visible and focused,
-	// and right away when you come back to it.
-	let paused = $state(false);
-	$effect(() => {
-		const active = () => document.visibilityState === 'visible' && document.hasFocus();
-		let busy = false;
-		const tick = async () => {
-			paused = !active();
-			if (busy || paused) return;
-			busy = true;
-			await refreshAll().finally(() => (busy = false));
-		};
-		const timer = setInterval(tick, 10_000);
-		const blur = () => (paused = true);
-		window.addEventListener('focus', tick);
-		window.addEventListener('blur', blur);
-		document.addEventListener('visibilitychange', tick);
-		return () => {
-			clearInterval(timer);
-			window.removeEventListener('blur', blur);
-			window.removeEventListener('focus', tick);
-			document.removeEventListener('visibilitychange', tick);
-		};
-	});
+	const live = liveRefresh(10_000);
 
 	const queued = $derived(data.jobs.reduce((n, j) => n + j.count, 0));
 	// One decimal below 10%, so early progress doesn't read as 0%.
@@ -63,46 +41,63 @@
 		const p = of ? Math.min(100, (n / of) * 100) : 0;
 		return p < 10 ? Math.floor(p * 10) / 10 : Math.floor(p);
 	};
-	const pct = $derived(percent(data.orgs.crawled, data.orgs.total));
-	const feedPct = $derived(percent(data.extra.activities, data.extra.feed_total));
-	const recordsPct = $derived(percent(data.extra.objects_crawled, data.orgs.total));
+
+	const figures = $derived([
+		{ label: 'Organizations', value: count(data.orgs.total) },
+		{ label: 'Transactions', value: count(data.txns.total + data.txns.feed) },
+		{ label: 'Activity events', value: count(data.extra.activities) },
+		{ label: 'HCB records', value: count(data.extra.records) },
+		{ label: 'Card grants', value: count(data.extra.grants) },
+		{ label: 'Payments', value: count(data.extra.payments) }
+	]);
+
+	const progress = $derived([
+		{ label: 'Organizations crawled', done: data.orgs.crawled, of: data.orgs.total, samples: history.orgs },
+		{ label: 'Activity feed history', done: data.extra.activities, of: data.extra.feed_total, samples: history.feed },
+		{ label: 'Organizations with records', done: data.extra.objects_crawled, of: data.orgs.total, samples: history.records }
+	]);
+	const requestPct = $derived(percent(data.requests.recent, data.requests.max));
+
+	const SCHEDULES: Record<string, string> = {
+		'activity-history': 'Activity feed history',
+		'card-grants': 'Card grant lists',
+		'count-check': 'Transaction counts',
+		directory: 'Directory',
+		discover: 'Finding unlisted organizations',
+		exports: 'CSV exports',
+		'feed-cards': 'Cards behind feed swipes',
+		'feed-txns': 'Feed-only transactions',
+		'grant-spending': 'Card grant spending',
+		hot: 'New activity',
+		link: 'Transfer pairs',
+		objects: 'Records',
+		'org-list': 'Organization list',
+		payments: 'Payments pages',
+		rescan: 'Rescan of the last 30 days',
+		'sub-orgs': 'Sub-organizations',
+		unlisted: 'Unlisted organizations'
+	};
+	const schedules = $derived(
+		data.schedules
+			.map((s) => ({ ...s, label: SCHEDULES[s.name] ?? s.name }))
+			.sort((a, b) => a.label.localeCompare(b.label))
+	);
+	const nextRun = (s: (typeof data.schedules)[number]) => {
+		if (s.started_at) return 'Running';
+		if (!s.last_run_at || !s.every_ms) return '';
+		const ms = new Date(s.last_run_at).getTime() + s.every_ms - new Date(data.now).getTime();
+		return ms <= 0 ? 'Due' : `In ${durationLabel(ms).replace('about ', '')}`;
+	};
+	const mb = (bytes: number) => `${count(Math.round(bytes / 1048576))} MB`;
 </script>
 
 <svelte:head><title>Status · HCB Search</title></svelte:head>
 
-<div class="title">
-	<h1>Status</h1>
-	<p class="muted">
-		Updated <Ago at={data.now} serverNow={data.now} />{#if paused}, paused while this tab isn't focused{:else}, refreshes every 10 seconds{/if}
-	</p>
-</div>
-
-<p>
-	{count(data.orgs.crawled)} of {count(data.orgs.total)} organizations crawled ({pct}%),
-	{count(data.txns.total)} transactions stored{#if data.txns.deleted}, plus {count(data.txns.deleted)} HCB has removed{/if}{#if data.txns.feed}, plus {count(data.txns.feed)} seen only in the activity feed (mostly card grant spending){/if}.
-	{count(data.orgs.unlisted)} unlisted organizations found, {count(data.orgs.stale)} gone private.
-	<ProgressNote samples={history.orgs} total={data.orgs.total} />
-</p>
-<div class="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-	<div style="width: {pct}%"></div>
-</div>
-
-<p>
-	{count(data.extra.activities)}{#if data.extra.feed_total}{` of ${count(data.extra.feed_total)}`}{/if} activity feed events stored ({feedPct}%).
-	<ProgressNote samples={history.feed} total={data.extra.feed_total} />
-</p>
-<div class="bar" role="progressbar" aria-valuenow={feedPct} aria-valuemin={0} aria-valuemax={100}>
-	<div style="width: {feedPct}%"></div>
-</div>
-
-<p>
-	Records fetched for {count(data.extra.objects_crawled)} of {count(data.orgs.total)} organizations ({recordsPct}%):
-	{count(data.extra.records)} HCB records, {count(data.extra.cards)} of them cards.
-	<ProgressNote samples={history.records} total={data.orgs.total} />
-</p>
-<div class="bar" role="progressbar" aria-valuenow={recordsPct} aria-valuemin={0} aria-valuemax={100}>
-	<div style="width: {recordsPct}%"></div>
-</div>
+<PageHeader title="Status" {figures}>
+	{#snippet facts()}
+		Updated <Ago at={data.now} serverNow={data.now} />{#if live.paused}, paused while this tab isn't focused{:else}, refreshes every 10 seconds{/if}
+	{/snippet}
+</PageHeader>
 
 {#if data.htmlErrors.length}
 	<div class="notice">
@@ -118,17 +113,46 @@
 	</div>
 {/if}
 
-<p>
-	{count(data.extra.payments)} payments from orgs' payments pages. {count(data.extra.grants)} card grants, {count(data.extra.grants_linked)}
-	of them tied to their spending ({count(data.extra.grant_swipes)} swipes).
+<h2>Crawl</h2>
+<table class="meters">
+	<tbody>
+		{#each progress as p (p.label)}
+			{@const pct = percent(p.done, p.of)}
+			<tr>
+				<th scope="row">{p.label}</th>
+				<td class="meter"><div class="bar" role="progressbar" aria-label={p.label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div style="width: {pct}%"></div></div></td>
+				<td class="num">{count(p.done)}{#if p.of}{` of ${count(p.of)}`}{/if}</td>
+				<td class="note"><ProgressNote samples={p.samples} total={p.of} /></td>
+			</tr>
+		{/each}
+		<tr>
+			<th scope="row">Requests to HCB</th>
+			<td class="meter"><div class="bar" role="meter" aria-label="Requests to HCB in the last 5 minutes" aria-valuenow={data.requests.recent} aria-valuemin={0} aria-valuemax={data.requests.max}><div style="width: {requestPct}%"></div></div></td>
+			<td class="num">{count(data.requests.recent)} of {count(data.requests.max)}</td>
+			<td class="note">in the last 5 minutes</td>
+		</tr>
+	</tbody>
+</table>
+<p class="muted small">
+	{#if data.txns.feed}{count(data.txns.feed)} transactions are seen only in the activity feed, mostly card grant spending.{/if}
+	{#if data.txns.deleted}{count(data.txns.deleted)} more were removed by HCB.{/if}
+	{count(data.extra.grants_linked)} of {count(data.extra.grants)} card grants are tied to their spending ({count(data.extra.grant_swipes)} swipes).
+	{count(data.orgs.unlisted)} unlisted organizations found, {count(data.orgs.stale)} gone private{#if data.refs.length}, and org ids seen elsewhere: {data.refs.map((r) => `${count(r.count)} ${r.status}`).join(', ')}{/if}.
 </p>
+
+<h2>Server</h2>
+<dl class="server">
+	<div><dt>Memory</dt><dd>{mb(data.server.memory)}</dd></div>
+	<div><dt>Running for</dt><dd>{durationLabel(data.server.uptime).replace('about ', '')}</dd></div>
+	<div><dt>Newest activity</dt><dd>{#if data.newestActivity}<Ago at={data.newestActivity} serverNow={data.now} />{:else}None yet{/if}</dd></div>
+</dl>
 
 <h2>Queue</h2>
 {#if queued || data.running.length}
-	<table>
+	<table class="log">
 		<tbody>
 			{#each data.running as r}
-				<tr><td>Running</td><td>{r.kind} {r.slug}</td><td class="muted">started <Ago at={r.started_at} serverNow={data.now} /></td></tr>
+				<tr><td>Running</td><td>{r.kind} <a href="/org/{r.slug}">{r.slug}</a></td><td class="muted">started <Ago at={r.started_at} serverNow={data.now} /></td></tr>
 			{/each}
 			{#each data.jobs as j}
 				<tr><td>Queued</td><td>{count(j.count)} {j.kind}</td><td class="muted">priority {j.priority}</td></tr>
@@ -141,82 +165,175 @@
 
 {#if data.failing.length}
 	<h2>Retrying</h2>
-	<table>
+	<table class="log">
 		<tbody>
 			{#each data.failing as f}
-				<tr><td>{f.kind} {f.slug}</td><td>{f.attempts} attempts</td><td class="muted">{f.last_error}</td></tr>
+				<tr><td>{f.kind} <a href="/org/{f.slug}">{f.slug}</a></td><td>{f.attempts} attempts</td><td class="muted">{f.last_error}</td></tr>
 			{/each}
 		</tbody>
 	</table>
 {/if}
 
 <h2>Schedules</h2>
-<table>
+<table class="log">
+	<thead>
+		<tr><th>Task</th><th>Last run</th><th>Next run</th><th>Result</th></tr>
+	</thead>
 	<tbody>
-		{#each data.schedules as s}
-			<tr><td>{s.name}</td><td class="muted"><Ago at={s.last_run_at} serverNow={data.now} /></td><td>{s.last_result ?? ''}</td></tr>
-		{/each}
-	</tbody>
-</table>
-
-<h2>Recent crawls</h2>
-<table>
-	<tbody>
-		{#each data.runs as r}
-			<tr>
-				<td><a href="/org/{r.slug}">{r.slug}</a></td>
-				<td class="muted"><Ago at={r.finished_at} serverNow={data.now} /></td>
-				<td>{r.error ? `failed: ${r.error}` : `${count(r.distinct_ids)} ${r.distinct_ids === 1 ? 'transaction' : 'transactions'}, ${r.pages} ${r.pages === 1 ? 'page' : 'pages'}`}</td>
+		{#each schedules as s (s.name)}
+			<tr class:tone-bad={s.last_result?.startsWith('failed')}>
+				<td>{s.label}</td>
+				<td class="muted"><Ago at={s.last_run_at} serverNow={data.now} /></td>
+				<td class:running={!!s.started_at} class:muted={!s.started_at}>{nextRun(s)}</td>
+				<td>{s.last_result ?? ''}</td>
 			</tr>
 		{/each}
 	</tbody>
 </table>
 
-{#if data.refs.length}
-	<p class="muted">
-		Org ids found outside the list: {data.refs.map((r) => `${count(r.count)} ${r.status}`).join(', ')}.
-	</p>
-{/if}
+<h2>Recent crawls</h2>
+<table class="log">
+	<thead>
+		<tr><th>Organization</th><th>Finished</th><th class="right">Transactions</th><th class="right">Pages</th></tr>
+	</thead>
+	<tbody>
+		{#each data.runs as r}
+			<tr class:tone-bad={!!r.error}>
+				<td><a href="/org/{r.slug}">{r.name}</a></td>
+				<td class="muted"><Ago at={r.finished_at} serverNow={data.now} /></td>
+				{#if r.error}
+					<td colspan="2">Failed: {r.error}</td>
+				{:else}
+					<td class="right">{count(r.distinct_ids)}</td>
+					<td class="right">{count(r.pages)}</td>
+				{/if}
+			</tr>
+		{/each}
+	</tbody>
+</table>
 
 <style>
 	/* Counts here refresh every 10 seconds; same-width digits keep the text from shifting. */
 	p,
-	td {
+	td,
+	dd {
 		font-variant-numeric: tabular-nums;
+	}
+	h2 {
+		margin-top: 2rem;
 	}
 	.notice p,
 	.notice ul {
 		margin: 0.25rem 0;
 	}
-	.title {
-		margin-bottom: 1rem;
+	.small {
+		font-size: var(--fs-sm);
+		max-width: 48rem;
 	}
-	.title {
-		display: flex;
-		align-items: baseline;
-		gap: 1rem;
-		flex-wrap: wrap;
+	/* Short rows read better packed to the left than spread over the page. */
+	table {
+		width: auto;
 	}
-	.title p {
-		margin: 0;
-		font-size: 0.875rem;
+	.meters th {
+		text-align: left;
+		font-size: inherit;
+		font-weight: 400;
+		color: var(--text);
+		padding: 0.4rem 1.5rem 0.4rem 0;
+		border: 0;
+		white-space: nowrap;
+	}
+	.meters td {
+		padding: 0.4rem 1.25rem 0.4rem 0;
+		border: 0;
+	}
+	.meters th,
+	.meters td {
+		vertical-align: middle;
+	}
+	.meter {
+		width: 14rem;
 	}
 	.bar {
 		height: 6px;
 		background: var(--border);
 		border-radius: 3px;
-		max-width: 40rem;
 		overflow: hidden;
 	}
 	.bar div {
 		height: 100%;
 		background: var(--accent-ink);
 	}
-	/* Short rows of logs read better packed to the left than spread over the page. */
-	table {
-		width: auto;
+	.num {
+		text-align: left;
+		white-space: nowrap;
 	}
-	td {
+	.note {
+		color: var(--muted);
+		font-size: var(--fs-sm);
+	}
+	.note :global(.note) {
+		margin-left: 0;
+	}
+	.server {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem 2.5rem;
+		margin: 0;
+	}
+	.server dt {
+		color: var(--muted);
+		font-size: var(--fs-sm);
+	}
+	.server dd {
+		margin: 0.1rem 0 0;
+		font-size: 1.1rem;
+		font-weight: 600;
+	}
+	.log th {
+		text-align: left;
+		color: var(--muted);
+		font-weight: 500;
+		font-size: var(--fs-sm);
 		padding: 0.3rem 1.25rem 0.3rem 0;
+	}
+	.log td {
+		padding: 0.3rem 1.25rem 0.3rem 0;
+	}
+	.log .right {
+		text-align: right;
+	}
+	.running {
+		color: var(--accent-ink);
+		font-weight: 600;
+	}
+	@media (max-width: 720px) {
+		.meters,
+		.meters tbody,
+		.meters tr {
+			display: block;
+		}
+		.meters tr {
+			display: grid;
+			grid-template-columns: 1fr auto;
+			gap: 0.2rem 1rem;
+			padding: 0.5rem 0;
+		}
+		.meters th,
+		.meters td {
+			padding: 0;
+		}
+		.meter {
+			grid-column: 1 / -1;
+			grid-row: 2;
+			width: auto;
+		}
+		.note {
+			grid-column: 1 / -1;
+		}
+		.log {
+			display: block;
+			overflow-x: auto;
+		}
 	}
 </style>
