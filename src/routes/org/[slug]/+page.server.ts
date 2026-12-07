@@ -2,8 +2,16 @@ import { error } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.ts';
 import { activityFor, orgGrants, orgMonths, orgPayments, orgRecords } from '#lib/server/records.ts';
 import { readParams, search } from '#lib/server/search.ts';
-import { withBalance } from '#lib/months.ts';
+import { withBalance, type Month } from '#lib/months.ts';
 import type { PageServerLoad } from './$types';
+
+// The balance line is worked back from today's balance, so it's only drawn when the ledger adds up to it.
+// Otherwise money the ledger doesn't show would shift the whole line.
+function balanceFits(months: Month[], balance: number | null) {
+	if (balance === null) return false;
+	const ledger = months.reduce((n, m) => n + m.inflow - m.outflow, 0);
+	return Math.abs(balance - ledger) <= Math.max(10_000, Math.abs(balance) * 0.01);
+}
 
 const ORG_TABS = ['transactions', 'grants', 'cards', 'payments', 'members', 'activity', 'suborgs', 'records'] as const;
 
@@ -75,6 +83,6 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		activity,
 		parent: parent ?? null,
 		children: [...children],
-		months: org.balance_cents === null ? months : withBalance(months, org.balance_cents)
+		months: balanceFits(months, org.balance_cents) ? withBalance(months, org.balance_cents!) : months
 	};
 };

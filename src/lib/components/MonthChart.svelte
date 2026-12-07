@@ -180,7 +180,7 @@
 			{#each months as m (m.month)}
 				{#if m.inflow || m.outflow}
 					<tr>
-						<td>{#if href}<a href={href(m.month)}>{monthLabel(m.month)}</a>{:else}{monthLabel(m.month)}{/if}</td>
+						<td>{monthLabel(m.month)}</td>
 						{#if hasIn}<td>{money(m.inflow)}</td>{/if}
 						<td>{money(m.outflow)}</td>
 						{#if hasBalance}<td>{money(m.balance ?? 0)}</td>{/if}

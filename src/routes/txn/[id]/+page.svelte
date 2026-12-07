@@ -135,7 +135,7 @@
 		</dd>
 	{/if}
 
-	{#if t.type === 'card_charge' && t.memo}
+	{#if data.merchant && t.memo}
 		<dt>Merchant</dt>
 		<dd><a href={merchantHref(t.memo)}>{t.memo}</a></dd>
 	{/if}

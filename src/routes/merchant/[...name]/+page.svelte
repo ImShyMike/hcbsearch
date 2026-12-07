@@ -23,7 +23,7 @@
 </PageHeader>
 
 <h2>Spent per month</h2>
-<MonthChart months={data.months} outLabel="Spent" href={(m) => `${base}?q=${encodeURIComponent(`on:${m}`)}`} />
+<MonthChart months={data.months} outLabel="Spent" href={(m) => `${base}?q=${encodeURIComponent(`on:${m}`)}#swipes`} />
 
 <div class="cols">
 	<section>
@@ -66,7 +66,7 @@
 	</section>
 </div>
 
-<h2>Swipes</h2>
+<h2 id="swipes">Swipes</h2>
 <SearchView result={data.result} {base} placeholder="Search {s.name} swipes" />
 
 <style>

@@ -14,6 +14,20 @@ export interface MerchantRow {
 
 const like = (s: string) => `%${s.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 
+// Memos are free text, so a name only counts as a merchant once two organizations swipe there.
+// Below that it's often a note like "Pens" or "Blahaj for Neon".
+const MERCHANT_MIN_ORGS = 2;
+
+/** True when a memo looks like a merchant: more than one organization has swiped there. */
+export async function isMerchant(memo: string) {
+	const [{ n }] = await sql<{ n: number }[]>`
+		select count(*)::int as n from (
+			select distinct t.org_id from transactions t where ${SWIPES} and lower(t.memo) = ${memo.toLowerCase()} limit ${MERCHANT_MIN_ORGS}
+		) x
+	`;
+	return n >= MERCHANT_MIN_ORGS;
+}
+
 // The full list takes a while to group, and barely changes between visits.
 let cached: { at: number; rows: MerchantRow[] } | null = null;
 const CACHE_MS = 10 * 60_000;
@@ -27,6 +41,7 @@ export async function merchants(q: string, limit = 100): Promise<MerchantRow[]> 
 		from transactions t
 		where ${SWIPES} and t.memo <> '' ${q ? sql`and t.memo ilike ${like(q)}` : sql``}
 		group by lower(t.memo)
+		having count(distinct t.org_id) >= ${MERCHANT_MIN_ORGS}
 		order by orgs desc, swipes desc
 		limit ${q ? limit : 500}
 	`;
