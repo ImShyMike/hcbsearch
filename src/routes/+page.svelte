@@ -3,6 +3,7 @@
 	import ModeSearch from '#lib/components/ModeSearch.svelte';
 	import FeedTable from '#lib/components/FeedTable.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
+	import SearchSuggest from '#lib/components/SearchSuggest.svelte';
 	import { MODE_ICONS } from '#lib/icons.ts';
 	import { SEARCH_MODES, modeHref, type SearchMode } from '#lib/search/modes.ts';
 	import { categoryLabel, count, money } from '#lib/format.ts';
@@ -37,7 +38,7 @@
 	<section class="hero">
 		<h1>Search public HCB data</h1>
 		<form method="GET" action="/" class="searchbar big">
-			<input type="search" name="q" placeholder="Organizations, people, memos, recipients" aria-label="Search" autocomplete="off" spellcheck="false" />
+			<SearchSuggest placeholder="Organizations, people, memos, recipients" />
 			<button type="submit" class="button">Search</button>
 		</form>
 		<p class="examples">
@@ -108,7 +109,7 @@
 	.hero h1 {
 		margin-bottom: 1.25rem;
 	}
-	.big input {
+	.big :global(input) {
 		font-size: var(--fs-lg);
 		padding: 0.75rem 1rem;
 	}

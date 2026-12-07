@@ -27,6 +27,8 @@ export const GET: RequestHandler = async ({ url }) => {
 	if (q.length < 2) return json({ groups: [] });
 	const p = like(q);
 	const lower = q.toLowerCase();
+	// The search box's suggestions only want names, not every kind.
+	const namesOnly = url.searchParams.get('scope') === 'names';
 
 	const [target, orgs, users, cards, grants, txns] = await Promise.all([
 		/^[A-Za-z0-9_-]+$/.test(q) ? resolveId(q) : null,
@@ -40,20 +42,24 @@ export const GET: RequestHandler = async ({ url }) => {
 			from users u where u.full_name ilike ${p}
 			order by (lower(u.full_name) = ${lower}) desc, orgs desc limit ${PER}
 		`,
-		sql<{ id: string; name: string | null; type: string | null; user_name: string | null; org: string }[]>`
+		namesOnly
+			? []
+			: sql<{ id: string; name: string | null; type: string | null; user_name: string | null; org: string }[]>`
 			select c.id, c.name, c.raw ->> 'type' as type, c.user_name, o.name as org
 			from objects c join orgs o on o.id = c.org_id
 			where c.kind = 'card' and c.deleted_at is null and not o.stale and (c.name ilike ${p} or c.user_name ilike ${p})
 			order by c.happened_at desc nulls last limit ${PER}
 		`,
-		sql<{ id: string; purpose: string | null; recipient: string | null; status: string | null; amount: number; org: string }[]>`
+		namesOnly
+			? []
+			: sql<{ id: string; purpose: string | null; recipient: string | null; status: string | null; amount: number; org: string }[]>`
 			select g.id, g.purpose, g.recipient, g.status, g.amount_cents::float8 as amount, o.name as org
 			from card_grants g join orgs o on o.id = g.org_id
 			where not o.stale and (g.purpose ilike ${p} or g.recipient ilike ${p})
 			order by g.created_at desc limit ${PER}
 		`,
 		// Two letters match most memos, which makes the newest-first sort slow.
-		q.length < 3
+		q.length < 3 || namesOnly
 			? []
 			: sql<{ id: string; memo: string | null; amount: number; date: string | null; org: string }[]>`
 					select t.id, t.memo, t.amount_cents::float8 as amount, t.date::text, o.name as org
