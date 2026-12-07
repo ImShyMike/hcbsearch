@@ -16,11 +16,12 @@
 		<tbody>
 			{#each rows as a (a.id)}
 				{@const I = activityIcon(a.key)}
+				{@const href = a.txn_id ? `/txn/${a.txn_id}` : a.org_slug ? `/org/${a.org_slug}` : null}
 				<tr>
 					<td class="date"><LocalTime at={a.created_at} withDate /></td>
 					<td class="event">
-						<I />{activityLabel(a.key)}
-						{#if a.txn_id}<div class="meta"><a href="/txn/{a.txn_id}">{a.txn_memo || '(no memo)'}</a></div>{/if}
+						<I />{#if href}<a {href}>{activityLabel(a.key)}</a>{:else}{activityLabel(a.key)}{/if}
+						{#if a.txn_id}<div class="meta">{a.txn_memo || '(no memo)'}</div>{/if}
 					</td>
 					<td class="org">{#if a.org_slug}<a href="/org/{a.org_slug}">{a.org_name}</a>{/if}</td>
 					<td class="user">{#if a.user_id}<a href="/user/{a.user_id}">{a.user_name ?? a.user_id}</a>{/if}</td>
