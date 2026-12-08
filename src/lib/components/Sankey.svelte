@@ -101,6 +101,18 @@
 		return `M${x0},${l.y0} C${m},${l.y0} ${m},${l.y1} ${x1},${l.y1} L${x1},${l.y1 + l.h} C${m},${l.y1 + l.h} ${m},${l.y0 + l.h} ${x0},${l.y0 + l.h} Z`;
 	}
 
+	/** A line through the middle of a band, for its hover strip. */
+	function middle(l: Band) {
+		const x0 = l.a.x + NODE;
+		const x1 = l.b.x;
+		const m = (x0 + x1) / 2;
+		const [y0, y1] = [l.y0 + l.h / 2, l.y1 + l.h / 2];
+		return `M${x0},${y0} C${m},${y0} ${m},${y1} ${x1},${y1}`;
+	}
+	// Thin bands go on top, so they can be hovered where they cross wide ones.
+	const strips = $derived([...chart.bands].sort((a, b) => b.h - a.h));
+	const HIT = 8;
+
 	let hot = $state<Placed | Band | null>(null);
 	let tip = $state<{ text: string; style: string } | null>(null);
 	let box: HTMLDivElement;
@@ -122,25 +134,48 @@
 	<svg viewBox="-4 -4 {width + 8} {height + 8}" role="img" aria-label={label} style="max-width: {width + 60}px" data-sveltekit-preload-code="hover">
 		<g>
 			{#each chart.bands as l, i (i)}
-				<path d={path(l)} class="band {l.tone}" class:dim={dim(l)} role="presentation" onpointermove={(e) => show(e, l.tip, l)} onpointerleave={hide} />
+				<path d={path(l)} class="band {l.tone}" class:dim={dim(l)} />
+			{/each}
+		</g>
+		<!-- What the pointer hits: a strip along each band at least HIT tall, and each bar padded the same way. -->
+		<g>
+			{#each strips as l, i (i)}
+				<path
+					d={middle(l)}
+					class="strip"
+					stroke-width={Math.max(HIT, l.h)}
+					role="presentation"
+					onpointermove={(e) => show(e, l.tip, l)}
+					onpointerleave={hide}
+				/>
 			{/each}
 		</g>
 		{#each chart.nodes as n (n.id)}
+			{@const tipText = n.tip ?? `${n.label}: ${money(n.value)}`}
+			<rect x={n.x} y={n.y} width={NODE} height={n.h} class="node {n.tone ?? ''}" />
 			<rect
-				x={n.x}
-				y={n.y}
-				width={NODE}
-				height={n.h}
-				class="node {n.tone ?? ''}"
+				x={n.x - 3}
+				y={n.y + n.h / 2 - Math.max(HIT, n.h) / 2}
+				width={NODE + 6}
+				height={Math.max(HIT, n.h)}
+				class="pad"
 				class:pick={n.pick}
 				role="presentation"
-				onpointermove={(e) => show(e, n.tip ?? `${n.label}: ${money(n.value)}`, n)}
+				onpointermove={(e) => show(e, tipText, n)}
 				onpointerleave={hide}
 				onclick={() => n.pick && onpick?.(n.id)}
 			/>
 			{#if n.h >= 9 || n.col !== 0}
 				{@const after = n.col !== 0}
-				<text x={after ? n.x + NODE + 6 : n.x - 6} y={n.y + n.h / 2} text-anchor={after ? 'start' : 'end'} class:strong={n.strong}>
+				<text
+					x={after ? n.x + NODE + 6 : n.x - 6}
+					y={n.y + n.h / 2}
+					text-anchor={after ? 'start' : 'end'}
+					class:strong={n.strong}
+					role="presentation"
+					onpointermove={(e) => show(e, tipText, n)}
+					onpointerleave={hide}
+				>
 					{#if n.href}<a href={n.href}>{n.label}</a>{:else}{n.label}{/if}
 					<tspan class="v">{shortMoney(n.value)}</tspan>
 				</text>
@@ -163,6 +198,7 @@
 		font-size: 12px;
 	}
 	.band {
+		pointer-events: none;
 		opacity: 0.5;
 		transition: opacity 0.12s;
 	}
@@ -183,6 +219,15 @@
 	}
 	rect.node {
 		rx: 2px;
+		pointer-events: none;
+	}
+	.strip {
+		fill: none;
+		stroke: transparent;
+		pointer-events: stroke;
+	}
+	.pad {
+		fill: transparent;
 	}
 	rect.node:not(.accent, .green, .gray, .ink) {
 		fill: var(--accent-ink);
