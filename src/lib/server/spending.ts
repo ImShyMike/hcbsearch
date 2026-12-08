@@ -20,8 +20,8 @@ export interface GrantItem {
 	receipt_count: number;
 	receipts_missing: boolean;
 	comment_count: number;
-	/** Turned down by HCB, listed at $0. Null when not known yet. */
-	declined: boolean | null;
+	/** HCB's status while the row hasn't settled: pending, declined, reversed, released, ... */
+	status: string | null;
 }
 
 /**
@@ -77,7 +77,7 @@ export const cardSpending = (id: string) =>
 	);
 
 // A card grant's spending comes from the grant's own spending page on HCB rather than from the swipes
-// joined to it, which can include charges that never settled. $0 rows are card verification holds.
+// joined to it, which can include charges that never settled. $0 rows are declined, reversed or released charges.
 const grantRows = (id: string) => sql`(
 	select i.at::date as d, i.amount_cents, i.memo as name, case when i.kind = 'Card charge' then lower(i.memo) end as key
 	from card_grant_items i where i.grant_id = ${id} and i.kind is distinct from 'Card grant' and i.amount_cents <> 0
@@ -88,7 +88,7 @@ export async function grantSpending(id: string) {
 	const [spent, items] = await Promise.all([
 		spending(grantRows(id), false),
 		sql<GrantItem[]>`
-			select at, kind, memo, amount_cents::float8 as amount_cents, txn_id, receipt_count, receipts_missing, comment_count, declined
+			select at, kind, memo, amount_cents::float8 as amount_cents, txn_id, receipt_count, receipts_missing, comment_count, status
 			from card_grant_items where grant_id = ${id}
 			order by at desc, n desc
 			limit 1000

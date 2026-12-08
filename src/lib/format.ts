@@ -57,9 +57,10 @@ export function msUntilAgoChanges(ms: number) {
 export type Tone = 'bad' | 'wait' | 'off' | null;
 
 // Statuses from HCB's records, payments, cards and grants, lowercased with spaces.
-const BAD = new Set(['rejected', 'failed', 'stopped', 'reversed', 'errored', 'fraudulent', 'canceled', 'returned']);
+const BAD = new Set(['rejected', 'declined', 'failed', 'stopped', 'reversed', 'errored', 'fraudulent', 'canceled', 'returned']);
 const WAIT = new Set([
 	'pending',
+	'intended',
 	'pending void',
 	'pending approval',
 	'pending deposit',
@@ -75,16 +76,18 @@ const WAIT = new Set([
 	'invited',
 	'frozen'
 ]);
-const OFF = new Set(['expired', 'inactive', 'refunded', 'void', 'voided', 'converted to reimbursement']);
+const OFF = new Set(['expired', 'released', 'inactive', 'refunded', 'void', 'voided', 'converted to reimbursement']);
 
 /**
  * How a row with this status should look: bad (it didn't go through), wait (still under way), off (over, nothing
- * wrong) or plain. A canceled card or a returned card grant is how most of them end, so those are off rather than bad.
+ * wrong) or plain. A canceled card or a returned card grant is how most of them end, and a reversed card charge
+ * gave the money back, so those are off rather than bad.
  */
 export function statusTone(status: string | null | undefined, kind?: string): Tone {
 	if (!status) return null;
 	const s = status.toLowerCase().replace(/_/g, ' ');
-	if ((kind === 'card' && s === 'canceled') || (kind === 'grant' && s === 'returned')) return 'off';
+	if ((kind === 'card' && s === 'canceled') || (kind === 'grant' && s === 'returned') || (kind === 'charge' && s === 'reversed'))
+		return 'off';
 	if (BAD.has(s)) return 'bad';
 	if (WAIT.has(s)) return 'wait';
 	if (OFF.has(s)) return 'off';

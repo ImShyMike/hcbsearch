@@ -99,8 +99,8 @@ export function registerThings(k: Kit) {
 			`;
 			if (!g) throw new Miss(`No card grant ${id} here. Find one with search_card_grants or org_grants.`);
 			const [items, [sums]] = await Promise.all([
-				sql<{ at: Date; kind: string | null; memo: string | null; amount_cents: number; txn_id: string | null; declined: boolean | null }[]>`
-					select at, kind, memo, amount_cents::float8 as amount_cents, txn_id, declined from card_grant_items
+				sql<{ at: Date; kind: string | null; memo: string | null; amount_cents: number; txn_id: string | null; status: string | null }[]>`
+					select at, kind, memo, amount_cents::float8 as amount_cents, txn_id, status from card_grant_items
 					where grant_id = ${id} order by at desc, n desc limit ${limit}
 				`,
 				sql<{ n: number; spent: number }[]>`
@@ -122,7 +122,7 @@ export function registerThings(k: Kit) {
 				returned_by: g.return_txn_id,
 				spending_rows: sums.n,
 				spent_usd: usd(sums.spent),
-				spending: items.map((i) => compact({ at: i.at, kind: i.kind, memo: i.memo, amount_usd: usd(i.amount_cents), declined: i.declined || null, transaction: i.txn_id })),
+				spending: items.map((i) => compact({ at: i.at, kind: i.kind, memo: i.memo, amount_usd: usd(i.amount_cents), status: i.status, transaction: i.txn_id })),
 				url: k.link(`/grant/${g.id}`)
 			});
 		}

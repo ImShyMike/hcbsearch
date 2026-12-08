@@ -4,7 +4,7 @@
 	import MonthChart from './MonthChart.svelte';
 	import SearchView from './SearchView.svelte';
 	import SubjectHeader, { subjectTitle } from './SubjectHeader.svelte';
-	import { count, merchantHref, money, signedMoney } from '#lib/format.ts';
+	import { count, merchantHref, money, signedMoney, toneClass } from '#lib/format.ts';
 	import { filterToken } from '#lib/search/query.ts';
 	import { periodFilter, type Month, type Unit } from '#lib/months.ts';
 	import type { Subject } from '#lib/server/subject.ts';
@@ -27,6 +27,13 @@
 	const withQ = (q: string) => `${base}?q=${encodeURIComponent(q)}#transactions`;
 	const spentAny = $derived(months.some((m) => m.outflow > 0));
 	const noun = $derived(subject.kind === 'grant' ? 'card grant' : 'card');
+
+	// What a spending row was, with HCB's status for rows that haven't settled.
+	function itemKind(it: GrantItem) {
+		if (it.kind === 'Card grant') return it.amount_cents > 0 ? 'grant money added' : 'grant money taken back';
+		if (it.kind === 'Card charge') return it.status ? `${it.status} card transaction` : 'card transaction';
+		return [it.kind?.toLowerCase(), it.status].filter(Boolean).join(', ');
+	}
 </script>
 
 <Meta title={subjectTitle(subject)} description="Spending on one {noun} from {subject.org_name ?? 'an organization'} on HCB." index={false} />
@@ -67,12 +74,12 @@
 				<thead><tr><th class="date">Date</th><th>Memo</th><th class="num">Amount</th></tr></thead>
 				<tbody>
 					{#each items as it, i (i)}
-						<tr class={it.declined ? 'tone-bad' : it.amount_cents > 0 ? 'tone-in' : ''}>
+						<tr class={toneClass(it.status, 'charge') || (it.amount_cents > 0 ? 'tone-in' : '')}>
 							<td class="date"><LocalTime at={it.at} withDate /></td>
 							<td>
 								{#if it.txn_id}<a href="/txn/{it.txn_id}">{it.memo || it.kind}</a>{:else}{it.memo || it.kind}{/if}
 								<div class="meta">
-									{[it.kind === 'Card grant' ? (it.amount_cents > 0 ? 'grant money added' : 'grant money taken back') : it.kind === 'Card charge' ? (it.declined ? 'declined card transaction' : 'card transaction') : it.kind?.toLowerCase(), it.receipt_count ? `${it.receipt_count} ${it.receipt_count === 1 ? 'receipt' : 'receipts'}` : it.receipts_missing ? 'missing receipt' : null, it.comment_count ? `${it.comment_count} ${it.comment_count === 1 ? 'comment' : 'comments'}` : null].filter(Boolean).join(', ')}
+									{[itemKind(it), it.receipt_count ? `${it.receipt_count} ${it.receipt_count === 1 ? 'receipt' : 'receipts'}` : it.receipts_missing ? 'missing receipt' : null, it.comment_count ? `${it.comment_count} ${it.comment_count === 1 ? 'comment' : 'comments'}` : null].filter(Boolean).join(', ')}
 								</div>
 							</td>
 							<td class="num">
