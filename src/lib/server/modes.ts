@@ -94,7 +94,8 @@ function orgFilter(f: ModeFilter): Fragment {
 	const v = f.value.toLowerCase();
 	switch (f.key) {
 		case 'is':
-			return v === 'frozen' ? sql`coalesce(o.frozen, false)` : sql`not o.listed`;
+			// Public orgs are never private ones: those come from private_orgs instead.
+			return v === 'frozen' ? sql`coalesce(o.frozen, false)` : v === 'private' ? sql`false` : sql`not o.listed`;
 		case 'category':
 			return ['none', 'unknown'].includes(v) ? sql`o.category is null` : sql`o.category = ${v.replace(/[\s-]+/g, '_')}`;
 		case 'country':
@@ -110,6 +111,12 @@ function orgFilter(f: ModeFilter): Fragment {
 	}
 }
 
+/** What an org search's is:private filters ask for: only private orgs, none, and whether other filters are set. */
+export function privateFilters(filters: ModeFilter[]) {
+	const priv = filters.filter((f) => f.key === 'is' && f.value.toLowerCase() === 'private');
+	return { only: priv.some((f) => !f.neg), none: priv.some((f) => f.neg), others: filters.length > priv.length };
+}
+
 /** The org search's filters as SQL on `o`, for the search_orgs tool too. */
 export const orgFilters = (filters: ModeFilter[]) => combine(filters, orgFilter);
 
@@ -118,8 +125,10 @@ async function orgs(q: string, filters: ModeFilter[], offset: number, limit = PA
 		? sql`(o.name ilike ${like(q)} or o.slug ilike ${like(q)} or o.description ilike ${like(q)})`
 		: sql`true`;
 	const where = sql`not o.stale and not coalesce(o.demo_mode, false) and ${match} and ${orgFilters(filters)}`;
-	// Private orgs only turn up by name, so they can't be listed or filtered.
-	const named = q && !filters.length ? sql`p.name ilike ${like(q)}` : sql`false`;
+	// Private orgs (transparency mode off) have only a name: they turn up by name, or all of them with is:private,
+	// and never with other filters, which they have nothing to match.
+	const { only, none, others } = privateFilters(filters);
+	const named = none || others ? sql`false` : q ? sql`p.name ilike ${like(q)}` : only ? sql`true` : sql`false`;
 	// Exact names first, then name matches over description-only ones, then the biggest.
 	const rank = q
 		? sql`(h.slug = ${q.toLowerCase()} or lower(h.name) = ${q.toLowerCase()}) desc, (h.name ilike ${like(q)}) desc,`
@@ -134,7 +143,7 @@ async function orgs(q: string, filters: ModeFilter[], offset: number, limit = PA
 				select p.slug, p.name, null, null, null, null, p.transfers, false, true, true
 				from private_orgs p where ${named}
 			) h
-			order by ${rank} h.balance desc nulls last, h.name
+			order by ${rank} h.balance desc nulls last, h.txns desc nulls last, h.name
 			limit ${limit} offset ${offset}
 		`,
 		sql<{ total: number }[]>`

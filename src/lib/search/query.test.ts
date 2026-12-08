@@ -159,7 +159,10 @@ describe('modeFilters', () => {
 		});
 	});
 	test('bad values and other modes\' filters are errors', () => {
-		expect(modeFilters('orgs', 'is:sleepy').errors).toEqual(['is: takes frozen or unlisted']);
+		expect(modeFilters('orgs', 'is:sleepy').errors).toEqual(['is: takes frozen, unlisted or private']);
+		expect(modeFilters('orgs', 'is:private').errors).toEqual([]);
+		// Transactions take it too: transfers with private organizations.
+		expect(parseQuery('is:private').errors).toEqual([]);
 		expect(modeFilters('orgs', 'status:active org:hq').errors).toEqual([
 			'status: only works when searching cards or card grants',
 			'org: only works when searching transactions or users'

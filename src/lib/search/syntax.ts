@@ -48,12 +48,14 @@ const IS_HINTS: Record<string, string> = {
 	feed: "Only in HCB's activity feed, mostly card grants",
 	canceled: 'Canceled card grants and their returns',
 	'missing-receipt': 'Needs a receipt and has none',
-	recurring: 'Monthly donations'
+	recurring: 'Monthly donations',
+	private: 'Transfers with organizations that have transparency mode off'
 };
 
 const ORG_IS_HINTS: Record<string, string> = {
 	frozen: 'Funds frozen by HCB',
-	unlisted: "Public but not in HCB's directory"
+	unlisted: "Public but not in HCB's directory",
+	private: 'Transparency mode off, known only from transfers'
 };
 
 const plain = (values: readonly string[]): FilterValue[] => values.map((value) => ({ value }));
@@ -124,7 +126,7 @@ export const FILTERS: Record<SearchMode, FilterSpec[]> = {
 		{
 			key: 'is',
 			example: 'is:frozen',
-			hint: "frozen, or unlisted: public but not in HCB's directory",
+			hint: "frozen, unlisted (public but not in HCB's directory) or private (transparency mode off)",
 			values: ORG_IS.map((value) => ({ value, hint: ORG_IS_HINTS[value] }))
 		},
 		{

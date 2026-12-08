@@ -3,7 +3,7 @@
 import * as z from 'zod';
 import { sql } from '../db.ts';
 import { search, type ResultRow, type SearchResult } from '../search.ts';
-import { orgFilters, preview, searchMode, type CardHit, type GrantHit, type UserHit } from '../modes.ts';
+import { orgFilters, preview, privateFilters, searchMode, type CardHit, type GrantHit, type UserHit } from '../modes.ts';
 import { modeFilters } from '../../search/query.ts';
 import { merchants, type MerchantRow } from '../merchants.ts';
 import { resolveId } from '../resolve.ts';
@@ -19,7 +19,7 @@ Filters (key:value, quote values with spaces, put - in front to leave matches ou
 - type:card_charge, transfer, donation, invoice, ach_transfer, check, wire_transfer, wise_transfer, paypal_transfer, card_grant, reimbursed_expense, hcb_fee, bank_account...
 - amount:50, amount:>50, amount:<10, amount:10..100 (dollars, sign ignored)
 - after:2026-11-01, before:2026, on:2026-11 (inclusive; a year, month or day)
-- is:pending, is:settled, is:income, is:expense, is:anonymous, is:recurring (monthly donations), is:missing-receipt, is:canceled (canceled card grants), is:feed (spending seen only in the activity feed, mostly card grant spending), is:deleted (rows HCB removed, hidden otherwise), is:never-settled (card transactions still pending a month later that never reached a ledger or card grant, mostly declined; hidden otherwise)
+- is:pending, is:settled, is:income, is:expense, is:anonymous, is:recurring (monthly donations), is:missing-receipt, is:canceled (canceled card grants), is:feed (spending seen only in the activity feed, mostly card grant spending), is:deleted (rows HCB removed, hidden otherwise), is:never-settled (card transactions still pending a month later that never reached a ledger or card grant, mostly declined; hidden otherwise), is:private (transfers with organizations that have transparency mode off)
 - has:receipt, has:comments, has:tag, tag:food, category:shipping-postage (list_tags gives the ones in use)
 - grant:<card grant ID>, grant-status:active (or invited, returned, expired, converted, frozen, fraudulent), card:crd_...
 Repeating org, user, type, to, from, memo, merchant, sponsor, tag or category matches any of the values; everything else must all match.
@@ -215,7 +215,7 @@ export function registerFind(k: Kit) {
 				.max(200)
 				.default('')
 				.describe(
-					'Words to match, plus filters: is:frozen, is:unlisted, balance:>1000, raised:10000.. or raised:500..2000 (dollars), transactions:<10, category:, country:"United States", continent:Europe (or Asia, Africa, Oceania, "North America", "South America"). Put - in front of a filter to leave matches out, e.g. -is:frozen'
+					'Words to match, plus filters: is:frozen, is:unlisted, is:private (only organizations with transparency mode off, known from their transfers; -is:private leaves them out), balance:>1000, raised:10000.. or raised:500..2000 (dollars), transactions:<10, category:, country:"United States", continent:Europe (or Asia, Africa, Oceania, "North America", "South America"). Put - in front of a filter to leave matches out, e.g. -is:frozen'
 				),
 			category: z.string().max(60).optional().describe('e.g. hackathon, hack_club, robotics_team, nonprofit, climate'),
 			country: z.string().max(60).optional().describe('Country name, e.g. United States'),
@@ -250,12 +250,8 @@ export function registerFind(k: Kit) {
 					limit ${page_size} offset ${(page - 1) * page_size}
 				`,
 				sql<{ total: number }[]>`select count(*)::int as total from orgs o where ${where}`,
-				// Organizations with transparency mode off, known from their transfers, only match by name.
-				q && page === 1
-					? sql<{ slug: string; name: string; transfers: number }[]>`
-						select slug, name, transfers from private_orgs where name ilike ${like(q)} order by transfers desc, name limit 5
-					`
-					: []
+				// Organizations with transparency mode off, known from their transfers: by name, or all of them with is:private.
+				privateRows(q, filters, page, page_size)
 			]);
 			return {
 				total,
@@ -279,6 +275,9 @@ export function registerFind(k: Kit) {
 				),
 				...(privates.length
 					? {
+							...(privateFilters(filters).only
+								? { private_total: (await sql<{ n: number }[]>`select count(*)::int as n from private_orgs where ${q ? sql`name ilike ${like(q)}` : sql`true`}`)[0].n }
+								: {}),
 							private_orgs: privates.map((o) => ({ name: o.name, private_slug: o.slug, transfers: o.transfers, url: k.link(`/private/${o.slug}`) })),
 							private_orgs_note: 'Transparency mode is off on HCB, so their finances aren\'t public; get_private_org has their transfers with public organizations.'
 						}
@@ -357,6 +356,17 @@ export function registerFind(k: Kit) {
 			return compact({ kind: kindOf(path), id: path.startsWith('/?') ? decodeURIComponent(path.split('%3A')[1] ?? '') : id, url: k.link(path) });
 		}
 	);
+}
+
+/** search_orgs' private matches: the top 5 by name, or a page of them with is:private. Other filters rule them out. */
+function privateRows(q: string, filters: Parameters<typeof privateFilters>[0], page: number, size: number) {
+	const { only, none, others } = privateFilters(filters);
+	if (none || others || (!q && !only) || (!only && page > 1)) return [];
+	const name = q ? sql`name ilike ${like(q)}` : sql`true`;
+	return sql<{ slug: string; name: string; transfers: number }[]>`
+		select slug, name, transfers from private_orgs where ${name} order by transfers desc, name
+		limit ${only ? size : 5} offset ${only ? (page - 1) * size : 0}
+	`;
 }
 
 /** The path here for an ID or link, or null. */

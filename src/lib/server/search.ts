@@ -105,6 +105,9 @@ function filterCondition(f: Filter): Fragment {
 					return sql`t.source = 'feed'`;
 				case 'never-settled':
 					return sql`t.never_settled`;
+				case 'private':
+					// The transfers a private org's page lists: named in the memo, and not shown as public by HCB.
+					return sql`t.other_slug in (select slug from private_orgs) and (t.transfer_lookup is null or t.transfer_lookup = 'private')`;
 				case 'canceled':
 					// Both halves of a canceled card grant: the row that funded it and the transfer that sent the rest back.
 					return sql`(t.id in (select funding_txn_id from card_grants where return_txn_id is not null and funding_txn_id is not null)

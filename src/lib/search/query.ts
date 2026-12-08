@@ -103,7 +103,7 @@ export function parseQuery(input: string): ParsedQuery {
 	return out;
 }
 
-export const IS_VALUES = ['pending', 'settled', 'income', 'expense', 'anonymous', 'deleted', 'feed', 'canceled', 'missing-receipt', 'recurring', 'never-settled'];
+export const IS_VALUES = ['pending', 'settled', 'income', 'expense', 'anonymous', 'deleted', 'feed', 'canceled', 'missing-receipt', 'recurring', 'never-settled', 'private'];
 /** First word of HCB's card grant status: "Converted to reimbursement" is `converted`. */
 export const GRANT_STATUSES = ['active', 'invited', 'returned', 'expired', 'converted', 'frozen', 'fraudulent'];
 const HAS_VALUES = ['receipt', 'receipts', 'comment', 'comments', 'tag', 'tags'];
@@ -117,8 +117,9 @@ function validate(key: FilterKey, value: string): string | null {
 		case 'on':
 			return parseDateRange(value) ? null : `${key}:${value} isn't a date (use YYYY-MM-DD, YYYY-MM or YYYY)`;
 		case 'is':
+			if (IS_VALUES.includes(value.toLowerCase())) return null;
 			if (ORG_IS.includes(value.toLowerCase())) return `is:${value.toLowerCase()} only works when searching organizations`;
-			return IS_VALUES.includes(value.toLowerCase()) ? null : `is: takes ${IS_VALUES.join(', ')}`;
+			return `is: takes ${IS_VALUES.join(', ')}`;
 		case 'grant-status':
 			return GRANT_STATUSES.includes(value.toLowerCase()) ? null : `grant-status: takes ${GRANT_STATUSES.join(', ')}`;
 		case 'has':
@@ -241,7 +242,7 @@ export interface ModeFilter {
 	range?: AmountRange;
 }
 
-export const ORG_IS = ['frozen', 'unlisted'];
+export const ORG_IS = ['frozen', 'unlisted', 'private'];
 export const CARD_STATUSES = ['active', 'frozen', 'canceled', 'inactive'];
 export const CARD_TYPES = ['virtual', 'physical'];
 
