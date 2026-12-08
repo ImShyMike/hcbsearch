@@ -48,7 +48,7 @@
 					<tr>
 						<td>
 							<a href={o.private ? `/private/${o.slug}` : `/org/${o.slug}`}>{o.name}</a>
-							{#if o.private}<div class="meta">Not public on HCB</div>
+							{#if o.private}<div class="meta">Transparency mode off</div>
 							{:else if o.frozen || !o.listed}<div class="meta">{[o.frozen && 'Frozen', !o.listed && 'Not in HCB\'s directory'].filter(Boolean).join(', ')}</div>{/if}
 						</td>
 						<td class="muted">{o.category ? categoryLabel(o.category) : ''}</td>

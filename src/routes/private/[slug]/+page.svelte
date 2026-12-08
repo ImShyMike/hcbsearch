@@ -21,9 +21,11 @@
 
 <PageHeader title={o.name} {figures}>
 	{#snippet facts()}
-		Not public on HCB. These are its transfers with public organizations{#if o.first_date}, since {date(o.first_date)}{/if}.
+		Transfers with public organizations{o.first_date ? ` since ${date(o.first_date)}` : ''}
 	{/snippet}
 </PageHeader>
+
+<p class="notice">This organization has transparency mode off on HCB, so its own transactions aren't public. Only its transfers with public organizations are shown here.</p>
 
 {#if data.months.length}
 	<h2>Per {data.unit}</h2>

@@ -81,7 +81,7 @@ export const GET: RequestHandler = async ({ url }) => {
 			all: all('orgs'),
 			items: orgs.map((o) => ({
 				label: o.name,
-				detail: o.private ? 'Not public' : o.balance !== null ? money(o.balance) : '',
+				detail: o.private ? 'Transparency mode off' : o.balance !== null ? money(o.balance) : '',
 				href: o.private ? `/private/${o.slug}` : `/org/${o.slug}`
 			}))
 		});

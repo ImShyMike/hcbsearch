@@ -106,7 +106,7 @@
 									{#each names.orgs as o ((o.private ? 'p:' : '') + o.slug)}
 										<li>
 											<a href={o.private ? `/private/${o.slug}` : `/org/${o.slug}`}>{o.name}</a>
-											<span class="meta">{o.private ? 'Not public on HCB' : [o.category && categoryLabel(o.category), o.balance !== null && `${money(o.balance)} balance`].filter(Boolean).join(' · ')}</span>
+											<span class="meta">{o.private ? 'Transparency mode off' : [o.category && categoryLabel(o.category), o.balance !== null && `${money(o.balance)} balance`].filter(Boolean).join(' · ')}</span>
 										</li>
 									{/each}
 								</ul>

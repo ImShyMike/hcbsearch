@@ -112,7 +112,7 @@
 
 	{#if t.private_slug && t.private_name}
 		<dt>{t.amount_cents < 0 ? 'To' : 'From'}</dt>
-		<dd><a href="/private/{t.private_slug}">{t.private_name}</a> <span class="muted">(not public on HCB)</span></dd>
+		<dd><a href="/private/{t.private_slug}">{t.private_name}</a> <span class="muted">(transparency mode off)</span></dd>
 	{/if}
 
 	{#if t.beneficiary}
