@@ -1,5 +1,6 @@
 <script lang="ts">
 	import UserLink from './UserLink.svelte';
+	import Avatar from './Avatar.svelte';
 	import type { Snippet } from 'svelte';
 	import X from '@lucide/svelte/icons/x';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
@@ -189,7 +190,7 @@
 									{date(r.date)}
 									{#if sameDay(r)}<span class="time"><LocalTime at={r.occurred_at!} /></span>{/if}
 								</td>
-								{#if !hide.includes('org')}<td class="org"><a href="/org/{r.org_slug}">{r.org_name}</a></td>{/if}
+								{#if !hide.includes('org')}<td class="org"><a href="/org/{r.org_slug}"><Avatar src={r.org_logo} name={r.org_name} kind="org" />{r.org_name}</a></td>{/if}
 								<td class="memo">
 									<I /><a href="/txn/{r.id}">{r.memo || '(no memo)'}</a>
 									<div class="meta">

@@ -211,6 +211,7 @@ export interface ResultRow {
 	org_id: string;
 	org_slug: string;
 	org_name: string;
+	org_logo: string | null;
 }
 
 export interface Facet {
@@ -241,7 +242,7 @@ export async function search(params: SearchParams, scope: Fragment[] = []) {
 				(t.type = 'card_grant' and exists (select 1 from card_grants g where g.funding_txn_id = t.id and g.return_txn_id is not null))
 					or (t.type = 'transfer' and exists (select 1 from card_grants g where g.return_txn_id = t.id)) as canceled,
 				t.type = 'donation' and ${RECURRING} as recurring,
-				t.occurred_at, t.org_id, o.slug as org_slug, o.name as org_name
+				t.occurred_at, t.org_id, o.slug as org_slug, o.name as org_name, o.logo as org_logo
 			from ${from} where ${where}
 			order by ${order}
 			limit ${size} offset ${(params.page - 1) * size}

@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import type { QuickGroup, QuickItem } from '../../routes/api/quick/+server.ts';
+	import Avatar from './Avatar.svelte';
 	import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
 	import Search from '@lucide/svelte/icons/search';
 	import User from '@lucide/svelte/icons/user';
@@ -184,7 +185,7 @@
 							onclick={close}
 							onmousemove={() => (active = i)}
 						>
-							<span class="label">{#if !item.more}<I />{/if}{item.label}</span>
+							<span class="label">{#if item.avatar}<Avatar src={item.avatar.src} name={item.label} kind={item.avatar.kind} size={16} />{:else if !item.more}<I />{/if}{item.label}</span>
 							{#if item.detail}<span class="detail">{item.detail}</span>{/if}
 						</a>
 					{/each}

@@ -3,6 +3,7 @@
 	import JsonLd from '#lib/components/JsonLd.svelte';
 	import { page } from '$app/state';
 	import SearchView from '#lib/components/SearchView.svelte';
+	import Avatar from '#lib/components/Avatar.svelte';
 	import ModeSearch from '#lib/components/ModeSearch.svelte';
 	import FeedTable from '#lib/components/FeedTable.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
@@ -105,7 +106,7 @@
 								<ul>
 									{#each names.orgs as o ((o.private ? 'p:' : '') + o.slug)}
 										<li>
-											<a href={o.private ? `/private/${o.slug}` : `/org/${o.slug}`}>{o.name}</a>
+											<a href={o.private ? `/private/${o.slug}` : `/org/${o.slug}`}><Avatar src={o.logo} name={o.name} kind="org" />{o.name}</a>
 											<span class="meta">{o.private ? 'Transparency mode off' : [o.category && categoryLabel(o.category), o.balance !== null && `${money(o.balance)} balance`].filter(Boolean).join(' · ')}</span>
 										</li>
 									{/each}
@@ -119,7 +120,7 @@
 								<ul>
 									{#each names.users as u (u.id)}
 										<li>
-											<a href="/user/{u.id}">{u.name ?? u.id}</a>
+											<a href="/user/{u.id}"><Avatar src={u.photo} name={u.name} kind="user" />{u.name ?? u.id}</a>
 											<span class="meta">{u.orgs.join(', ')}{#if u.org_count > u.orgs.length}{` and ${count(u.org_count - u.orgs.length)} more`}{/if}</span>
 										</li>
 									{/each}

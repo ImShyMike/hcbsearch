@@ -11,6 +11,7 @@ const like = (s: string) => `%${s.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 export interface OrgHit {
 	slug: string;
 	name: string;
+	logo: string | null;
 	category: string | null;
 	country: string | null;
 	balance: number | null;
@@ -24,6 +25,7 @@ export interface OrgHit {
 export interface UserHit {
 	id: string;
 	name: string | null;
+	photo: string | null;
 	orgs: string[];
 	org_count: number;
 	txns: number;
@@ -37,6 +39,7 @@ export interface CardHit {
 	status: string | null;
 	user_id: string | null;
 	user_name: string | null;
+	user_photo: string | null;
 	org_slug: string;
 	org_name: string;
 	issued_at: Date | null;
@@ -123,12 +126,12 @@ async function orgs(q: string, filters: ModeFilter[], offset: number, limit = PA
 		: sql``;
 	const [rows, [{ total }]] = await Promise.all([
 		sql<OrgHit[]>`
-			select h.slug, h.name, h.category, h.country, h.balance, h.txns, h.frozen, h.listed, h.private from (
-				select o.slug, o.name, o.category, o.country, o.balance_cents::float8 as balance, o.txn_total as txns,
+			select h.slug, h.name, h.logo, h.category, h.country, h.balance, h.txns, h.frozen, h.listed, h.private from (
+				select o.slug, o.name, o.logo, o.category, o.country, o.balance_cents::float8 as balance, o.txn_total as txns,
 					coalesce(o.frozen, false) as frozen, o.listed, false as private
 				from orgs o where ${where}
 				union all
-				select p.slug, p.name, null, null, null, p.transfers, false, true, true
+				select p.slug, p.name, null, null, null, null, p.transfers, false, true, true
 				from private_orgs p where ${named}
 			) h
 			order by ${rank} h.balance desc nulls last, h.name
@@ -172,7 +175,7 @@ async function users(q: string, filters: ModeFilter[], offset: number, limit = P
 				where ${match} and t.deleted_at is null and not t.ledger_dup and not t.never_settled
 				group by t.user_id
 			)
-			select u.id, u.full_name as name, coalesce(s.txns, 0) as txns, coalesce(s.spent, 0) as spent,
+			select u.id, u.full_name as name, u.photo, coalesce(s.txns, 0) as txns, coalesce(s.spent, 0) as spent,
 				coalesce(m.orgs, '{}') as orgs, coalesce(m.org_count, 0) as org_count
 			from users u
 			left join s on s.user_id = u.id
@@ -198,9 +201,10 @@ async function cards(q: string, filters: ModeFilter[], offset: number, limit = P
 	const where = sql`c.kind = 'card' and c.deleted_at is null and not o.stale and ${match} and ${filter}`;
 	const [rows, [{ total }]] = await Promise.all([
 		sql<CardHit[]>`
-			select c.id, c.name, c.raw ->> 'type' as type, c.status, c.user_id, c.user_name,
+			select c.id, c.name, c.raw ->> 'type' as type, c.status, c.user_id, c.user_name, u.photo as user_photo,
 				o.slug as org_slug, o.name as org_name, c.happened_at as issued_at, coalesce(s.spent, 0)::float8 as spent
 			from objects c join orgs o on o.id = c.org_id
+			left join users u on u.id = c.user_id
 			left join lateral (
 				select -sum(t.amount_cents) as spent from transactions t
 				where t.card_id = c.id and t.deleted_at is null and not t.ledger_dup and not t.never_settled

@@ -8,6 +8,8 @@ export interface QuickItem {
 	label: string;
 	detail: string;
 	href: string;
+	/** An org's logo or a person's photo, shown in place of the kind's icon. */
+	avatar?: { src: string | null; kind: 'org' | 'user' };
 }
 
 export interface QuickGroup {
@@ -32,17 +34,17 @@ export const GET: RequestHandler = async ({ url }) => {
 
 	const [target, orgs, users, cards, grants, txns] = await Promise.all([
 		/^[A-Za-z0-9_-]+$/.test(q) ? resolveId(q) : null,
-		sql<{ slug: string; name: string; balance: number | null; private: boolean }[]>`
+		sql<{ slug: string; name: string; logo: string | null; balance: number | null; private: boolean }[]>`
 			select * from (
-				select slug, name, balance_cents::float8 as balance, false as private from orgs
+				select slug, name, logo, balance_cents::float8 as balance, false as private from orgs
 				where not stale and (name ilike ${p} or slug ilike ${p})
 				union all
-				select slug, name, null, true from private_orgs where name ilike ${p}
+				select slug, name, null, null, true from private_orgs where name ilike ${p}
 			) h
 			order by (slug = ${lower} or lower(name) = ${lower}) desc, balance desc nulls last limit ${PER}
 		`,
-		sql<{ id: string; name: string | null; orgs: number }[]>`
-			select u.id, u.full_name as name, (select count(*)::int from org_members m where m.user_id = u.id) as orgs
+		sql<{ id: string; name: string | null; photo: string | null; orgs: number }[]>`
+			select u.id, u.full_name as name, u.photo, (select count(*)::int from org_members m where m.user_id = u.id) as orgs
 			from users u where u.full_name ilike ${p}
 			order by (lower(u.full_name) = ${lower}) desc, orgs desc limit ${PER}
 		`,
@@ -82,7 +84,8 @@ export const GET: RequestHandler = async ({ url }) => {
 			items: orgs.map((o) => ({
 				label: o.name,
 				detail: o.private ? 'Transparency mode off' : o.balance !== null ? money(o.balance) : '',
-				href: o.private ? `/private/${o.slug}` : `/org/${o.slug}`
+				href: o.private ? `/private/${o.slug}` : `/org/${o.slug}`,
+				avatar: { src: o.logo, kind: 'org' as const }
 			}))
 		});
 	if (users.length)
@@ -92,7 +95,8 @@ export const GET: RequestHandler = async ({ url }) => {
 			items: users.map((u) => ({
 				label: u.name ?? u.id,
 				detail: `${u.orgs} ${u.orgs === 1 ? 'organization' : 'organizations'}`,
-				href: `/user/${u.id}`
+				href: `/user/${u.id}`,
+				avatar: { src: u.photo, kind: 'user' as const }
 			}))
 		});
 	if (cards.length)

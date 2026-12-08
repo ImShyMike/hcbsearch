@@ -3,6 +3,7 @@
 	import { SEARCH_MODES, modeHref } from '#lib/search/modes.ts';
 	import { categoryLabel, count, money, toneClass } from '#lib/format.ts';
 	import { isPlainText } from '#lib/search/query.ts';
+	import Avatar from './Avatar.svelte';
 	import LocalTime from './LocalTime.svelte';
 	import SyntaxHelp from './SyntaxHelp.svelte';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
@@ -47,7 +48,7 @@
 				{#each result.rows as o ((o.private ? 'p:' : '') + o.slug)}
 					<tr>
 						<td>
-							<a href={o.private ? `/private/${o.slug}` : `/org/${o.slug}`}>{o.name}</a>
+							<a href={o.private ? `/private/${o.slug}` : `/org/${o.slug}`}><Avatar src={o.logo} name={o.name} kind="org" />{o.name}</a>
 							{#if o.private}<div class="meta">Transparency mode off</div>
 							{:else if o.frozen || !o.listed}<div class="meta">{[o.frozen && 'Frozen', !o.listed && 'Not in HCB\'s directory'].filter(Boolean).join(', ')}</div>{/if}
 						</td>
@@ -63,7 +64,7 @@
 			<tbody>
 				{#each result.rows as u (u.id)}
 					<tr>
-						<td><a href="/user/{u.id}">{u.name ?? u.id}</a></td>
+						<td><a href="/user/{u.id}"><Avatar src={u.photo} name={u.name} kind="user" />{u.name ?? u.id}</a></td>
 						<td class="muted">{u.orgs.join(', ')}{#if u.org_count > u.orgs.length}{` and ${count(u.org_count - u.orgs.length)} more`}{/if}</td>
 						<td class="num muted">{count(u.txns)}</td>
 						<td class="num">{money(u.spent)}</td>
@@ -79,7 +80,7 @@
 							<a href="/card/{c.id}">{c.name || (c.type ? `${c.type.charAt(0).toUpperCase()}${c.type.slice(1)} card` : 'Card')}</a>
 							<div class="meta">{[c.name && c.type, c.status].filter(Boolean).join(', ')}</div>
 						</td>
-						<td>{#if c.user_id}<a href="/user/{c.user_id}">{c.user_name ?? c.user_id}</a>{:else}{c.user_name ?? ''}{/if}</td>
+						<td>{#if c.user_id}<a href="/user/{c.user_id}"><Avatar src={c.user_photo} name={c.user_name} kind="user" />{c.user_name ?? c.user_id}</a>{:else}{c.user_name ?? ''}{/if}</td>
 						<td><a href="/org/{c.org_slug}">{c.org_name}</a></td>
 						<td class="muted">{#if c.issued_at}<LocalTime at={c.issued_at} withDate />{/if}</td>
 						<td class="num">{money(c.spent)}</td>
