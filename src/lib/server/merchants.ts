@@ -2,7 +2,7 @@
 // Spellings of one merchant share a key (see merchant-name.ts); `exact` groups by the memo itself instead.
 import { sql } from './db.ts';
 import type { Fragment } from 'postgres';
-import { WEEKLY_UNDER, currentPeriod, fillMonths, type Unit } from '../months.ts';
+import { WEEKLY_UNDER, chartEnd, fillMonths, type Unit } from '../months.ts';
 import { merchantKey } from '../merchant-name.ts';
 import { periodOf } from './records.ts';
 
@@ -116,7 +116,7 @@ async function spentPer(where: Fragment, unit: Unit) {
 	// Refunds can leave a period below zero; the chart only shows spending.
 	return fillMonths(
 		rows.map((m) => ({ month: m.month, inflow: 0, outflow: Math.max(0, m.spent) })),
-		currentPeriod(unit),
+		chartEnd(rows, unit),
 		unit
 	);
 }

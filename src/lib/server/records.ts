@@ -1,6 +1,6 @@
 // Records from HCB's per-org endpoints (objects) and the activity feed.
 import { sql } from './db.ts';
-import { WEEKLY_UNDER, currentPeriod, fillMonths, type Unit } from '../months.ts';
+import { WEEKLY_UNDER, chartEnd, fillMonths, type Unit } from '../months.ts';
 import { RECURRING } from './search.ts';
 
 export interface RecordRow {
@@ -326,7 +326,7 @@ async function orgMonths(orgId: string, unit: Unit) {
 		// A repayment bigger than the month's spending leaves the rest as money in, so the month's net stays the same.
 		return { ...m, inflow: m.inflow - repaid - Math.min(0, outflow), outflow: Math.max(0, outflow) };
 	});
-	return fillMonths(months, currentPeriod(unit), unit);
+	return fillMonths(months, chartEnd(months, unit), unit);
 }
 
 /** A transaction's month, or the Monday of its week. */

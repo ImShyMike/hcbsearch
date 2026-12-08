@@ -97,6 +97,16 @@ function balanceFits(months: Month[], balance: number | null) {
 
 /** Money in and out per month (or week), with the balance at the end of each when the ledger adds up to today's. */
 export async function orgCashflow(org: Pick<OrgRow, 'id' | 'balance_cents'>) {
-	const { unit, months } = await orgPeriods(org.id);
-	return { unit, months: balanceFits(months, org.balance_cents) ? withBalance(months, org.balance_cents!) : months };
+	const [{ unit, months }, [{ pending }]] = await Promise.all([
+		orgPeriods(org.id),
+		// HCB's balance leaves out card transactions that haven't settled, but the bars count them,
+		// so the line ends at the balance they'll leave.
+		sql<{ pending: number }[]>`
+			select coalesce(sum(t.amount_cents), 0)::float8 as pending from transactions t
+			where t.org_id = ${org.id} and t.pending and t.type in ('card_charge', 'card_force_capture')
+				and t.source = 'ledger' and t.deleted_at is null
+		`
+	]);
+	const balance = org.balance_cents === null ? null : org.balance_cents + pending;
+	return { unit, months: balanceFits(months, balance) ? withBalance(months, balance!) : months };
 }

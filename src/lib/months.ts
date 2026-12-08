@@ -3,7 +3,10 @@
 export type Unit = 'month' | 'week';
 
 /** Histories shorter than this many months are charted by week. */
-export const WEEKLY_UNDER = 6;
+export const WEEKLY_UNDER = 12;
+
+/** A history quiet for longer than this many months ends at its last period instead of running on to today. */
+export const QUIET_MONTHS = 2;
 
 export interface Month {
 	/** YYYY-MM, or the week's Monday as YYYY-MM-DD. */
@@ -35,7 +38,17 @@ export const periodFilter = (period: string, unit: Unit) =>
 	unit === 'week' ? `after:${period} before:${addDays(period, 6)}` : `on:${period}`;
 
 /** The current period: this month, or this week's Monday. */
-export const currentPeriod = (unit: Unit) => (unit === 'week' ? weekStart(new Date().toISOString().slice(0, 10)) : new Date().toISOString().slice(0, 7));
+export const currentPeriod = (unit: Unit, today = new Date()) =>
+	unit === 'week' ? weekStart(today.toISOString().slice(0, 10)) : today.toISOString().slice(0, 7);
+
+/** Where a chart ends: this period, or the last row's when nothing has happened for more than QUIET_MONTHS. */
+export function chartEnd(rows: { month: string }[], unit: Unit, today = new Date()) {
+	const last = rows.reduce((a, r) => (r.month > a ? r.month : a), '');
+	if (!last) return currentPeriod(unit, today);
+	const [y, m] = last.split('-').map(Number);
+	const apart = (today.getUTCFullYear() - y) * 12 + (today.getUTCMonth() + 1 - m);
+	return apart > QUIET_MONTHS ? last : currentPeriod(unit, today);
+}
 
 /** Every month (or week) from the first row's to `end`, with empty ones as zeros. */
 export function fillMonths(

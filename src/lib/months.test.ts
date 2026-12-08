@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { fillMonths, weekStart, withBalance } from './months.ts';
+import { chartEnd, fillMonths, weekStart, withBalance } from './months.ts';
 
 describe('fillMonths', () => {
 	test('fills gaps up to the end month, across a new year', () => {
@@ -48,5 +48,19 @@ describe('withBalance', () => {
 			80
 		);
 		expect(m.map((x) => x.balance)).toEqual([100, 70, 80]);
+	});
+});
+
+describe('chartEnd', () => {
+	const today = new Date('2026-12-08T12:00:00Z');
+	test('runs to this period while there is recent activity', () => {
+		expect(chartEnd([{ month: '2026-01' }, { month: '2026-10' }], 'month', today)).toBe('2026-12');
+	});
+	test('stops at the last period after more than two quiet months', () => {
+		expect(chartEnd([{ month: '2024-03' }, { month: '2024-05' }], 'month', today)).toBe('2024-05');
+		expect(chartEnd([{ month: '2026-09-07' }], 'week', today)).toBe('2026-09-07');
+	});
+	test('an empty history ends now', () => {
+		expect(chartEnd([], 'week', today)).toBe('2026-12-07');
 	});
 });
