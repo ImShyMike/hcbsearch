@@ -86,7 +86,7 @@ export function registerOrg(k: Kit) {
 	k.tool(
 		'org_cashflow',
 		'Money in and out over time',
-		'Money in and out of an organization per month (per week for orgs younger than six months), newest last, with monthly donations and the balance at the end of each period when the ledger adds up to today\'s balance. Repayments come off money out, like on HCB.',
+		'Money in and out of an organization per month (per week when its history is under a year), newest last, with monthly donations and the balance at the end of each period when the ledger adds up to today\'s balance. The balance counts pending card transactions, which HCB\'s own balance leaves out until they settle, so the last one can be lower than get_org\'s. For an organization with nothing new in over two months, the periods end at its last activity. Repayments come off money out, like on HCB.',
 		z.object({ org: ORG, periods: z.number().int().min(1).max(240).default(24).describe('How many recent periods to return') }),
 		async ({ org: arg, periods }) => {
 			const org = await orgArg(arg);
@@ -172,12 +172,19 @@ export function registerOrg(k: Kit) {
 		'org_grants',
 		'Card grants given',
 		'Card grants an organization gave out, newest first: who got them, for what, how much and what\'s left.',
-		z.object({ org: ORG, status: z.string().max(30).optional().describe('Only this status, e.g. active, expired, canceled'), limit: z.number().int().min(1).max(200).default(25) }),
+		z.object({
+			org: ORG,
+			status: z
+				.enum(['active', 'invited', 'returned', 'expired', 'converted', 'frozen', 'fraudulent'])
+				.optional()
+				.describe('Only grants with this status. returned means canceled with the rest sent back; converted means turned into a reimbursement'),
+			limit: z.number().int().min(1).max(200).default(25)
+		}),
 		async ({ org: arg, status, limit }) => {
 			const org = await orgArg(arg);
 			const { grants, grantTotal } = await orgGrants(org.id);
-			const rows = status ? grants.filter((g) => g.status?.toLowerCase().startsWith(status.toLowerCase())) : grants;
-			return { org: orgRef(k, org), total: grantTotal, rows: rows.slice(0, limit).map((g) => grantRow(k, g)) };
+			const rows = status ? grants.filter((g) => g.status?.toLowerCase().split(' ')[0] === status) : grants;
+			return { org: orgRef(k, org), total: grantTotal, ...(status ? { matching: rows.length } : {}), rows: rows.slice(0, limit).map((g) => grantRow(k, g)) };
 		}
 	);
 

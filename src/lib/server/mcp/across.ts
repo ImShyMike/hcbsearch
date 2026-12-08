@@ -83,7 +83,9 @@ export function registerAcross(k: Kit) {
 		'compare_orgs',
 		'Compare organizations',
 		'Two to five organizations side by side: figures plus money in and out per year, worked out the same way as org_cashflow.',
-		z.object({ orgs: z.array(ORG).min(2).max(5) }),
+		z.object({
+			orgs: z.array(ORG).min(2).max(5).describe('Two to five organizations, each by slug (as in hcb.hackclub.com/<slug>), org_ ID, HCB link or exact name')
+		}),
 		async ({ orgs: args }) => {
 			const orgs = await Promise.all(args.map(orgArg));
 			return {
@@ -185,6 +187,38 @@ export function registerAcross(k: Kit) {
 				unit: m.unit,
 				spent_per_period: m.months.slice(-periods).map((p) => ({ period: p.month, spent_usd: usd(p.outflow) })),
 				spellings: m.spellings.slice(0, 10).map((s) => ({ name: s.name, swipes: s.swipes }))
+			};
+		}
+	);
+
+	k.tool(
+		'list_tags',
+		'Tags and categories',
+		'The tags and spending categories on transactions, most used first, to use as tag: and category: in search_transactions. Pass org for one organization\'s; without it, the most used across organizations. Tags are each organization\'s own labels. Categories come from HCB\'s CSV export, which only covers smaller organizations.',
+		z.object({ org: ORG.optional(), limit: z.number().int().min(1).max(200).default(50) }),
+		async ({ org: arg, limit }) => {
+			const org = arg ? await orgArg(arg) : null;
+			const scope = org ? sql`t.org_id = ${org.id}` : sql`true`;
+			const [tags, categories] = await Promise.all([
+				sql<{ tag: string; txns: number; orgs: number }[]>`
+					select tag, count(*)::int as txns, count(distinct t.org_id)::int as orgs
+					from transactions t, unnest(t.tags) tag
+					where ${scope} and t.deleted_at is null and not t.ledger_dup
+					group by tag order by txns desc, tag limit ${limit}
+				`,
+				sql<{ slug: string; label: string | null; txns: number; orgs: number }[]>`
+					select t.category_slug as slug, min(t.category_label) as label, count(*)::int as txns, count(distinct t.org_id)::int as orgs
+					from transactions t
+					where ${scope} and t.category_slug is not null and t.deleted_at is null and not t.ledger_dup
+					group by t.category_slug order by txns desc, slug limit ${limit}
+				`
+			]);
+			const search = (filter: string, value: string) =>
+				k.link(`/?q=${encodeURIComponent(`${org ? `org:${org.slug} ` : ''}${filter}:${/[\s"]/.test(value) ? `"${value.replace(/"/g, '')}"` : value}`)}`);
+			return {
+				...(org ? { org: orgRef(k, org) } : {}),
+				tags: tags.map((t) => ({ tag: t.tag, transactions: t.txns, ...(org ? {} : { organizations: t.orgs }), url: search('tag', t.tag) })),
+				categories: categories.map((c) => ({ category: c.slug, label: c.label, transactions: c.txns, ...(org ? {} : { organizations: c.orgs }), url: search('category', c.slug) }))
 			};
 		}
 	);

@@ -3,10 +3,11 @@
 import * as z from 'zod';
 import { sql } from '../db.ts';
 import { search, type ResultRow, type SearchResult } from '../search.ts';
-import { preview, searchMode, type GrantHit, type UserHit } from '../modes.ts';
+import { orgFilters, preview, searchMode, type CardHit, type GrantHit, type UserHit } from '../modes.ts';
+import { modeFilters } from '../../search/query.ts';
 import { merchants, type MerchantRow } from '../merchants.ts';
 import { resolveId } from '../resolve.ts';
-import { compact, day, Miss, usd, type Kit } from './kit.ts';
+import { compact, day, Miss, orgArg, usd, type Kit } from './kit.ts';
 
 const like = (s: string) => `%${s.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 
@@ -19,7 +20,7 @@ Filters (key:value, quote values with spaces, put - in front to leave matches ou
 - amount:50, amount:>50, amount:<10, amount:10..100 (dollars, sign ignored)
 - after:2026-11-01, before:2026, on:2026-11 (inclusive; a year, month or day)
 - is:pending, is:settled, is:income, is:expense, is:anonymous, is:recurring (monthly donations), is:missing-receipt, is:canceled (canceled card grants), is:feed (spending seen only in the activity feed, mostly card grant spending), is:deleted (rows HCB removed, hidden otherwise)
-- has:receipt, has:comments, tag:food, category:shipping-postage
+- has:receipt, has:comments, tag:food, category:shipping-postage (list_tags gives the ones in use)
 - grant:<card grant ID>, grant-status:active (or invited, returned, expired, converted, frozen, fraudulent), card:crd_...
 Repeating org, user, type, to, from, memo, merchant, sponsor, tag or category matches any of the values; everything else must all match.
 Example: org:hq type:card_charge amount:>100 after:2026-01 -merchant:amazon`;
@@ -77,6 +78,20 @@ const userHit = (k: Kit, u: UserHit) => ({
 	spent_usd: usd(u.spent),
 	url: k.link(`/user/${u.id}`)
 });
+
+const cardHit = (k: Kit, c: CardHit) =>
+	compact({
+		id: c.id,
+		name: c.name,
+		type: c.type,
+		status: c.status,
+		owner: c.user_name,
+		owner_id: c.user_id,
+		org: c.org_slug,
+		issued_at: day(c.issued_at),
+		spent_usd: usd(c.spent),
+		transactions_url: k.link(`/?q=${encodeURIComponent(`card:${c.id}`)}`)
+	});
 
 const grantHit = (k: Kit, g: GrantHit) =>
 	compact({
@@ -173,9 +188,15 @@ export function registerFind(k: Kit) {
 	k.tool(
 		'search_orgs',
 		'Search organizations',
-		'Finds organizations by name, slug or description, or lists them by category, country, frozen funds or whether HCB\'s directory lists them. Sorted by best name match when there\'s a query, else by the chosen sort.',
+		'Finds organizations by name, slug or description, or lists them by category, country, frozen funds, whether HCB\'s directory lists them, or ranges of balance, money raised and transactions. Sorted by best name match when there\'s a query, else by the chosen sort.',
 		z.object({
-			query: z.string().max(200).default(''),
+			query: z
+				.string()
+				.max(200)
+				.default('')
+				.describe(
+					'Words to match, plus filters: is:frozen, is:unlisted, balance:>1000, raised:10000.. or raised:500..2000 (dollars), transactions:<10, category:, country:"United States". Put - in front of a filter to leave matches out, e.g. -is:frozen'
+				),
 			category: z.string().max(60).optional().describe('e.g. hackathon, hack_club, robotics_team, nonprofit, climate'),
 			country: z.string().max(60).optional().describe('Country name, e.g. United States'),
 			frozen: z.boolean().optional().describe('true for only organizations whose funds HCB froze, false to leave them out'),
@@ -185,8 +206,8 @@ export function registerFind(k: Kit) {
 			page_size: z.number().int().min(1).max(50).default(20)
 		}),
 		async ({ query, category, country, frozen, listed, sort, page, page_size }) => {
-			const q = query.trim();
-			let where = sql`not o.stale and not coalesce(o.demo_mode, false)`;
+			const { text: q, filters, errors } = modeFilters('orgs', query);
+			let where = sql`not o.stale and not coalesce(o.demo_mode, false) and ${orgFilters(filters)}`;
 			if (q) where = sql`${where} and (o.name ilike ${like(q)} or o.slug ilike ${like(q)} or o.description ilike ${like(q)})`;
 			if (category) where = sql`${where} and o.category = ${category.toLowerCase().replace(/[\s-]+/g, '_')}`;
 			if (country) where = sql`${where} and o.country ilike ${country.replace(/[\\%_]/g, (c) => '\\' + c)}`;
@@ -214,6 +235,7 @@ export function registerFind(k: Kit) {
 				total,
 				page,
 				pages: Math.max(1, Math.ceil(total / page_size)),
+				...(errors.length ? { query_errors: errors } : {}),
 				rows: rows.map((o) =>
 					compact({
 						slug: o.slug,
@@ -236,12 +258,39 @@ export function registerFind(k: Kit) {
 	k.tool(
 		'search_users',
 		'Search people',
-		'Finds people on public HCB organizations by name, with their organizations, transactions and spending. Needs a name; it doesn\'t list or rank everyone.',
-		z.object({ name: z.string().trim().min(2).max(100), page: z.number().int().min(1).max(400).default(1) }),
-		async ({ name, page }) => {
-			const r = await searchMode('users', name, page, 25);
+		'Finds people on public HCB organizations by name, with their organizations, transactions and spending. Needs a name; it doesn\'t list or rank everyone. With org, only people on that organization\'s team or with transactions there (org_members lists a whole team).',
+		z.object({
+			name: z.string().trim().min(2).max(100),
+			org: z.string().trim().min(1).max(300).optional().describe('Slug, org_ ID, HCB link or exact name'),
+			page: z.number().int().min(1).max(400).default(1)
+		}),
+		async ({ name, org, page }) => {
+			// The name's own words only: filters typed into it would get around needing a name.
+			const words = modeFilters('users', name).text;
+			if (words.length < 2) throw new Miss('name needs a name to look for, like "sam".');
+			const r = await searchMode('users', org ? `${words} org:${(await orgArg(org)).id}` : words, page, 25);
 			if (r.mode !== 'users') throw new Error('unexpected mode');
 			return { total: r.total, page, pages: r.pages, ...(r.errors.length ? { query_errors: r.errors } : {}), rows: r.rows.map((u) => userHit(k, u)) };
+		}
+	);
+
+	k.tool(
+		'search_cards',
+		'Search cards',
+		'Finds cards across organizations by card name or owner, newest first, with what each spent. Includes the cards behind card grants.',
+		z.object({
+			query: z
+				.string()
+				.trim()
+				.max(200)
+				.default('')
+				.describe('Words to match, plus status:active (or frozen, canceled, inactive) and type:virtual or type:physical. Put - in front to leave matches out, e.g. -status:canceled'),
+			page: z.number().int().min(1).max(1000).default(1)
+		}),
+		async ({ query, page }) => {
+			const r = await searchMode('cards', query, page, 25);
+			if (r.mode !== 'cards') throw new Error('unexpected mode');
+			return { total: r.total, page, pages: r.pages, ...(r.errors.length ? { query_errors: r.errors } : {}), rows: r.rows.map((c) => cardHit(k, c)) };
 		}
 	);
 
