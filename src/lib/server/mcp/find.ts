@@ -13,12 +13,12 @@ const like = (s: string) => `%${s.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 export const SYNTAX = `Free words match the memo, person, recipient, donor or organization name. "quoted words" match a phrase.
 Filters (key:value, quote values with spaces, put - in front to leave matches out):
 - org:hq (slug, name or org_ ID), user:"zach latta" (name or usr_ ID), memo:uber
-- merchant:jlcpcb (card swipes at a merchant, any spelling), sponsor:"jane street" (paid invoices from a sponsor)
+- merchant:jlcpcb (card transactions at a merchant, any spelling), sponsor:"jane street" (paid invoices from a sponsor)
 - to:airtable (recipient), from:acme (donor, sponsor or sending org)
 - type:card_charge, transfer, donation, invoice, ach_transfer, check, wire_transfer, wise_transfer, paypal_transfer, card_grant, reimbursed_expense, hcb_fee, bank_account...
 - amount:50, amount:>50, amount:<10, amount:10..100 (dollars, sign ignored)
 - after:2026-11-01, before:2026, on:2026-11 (inclusive; a year, month or day)
-- is:pending, is:settled, is:income, is:expense, is:anonymous, is:recurring (monthly donations), is:missing-receipt, is:canceled (canceled card grants), is:feed (spending seen only in the activity feed, mostly card grant swipes), is:deleted (rows HCB removed, hidden otherwise)
+- is:pending, is:settled, is:income, is:expense, is:anonymous, is:recurring (monthly donations), is:missing-receipt, is:canceled (canceled card grants), is:feed (spending seen only in the activity feed, mostly card grant spending), is:deleted (rows HCB removed, hidden otherwise)
 - has:receipt, has:comments, tag:food, category:shipping-postage
 - grant:<card grant ID>, grant-status:active (or invited, returned, expired, converted, frozen, fraudulent), card:crd_...
 Repeating org, user, type, to, from, memo, merchant, sponsor, tag or category matches any of the values; everything else must all match.
@@ -254,7 +254,7 @@ export function registerFind(k: Kit) {
 	k.tool(
 		'search_merchants',
 		'Search merchants',
-		'Lists places organizations swipe their cards, by how many organizations shop there. A merchant needs swipes from at least two organizations. Leave the query empty for the most used ones.',
+		'Lists places organizations use their cards, by how many organizations shop there. A merchant needs card transactions from at least two organizations. Leave the query empty for the most used ones.',
 		z.object({ query: z.string().trim().max(100).default(''), limit: z.number().int().min(1).max(100).default(20) }),
 		async ({ query, limit }) => ({ rows: (await merchants(query, false, limit)).map((m) => merchantRow(k, m)) })
 	);

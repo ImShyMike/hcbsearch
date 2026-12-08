@@ -1,4 +1,4 @@
-// Card swipe memos name the merchant the way the card network sent it, so one
+// Card transaction memos name the merchant the way the card network sent it, so one
 // shop shows up under several spellings ("SQ *BLUE BOTTLE COFFEE", "COSTCO WHSE #0144").
 // This cleans a memo into a merchant name, and gives the key that spellings of
 // the same merchant share.

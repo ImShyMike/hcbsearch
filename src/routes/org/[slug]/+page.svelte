@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Rss from '@lucide/svelte/icons/rss';
 	import Meta from '#lib/components/Meta.svelte';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
@@ -85,6 +86,7 @@
 </script>
 
 <Meta title={org.name} description={org.description || `Public transactions of ${org.name} on HCB.`} image="/og/org/{org.slug}" />
+<svelte:head><link rel="alternate" type="application/atom+xml" title="{org.name} transactions" href="/org/{org.slug}/feed.atom" /></svelte:head>
 
 <PageHeader title={org.name} {crumbs} image={org.logo} {figures}>
 	{#snippet facts()}
@@ -92,6 +94,7 @@
 		{#if org.country}{org.country} · {/if}
 		<a href={hcbOrgUrl(org.slug)} rel="noopener" target="_blank">View on HCB<ExternalLink class="after" size={13} /></a>
 		{#if org.website} · <a href={org.website} rel="noopener nofollow" target="_blank">Website<ExternalLink class="after" size={13} /></a>{/if}
+		· <a href="/org/{org.slug}/feed.atom" title="New transactions in a feed reader or Slack's /feed"><Rss size={13} />Feed</a>
 	{/snippet}
 	{#if org.description}<p class="description">{org.description}</p>{/if}
 	{#if org.frozen}<p class="notice"><Snowflake />This organization's funds are frozen.</p>{/if}

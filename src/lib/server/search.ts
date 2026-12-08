@@ -30,7 +30,7 @@ function filterCondition(f: Filter): Fragment {
 		case 'memo':
 			return sql`t.memo ilike ${like(v)}`;
 		case 'merchant':
-			// Card swipes at the merchant, under any of its spellings.
+			// Card transactions at the merchant, under any of its spellings.
 			return sql`t.type = 'card_charge' and t.merchant_key = ${merchantKey(v) ?? ''}`;
 		case 'sponsor':
 			// Paid invoices, by the sponsor's ID or its exact name.
@@ -190,6 +190,8 @@ export interface ResultRow {
 	category_slug: string | null;
 	category_label: string | null;
 	receipt_count: number;
+	/** HCB asks for a receipt and has none. */
+	receipts_missing: boolean;
 	comment_count: number;
 	deleted: boolean;
 	feed: boolean;
@@ -226,7 +228,7 @@ export async function search(params: SearchParams, scope: Fragment[] = []) {
 		sql<ResultRow[]>`
 			select t.id, t.date::text, t.amount_cents::float8 as amount_cents, t.memo, t.type, t.pending, t.user_id, t.user_name,
 				(select u.photo from users u where u.id = t.user_id) as user_photo,
-				t.beneficiary, t.donor, t.tags, t.category_slug, t.category_label, t.receipt_count, t.comment_count,
+				t.beneficiary, t.donor, t.tags, t.category_slug, t.category_label, t.receipt_count, t.receipts_missing, t.comment_count,
 				t.deleted_at is not null as deleted, t.source = 'feed' as feed,
 				(t.type = 'card_grant' and exists (select 1 from card_grants g where g.funding_txn_id = t.id and g.return_txn_id is not null))
 					or (t.type = 'transfer' and exists (select 1 from card_grants g where g.return_txn_id = t.id)) as canceled,

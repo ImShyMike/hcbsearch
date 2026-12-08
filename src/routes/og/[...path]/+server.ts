@@ -64,10 +64,10 @@ async function merchantCard(name: string): Promise<Card | null> {
 	if (!s) return null;
 	return {
 		title: s.name,
-		subtitle: 'Card swipes',
+		subtitle: 'Card transactions',
 		figures: [
 			{ label: 'Spent', value: money(s.spent) },
-			{ label: 'Swipes', value: count(s.swipes) },
+			{ label: 'Transactions', value: count(s.swipes) },
 			{ label: 'Organizations', value: count(s.orgs) }
 		]
 	};

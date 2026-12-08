@@ -14,7 +14,7 @@ export function registerThings(k: Kit) {
 	k.tool(
 		'get_transaction',
 		'Get a transaction',
-		'One transaction with everything linked to it: HCB\'s records for it (donation, invoice, transfer, card...), the other side of a transfer, the card grant or payment behind it, the merchant of a card swipe, and its activity.',
+		'One transaction with everything linked to it: HCB\'s records for it (donation, invoice, transfer, card...), the other side of a transfer, the card grant or payment behind it, the merchant of a card transaction, and its activity.',
 		z.object({ id: z.string().trim().regex(/^txn_[A-Za-z0-9]+$/, 'A txn_ ID; use resolve for other IDs and links') }),
 		async ({ id }) => {
 			const d = await loadTxn(id);

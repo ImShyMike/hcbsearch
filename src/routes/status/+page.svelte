@@ -68,7 +68,7 @@
 		directory: 'Directory',
 		discover: 'Finding unlisted organizations',
 		exports: 'CSV exports',
-		'feed-cards': 'Cards behind feed swipes',
+		'feed-cards': 'Cards behind feed transactions',
 		'feed-txns': 'Feed-only transactions',
 		'grant-spending': 'Card grant spending',
 		hot: 'New activity',

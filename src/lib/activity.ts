@@ -1,7 +1,7 @@
 // Names for HCB's activity event keys, and the groups the feed filters by.
 
 const LABELS: Record<string, string> = {
-	'raw_pending_stripe_transaction.create': 'Card swipe',
+	'raw_pending_stripe_transaction.create': 'Card transaction',
 	'donation.paid': 'Donation',
 	'invoice.create': 'Invoice sent',
 	'invoice.paid': 'Invoice paid',
@@ -31,7 +31,7 @@ const LABELS: Record<string, string> = {
 	'event.create': 'Organization created'
 };
 
-/** "raw_pending_stripe_transaction.create" → "Card swipe". Unknown keys get a readable fallback. */
+/** "raw_pending_stripe_transaction.create" → "Card transaction". Unknown keys get a readable fallback. */
 export function activityLabel(key: string): string {
 	if (LABELS[key]) return LABELS[key];
 	const s = key.replace(/^raw_/, '').replace(/[._]/g, ' ');
@@ -39,7 +39,7 @@ export function activityLabel(key: string): string {
 }
 
 export const ACTIVITY_GROUPS = {
-	card: { label: 'Card swipes', prefixes: ['raw_pending_stripe_transaction.'] },
+	card: { label: 'Card transactions', prefixes: ['raw_pending_stripe_transaction.'] },
 	money: {
 		label: 'Money',
 		prefixes: [

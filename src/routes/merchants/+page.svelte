@@ -14,9 +14,9 @@
 <PageHeader title="Merchants">
 	{#snippet facts()}
 		{#if data.exact}
-			Where card swipes go, most organizations first, by the exact name on each swipe. <a href={listHref(false)}>Group spellings</a>
+			Where card transactions go, most organizations first, by the exact name on each one. <a href={listHref(false)}>Group spellings</a>
 		{:else}
-			Where card swipes go, most organizations first. Spellings of the same name count as one merchant. <a href={listHref(true)}>Exact names</a>
+			Where card transactions go, most organizations first. Spellings of the same name count as one merchant. <a href={listHref(true)}>Exact names</a>
 		{/if}
 	{/snippet}
 </PageHeader>
@@ -34,9 +34,9 @@
 				<tr>
 					<th>Merchant</th>
 					<th class="num">Organizations</th>
-					<th class="num">Swipes</th>
+					<th class="num">Transactions</th>
 					<th class="num">Spent</th>
-					<th class="date">Last swipe</th>
+					<th class="date">Last one</th>
 				</tr>
 			</thead>
 			<tbody>

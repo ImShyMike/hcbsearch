@@ -1,5 +1,7 @@
 <script lang="ts">
 	import Meta from '#lib/components/Meta.svelte';
+	import JsonLd from '#lib/components/JsonLd.svelte';
+	import { page } from '$app/state';
 	import SearchView from '#lib/components/SearchView.svelte';
 	import ModeSearch from '#lib/components/ModeSearch.svelte';
 	import FeedTable from '#lib/components/FeedTable.svelte';
@@ -45,8 +47,27 @@
 
 <!-- Result pages change with every search, so only the front page is listed. -->
 <Meta {title} description={data.home ? 'Search the public transactions of organizations on HCB.' : null} index={data.home} />
+<!-- Transaction searches can be followed in a feed reader. -->
+<svelte:head>
+	{#if data.home || data.mode === 'transactions'}
+		<link rel="alternate" type="application/atom+xml" title={q ? `Transactions matching “${q}”` : 'All transactions'} href={q ? `/feed.atom?q=${encodeURIComponent(q)}` : '/feed.atom'} />
+	{/if}
+</svelte:head>
 
 {#if data.home}
+	<!-- Lets search engines offer a search box for this site under its result. -->
+	<JsonLd
+		data={{
+			'@type': 'WebSite',
+			name: 'HCB Search',
+			url: `${page.url.origin}/`,
+			potentialAction: {
+				'@type': 'SearchAction',
+				target: { '@type': 'EntryPoint', urlTemplate: `${page.url.origin}/?q={search_term_string}` },
+				'query-input': 'required name=search_term_string'
+			}
+		}}
+	/>
 	<section class="hero">
 		<h1>Search public HCB data</h1>
 		<form method="GET" action="/" class="searchbar big">

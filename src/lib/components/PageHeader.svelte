@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { page } from '$app/state';
 	import { img } from '#lib/image.ts';
+	import JsonLd from './JsonLd.svelte';
 
 	export interface Figure {
 		label: string;
@@ -28,7 +30,24 @@
 		facts?: Snippet;
 		children?: Snippet;
 	} = $props();
+
+	// The breadcrumbs again for search engines, ending with this page.
+	const trail = $derived(
+		crumbs.length
+			? {
+					'@type': 'BreadcrumbList',
+					itemListElement: [...crumbs, { href: page.url.pathname, label: title }].map((c, i) => ({
+						'@type': 'ListItem',
+						position: i + 1,
+						name: c.label,
+						item: new URL(c.href, page.url.origin).href
+					}))
+				}
+			: null
+	);
 </script>
+
+{#if trail}<JsonLd data={trail} />{/if}
 
 <div class="page-head">
 	{#if crumbs.length}

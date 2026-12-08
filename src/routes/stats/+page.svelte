@@ -10,7 +10,7 @@
 	const LABELS: Record<string, string> = {
 		donation: 'Donations',
 		invoice: 'Invoices',
-		card_charge: 'Card swipes',
+		card_charge: 'Card transactions',
 		reimbursed_expense: 'Reimbursements',
 		ach_transfer: 'ACH transfers',
 		card_grant: 'Card grants',

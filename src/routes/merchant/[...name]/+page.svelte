@@ -17,20 +17,20 @@
 	const withQ = (q: string) => `${merchantHref(s.name, data.exact)}${data.exact ? '&' : '?'}q=${encodeURIComponent(q)}`;
 	const figures = $derived([
 		{ label: 'Spent', value: money(s.spent) },
-		{ label: 'Swipes', value: count(s.swipes) },
+		{ label: 'Transactions', value: count(s.swipes) },
 		{ label: 'Organizations', value: count(s.orgs) }
 	]);
 	const orgHref = (slug: string) => `/org/${slug}?q=${encodeURIComponent(filterToken(data.exact ? 'memo' : 'merchant', s.name))}`;
 </script>
 
-<Meta title={s.name} description="Card swipes at {s.name} by organizations on HCB." image="/og/merchant/{encodeURIComponent(s.name)}" index={!data.exact} />
+<Meta title={s.name} description="Card transactions at {s.name} by organizations on HCB." image="/og/merchant/{encodeURIComponent(s.name)}" index={!data.exact} />
 
 <PageHeader title={s.name} crumbs={[{ href: '/merchants', label: 'Merchants' }]} {figures}>
 	{#snippet facts()}
 		{#if data.exact}
-			Card swipes named exactly this{#if s.first}, since {date(s.first)}{/if}. <a href={merchantHref(s.name)}>All spellings</a>
+			Card transactions named exactly this{#if s.first}, since {date(s.first)}{/if}. <a href={merchantHref(s.name)}>All spellings</a>
 		{:else}
-			Card swipes {names > 1 ? `under ${count(names)} names` : 'with this name'}{#if s.first}, since {date(s.first)}{/if}
+			Card transactions {names > 1 ? `under ${count(names)} names` : 'with this name'}{#if s.first}, since {date(s.first)}{/if}
 		{/if}
 	{/snippet}
 </PageHeader>
@@ -43,7 +43,7 @@
 		<h2>Organizations</h2>
 		<div class="scroll">
 			<table>
-				<thead><tr><th>Organization</th><th class="num">Swipes</th><th class="num">Spent</th></tr></thead>
+				<thead><tr><th>Organization</th><th class="num">Transactions</th><th class="num">Spent</th></tr></thead>
 				<tbody>
 					{#each data.orgs as o (o.slug)}
 						<tr>
@@ -58,7 +58,7 @@
 		{#if s.orgs > data.orgs.length}<p class="muted more">The {data.orgs.length} that spent the most, of {count(s.orgs)}.</p>{/if}
 	</section>
 	<section>
-		<h2>Biggest swipes</h2>
+		<h2>Biggest transactions</h2>
 		<div class="scroll">
 			<table>
 				<thead><tr><th class="date">Date</th><th>Organization</th><th class="num">Amount</th></tr></thead>
@@ -80,10 +80,10 @@
 </div>
 
 {#if data.spellings.length > 1}
-	<h2>Names on the swipes</h2>
+	<h2>Names on the transactions</h2>
 	<div class="scroll spellings">
 		<table>
-			<thead><tr><th>Name</th><th class="num">Swipes</th></tr></thead>
+			<thead><tr><th>Name</th><th class="num">Transactions</th></tr></thead>
 			<tbody>
 				{#each data.spellings as sp (sp.name)}
 					<tr>
@@ -97,8 +97,8 @@
 	{#if names > data.spellings.length}<p class="muted more">The {data.spellings.length} used most, of {count(names)}.</p>{/if}
 {/if}
 
-<h2 id="swipes">Swipes</h2>
-<SearchView result={data.result} {base} {keep} placeholder="Search {s.name} swipes" />
+<h2 id="swipes">Transactions</h2>
+<SearchView result={data.result} {base} {keep} placeholder="Search {s.name} transactions" />
 
 <style>
 	.cols {

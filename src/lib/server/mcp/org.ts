@@ -236,7 +236,7 @@ export function registerOrg(k: Kit) {
 	k.tool(
 		'org_activity',
 		'Recent activity',
-		'What happened at an organization lately, newest first: card swipes, donations, transfers, comments, team invites...',
+		'What happened at an organization lately, newest first: card transactions, donations, transfers, comments, team invites...',
 		z.object({ org: ORG, limit: z.number().int().min(1).max(100).default(30) }),
 		async ({ org: arg, limit }) => {
 			const org = await orgArg(arg);

@@ -4,6 +4,8 @@
 	import X from '@lucide/svelte/icons/x';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
+	import ReceiptText from '@lucide/svelte/icons/receipt-text';
+	import Receipt from '@lucide/svelte/icons/receipt';
 	import { typeIcon } from '#lib/icons.ts';
 	import type { SearchResult } from '#lib/server/search.ts';
 	import { addFilter, dateSpanDays, filterTokens, tokenize, withoutToken, type FilterKey } from '#lib/search/query.ts';
@@ -112,11 +114,11 @@
 		<span class="muted">({money(result.totals.income)} in, {money(Math.abs(result.totals.expense))} out)</span>
 	</p>
 	{#if feedHidden}
-		<p class="muted">Card swipes from the activity feed are hidden. <a href={href({ q: withoutToken(p.q, '-is:feed') })}>Show them</a></p>
+		<p class="muted">Card transactions from the activity feed are hidden. <a href={href({ q: withoutToken(p.q, '-is:feed') })}>Show them</a></p>
 	{:else if result.totals.feed && !feedOnly}
 		<p class="muted">
 			Includes {count(result.totals.feed)}
-			{result.totals.feed === 1 ? 'card swipe' : 'card swipes'} from the activity feed, mostly card grants, so grant money can be
+			{result.totals.feed === 1 ? 'card transaction' : 'card transactions'} from the activity feed, mostly card grants, so grant money can be
 			counted twice. <a href={href({ q: `${p.q.trim()} -is:feed`.trim() })}>Hide them</a>
 		</p>
 	{/if}
@@ -185,13 +187,17 @@
 								<td class="memo">
 									<I /><a href="/txn/{r.id}">{r.memo || '(no memo)'}</a>
 									<div class="meta">
-										{r.deleted ? 'removed from HCB, ' : ''}{r.feed ? 'from the activity feed, ' : ''}{r.canceled ? 'canceled grant, ' : ''}{typeLabel(r.type)}{#if r.recurring}, monthly{/if}{#if r.pending}, pending{/if}{#if r.beneficiary}, to {r.beneficiary}{/if}{#if r.donor}, from {r.donor}{/if}{#if r.tags.length}, tagged {r.tags.join(', ')}{/if}{#if r.category_slug && r.category_label}, <a href={filterHref('category', r.category_slug)}>{r.category_label}</a>{/if}{#if r.receipt_count}, {r.receipt_count} {r.receipt_count === 1 ? 'receipt' : 'receipts'}{/if}{#if r.comment_count}, {r.comment_count} {r.comment_count === 1 ? 'comment' : 'comments'}{/if}
+										{r.deleted ? 'removed from HCB, ' : ''}{r.feed ? 'from the activity feed, ' : ''}{r.canceled ? 'canceled grant, ' : ''}{typeLabel(r.type)}{#if r.recurring}, monthly{/if}{#if r.pending}, pending{/if}{#if r.beneficiary}, to {r.beneficiary}{/if}{#if r.donor}, from {r.donor}{/if}{#if r.tags.length}, tagged {r.tags.join(', ')}{/if}{#if r.category_slug && r.category_label}, <a href={filterHref('category', r.category_slug)}>{r.category_label}</a>{/if}{#if r.receipt_count}, {r.receipt_count} {r.receipt_count === 1 ? 'receipt' : 'receipts'}{:else if r.receipts_missing}, missing receipt{/if}{#if r.comment_count}, {r.comment_count} {r.comment_count === 1 ? 'comment' : 'comments'}{/if}
 									</div>
 								</td>
 								{#if !hide.includes('user')}
 									<td class="user">{#if r.user_id}<UserLink id={r.user_id} name={r.user_name} photo={r.user_photo} />{/if}</td>
 								{/if}
-								<td class="num amount" class:income={r.amount_cents > 0}>{signedMoney(r.amount_cents)}</td>
+								<td class="num amount" class:income={r.amount_cents > 0}>
+									<!-- Like HCB's list: a receipt with lines has one, a blank red one is missing one. The second line says it in words. -->
+									{#if r.receipt_count}<span class="receipt" title="{r.receipt_count} {r.receipt_count === 1 ? 'receipt' : 'receipts'}"><ReceiptText size={14} /></span
+										>{:else if r.receipts_missing}<span class="receipt missing" title="Missing receipt"><Receipt size={14} /></span>{/if}{signedMoney(r.amount_cents)}
+								</td>
 							</tr>
 						{/each}
 					</tbody>
@@ -322,6 +328,13 @@
 	.time {
 		display: block;
 		font-size: var(--fs-xs);
+	}
+	.receipt :global(.icon) {
+		margin-right: 0.35em;
+		vertical-align: -0.15em;
+	}
+	.receipt.missing :global(.icon) {
+		color: var(--red);
 	}
 	.memo a {
 		font-weight: 600;

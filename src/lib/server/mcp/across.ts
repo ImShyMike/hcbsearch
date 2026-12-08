@@ -168,11 +168,11 @@ export function registerAcross(k: Kit) {
 	k.tool(
 		'merchant',
 		'A merchant',
-		'Card spending at one merchant (every spelling of its name, or exact=true for one spelling): totals, the organizations spending most there, the biggest swipes, spending per month and the spellings seen.',
+		'Card spending at one merchant (every spelling of its name, or exact=true for one spelling): totals, the organizations spending most there, the biggest card transactions, spending per month and the spellings seen.',
 		z.object({ name: z.string().trim().min(1).max(200), exact: z.boolean().default(false), periods: z.number().int().min(1).max(120).default(24) }),
 		async ({ name, exact, periods }) => {
 			const m = await merchant(name, exact);
-			if (!m) throw new Miss(`No card swipes at "${name}". Try search_merchants.`);
+			if (!m) throw new Miss(`No card transactions at "${name}". Try search_merchants.`);
 			return {
 				name: m.summary.name,
 				swipes: m.summary.swipes,

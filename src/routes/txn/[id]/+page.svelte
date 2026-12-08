@@ -39,11 +39,11 @@
 
 {#if t.source === 'feed' && t.ledger_dup}
 	<p class="notice">
-		This is HCB's pending copy of a card swipe. The same swipe is also in {t.org_name}'s transactions, under a different ID.
+		This is HCB's pending copy of a card transaction. The same transaction is also in {t.org_name}'s transactions, under a different ID.
 	</p>
 {:else if t.source === 'feed' && data.grant}
 	<p class="notice">
-		This is card grant spending from HCB's activity feed. It shows the swipe as it was then, so it may have settled for a
+		This is card grant spending from HCB's activity feed. It shows the transaction as it was then, so it may have settled for a
 		different amount since.
 	</p>
 {:else if t.source === 'feed'}

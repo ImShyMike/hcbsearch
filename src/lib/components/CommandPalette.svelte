@@ -116,7 +116,18 @@
 				e.preventDefault();
 				if (dialog.open) close();
 				else open();
+				return;
 			}
+			// / goes to the page's own search box, like on GitHub, or to this one on pages without one.
+			if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || dialog.open) return;
+			const at = e.target as HTMLElement | null;
+			if (at?.closest('input, textarea, select, [contenteditable]')) return;
+			e.preventDefault();
+			const box = document.querySelector<HTMLInputElement>('main input[name="q"]');
+			if (box) {
+				box.focus();
+				box.select();
+			} else open();
 		};
 		window.addEventListener('keydown', onKey);
 		return () => window.removeEventListener('keydown', onKey);

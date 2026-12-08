@@ -1,5 +1,5 @@
 // One transaction with everything linked to it: the other side of a transfer, HCB's records for it,
-// its activity, the card grant and payment behind it, and the merchant of a card swipe.
+// its activity, the card grant and payment behind it, and the merchant of a card transaction.
 import { sql } from './db.ts';
 import { activityFor, txnRecords } from './records.ts';
 import { merchantOf } from './merchants.ts';

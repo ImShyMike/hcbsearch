@@ -1,4 +1,4 @@
-// Card swipes grouped by merchant. HCB has no merchant field, but a swipe's memo is the merchant's name.
+// Card transactions grouped by merchant. HCB has no merchant field, but a swipe's memo is the merchant's name.
 // Spellings of one merchant share a key (see merchant-name.ts); `exact` groups by the memo itself instead.
 import { sql } from './db.ts';
 import type { Fragment } from 'postgres';
@@ -121,7 +121,7 @@ async function spentPer(where: Fragment, unit: Unit) {
 	);
 }
 
-/** Totals for the card swipes at a merchant, or undefined when there are none. */
+/** Totals for the card transactions at a merchant, or undefined when there are none. */
 export async function merchantSummary(name: string, exact = false) {
 	const [summary] = await sql<MerchantSummary[]>`
 		select mode() within group (order by ${exact ? sql`t.memo` : sql`t.merchant`}) as name, count(*)::int as swipes,

@@ -21,6 +21,8 @@
 	--focus-glow: light-dark(#d7baff, rgb(215 186 255 / 0.3));
 	--hover: light-dark(#f5effd, #221b2d);
 	--green: light-dark(#1a7f37, #4ac26b);
+	/* Something's missing, like a receipt HCB asks for. */
+	--red: light-dark(#cf222e, #ff7b72);
 	--warn-bg: light-dark(#fff8e1, #2a2312);
 	--warn-border: light-dark(#ecd58a, #6b5b26);
 	/* Row tints for statuses: something went wrong, or it's still under way. */
@@ -403,4 +405,56 @@ td.date {
 .empty {
 	color: var(--muted);
 	padding: 2rem 0;
+}
+
+/* ---------------------------------------------------------------- print */
+
+/* On paper: light colors whatever the theme, the content without the site's controls, and rows that
+   don't split across pages. !important beats the components' own scoped rules. */
+@media print {
+	:root,
+	:root[data-theme] {
+		color-scheme: light !important;
+	}
+	body {
+		background: #fff;
+		font-size: 11pt;
+	}
+	.skip,
+	header.site nav,
+	header.site button,
+	header.site .tagline,
+	footer.site .end,
+	.stale,
+	form.searchbar,
+	.filters-toggle,
+	#facets,
+	.pager,
+	details:not([open]),
+	button {
+		display: none !important;
+	}
+	header.site,
+	footer.site {
+		border: 0;
+	}
+	main {
+		max-width: none;
+		padding: 0;
+	}
+	.layout.with-facets {
+		display: block !important;
+	}
+	a {
+		color: inherit;
+	}
+	tr,
+	li {
+		break-inside: avoid;
+	}
+	h1,
+	h2,
+	h3 {
+		break-after: avoid;
+	}
 }

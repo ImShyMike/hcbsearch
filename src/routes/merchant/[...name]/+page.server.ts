@@ -7,6 +7,6 @@ export const load: PageServerLoad = async ({ params, url }) => {
 	const name = params.name;
 	const exact = url.searchParams.has('exact');
 	const [m, result] = await Promise.all([merchant(name, exact), search(readParams(url), [atMerchant(name, exact)])]);
-	if (!m) error(404, 'No card swipes at this merchant');
+	if (!m) error(404, 'No card transactions at this merchant');
 	return { ...m, result };
 };

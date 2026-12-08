@@ -8,7 +8,7 @@
 			<tr><td><code>pizza</code></td><td>Memo, user, recipient, donor or organization name</td></tr>
 			<tr><td><code>"grant to"</code></td><td>Exact phrase</td></tr>
 			<tr><td><code>memo:uber</code></td><td>Memo only</td></tr>
-			<tr><td><code>merchant:jlcpcb</code></td><td>Card swipes at a merchant, however its name is spelled</td></tr>
+			<tr><td><code>merchant:jlcpcb</code></td><td>Card transactions at a merchant, however its name is spelled</td></tr>
 			<tr><td><code>sponsor:"jane street"</code></td><td>Paid invoices from a sponsor, by its exact name</td></tr>
 			<tr><td><code>user:"zach latta"</code></td><td>User name or <code>usr_</code> ID</td></tr>
 			<tr><td><code>to:airtable</code> <code>from:acme</code></td><td>Recipient, or donor, sponsor or sending organization</td></tr>
@@ -22,7 +22,7 @@
 			<tr><td><code>is:missing-receipt</code></td><td>HCB requires a receipt and there isn't one yet</td></tr>
 			<tr><td><code>has:receipt</code> <code>has:comments</code> <code>tag:food</code> <code>category:shipping-postage</code></td><td>Receipts, comments, tags, categories (from HCB's CSV export, small orgs only)</td></tr>
 			<tr><td><code>grant:3OIn1m</code></td><td>A card grant's spending, by the ID in its HCB link</td></tr>
-			<tr><td><code>card:crd_0Xh1rE</code></td><td>Swipes on one card</td></tr>
+			<tr><td><code>card:crd_0Xh1rE</code></td><td>Transactions on one card</td></tr>
 			<tr><td><code>grant-status:active</code></td><td>Spending of card grants with that status: active, invited, returned, expired, converted, frozen or fraudulent</td></tr>
 			<tr><td><code>-type:transfer</code></td><td>Leaves out matches</td></tr>
 		</tbody>
