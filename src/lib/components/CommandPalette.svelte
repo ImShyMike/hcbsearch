@@ -318,14 +318,17 @@
 	}
 	.results {
 		overflow-y: auto;
-		padding: 0.25rem 0 0.5rem;
+		/* Rows sit a little in from the sides, so the picked one doesn't run into the scrollbar. */
+		padding: 0.25rem 0.3rem 0.5rem;
+		scrollbar-width: thin;
+		scrollbar-color: var(--border-strong) transparent;
 	}
 	.hint {
 		margin: 0.6rem 1rem;
 		color: var(--muted);
 	}
 	.group-title {
-		margin: 0.6rem 1rem 0.2rem;
+		margin: 0.6rem 0.7rem 0.2rem;
 		font-size: 0.75rem;
 		font-weight: 600;
 		color: var(--muted);
@@ -334,7 +337,8 @@
 		display: flex;
 		gap: 0.75rem;
 		align-items: baseline;
-		padding: 0.4rem 1rem;
+		padding: 0.4rem 0.7rem;
+		border-radius: 4px;
 		color: var(--text);
 		text-decoration: none;
 	}
@@ -345,6 +349,10 @@
 	.item.active {
 		background: var(--accent);
 		color: var(--on-accent);
+	}
+	.item.active :global(.letter) {
+		color: var(--on-accent);
+		border-color: currentColor;
 	}
 	/* Forced colors drop the background, so the picked option gets an outline instead. */
 	@media (forced-colors: active) {

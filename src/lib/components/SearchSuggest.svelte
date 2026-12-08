@@ -302,7 +302,10 @@
 		z-index: 5;
 		max-height: min(60vh, 26rem);
 		overflow-y: auto;
-		padding: 0.25rem 0 0.4rem;
+		/* Rows sit a little in from the sides, so the picked one doesn't run into the scrollbar. */
+		padding: 0.25rem 0.3rem 0.4rem;
+		scrollbar-width: thin;
+		scrollbar-color: var(--border-strong) transparent;
 		text-align: left;
 		background: var(--surface);
 		border: 1px solid var(--border-strong);
@@ -310,7 +313,7 @@
 		box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
 	}
 	.title {
-		margin: 0.5rem 0.9rem 0.15rem;
+		margin: 0.5rem 0.6rem 0.15rem;
 		font-size: var(--fs-xs);
 		font-weight: 600;
 		color: var(--muted);
@@ -319,7 +322,8 @@
 		display: flex;
 		gap: 0.75rem;
 		align-items: baseline;
-		padding: 0.4rem 0.9rem;
+		padding: 0.4rem 0.6rem;
+		border-radius: 4px;
 		cursor: pointer;
 	}
 	.item.active {

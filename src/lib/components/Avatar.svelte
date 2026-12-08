@@ -4,12 +4,22 @@
 
 	let { src, name, kind, size = 18 }: { src: string | null; name: string | null; kind: 'org' | 'user'; size?: number } = $props();
 	const letter = $derived((name ?? '').trim().charAt(0).toUpperCase());
+	// Centered on the text's capital letters, whatever the text size.
+	const align = $derived(`calc(0.36em - ${size / 2}px)`);
 </script>
 
 {#if src}
-	<img class="avatar {kind}" src={img(src)} alt="" width={size} height={size} loading="lazy" />
+	<img class="avatar {kind}" src={img(src)} alt="" width={size} height={size} loading="lazy" style:vertical-align={align} />
 {:else if kind === 'org' && letter}
-	<span class="avatar org letter" style:width="{size}px" style:height="{size}px" style:font-size="{Math.round(size * 0.55)}px" aria-hidden="true">{letter}</span>
+	<!-- The letter's smaller size sits on an inner span, so the outer one's em spacing matches the images'. -->
+	<span
+		class="avatar org letter"
+		style:width="{size}px"
+		style:height="{size}px"
+		style:line-height="{size - 2}px"
+		style:vertical-align={align}
+		aria-hidden="true"><span style:font-size="{Math.round(size * 0.55)}px">{letter}</span></span
+	>
 {/if}
 
 <style>
@@ -17,7 +27,6 @@
 		display: inline-block;
 		flex-shrink: 0;
 		margin-right: 0.4em;
-		vertical-align: -0.3em;
 		object-fit: cover;
 	}
 	.org {
@@ -26,13 +35,13 @@
 	.user {
 		border-radius: 50%;
 	}
+	/* Hidden overflow puts its baseline at the bottom edge, like an image's, so both line up the same way. */
 	.letter {
-		display: inline-grid;
-		place-items: center;
+		overflow: hidden;
 		box-sizing: border-box;
 		border: 1px solid var(--border-strong);
 		color: var(--muted);
 		font-weight: 600;
-		line-height: 1;
+		text-align: center;
 	}
 </style>
