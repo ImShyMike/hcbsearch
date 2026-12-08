@@ -31,10 +31,15 @@ export const GET: RequestHandler = async ({ url }) => {
 	const lower = q.toLowerCase();
 	// The search box's suggestions only want names, not every kind.
 	const namesOnly = url.searchParams.get('scope') === 'names';
+	// One kind only, for a search box that looks for one kind (a ?mode= page).
+	const only = url.searchParams.get('only');
+	const want = (kind: string) => (only ? only === kind : !namesOnly || kind === 'orgs' || kind === 'users');
 
 	const [target, orgs, users, cards, grants, txns] = await Promise.all([
-		/^[A-Za-z0-9_-]+$/.test(q) ? resolveId(q) : null,
-		sql<{ slug: string; name: string; logo: string | null; balance: number | null; private: boolean }[]>`
+		/^[A-Za-z0-9_-]+$/.test(q) && !only ? resolveId(q) : null,
+		!want('orgs')
+			? []
+			: sql<{ slug: string; name: string; logo: string | null; balance: number | null; private: boolean }[]>`
 			select * from (
 				select slug, name, logo, balance_cents::float8 as balance, false as private from orgs
 				where not stale and (name ilike ${p} or slug ilike ${p})
@@ -43,12 +48,14 @@ export const GET: RequestHandler = async ({ url }) => {
 			) h
 			order by (slug = ${lower} or lower(name) = ${lower}) desc, balance desc nulls last limit ${PER}
 		`,
-		sql<{ id: string; name: string | null; photo: string | null; orgs: number }[]>`
+		!want('users')
+			? []
+			: sql<{ id: string; name: string | null; photo: string | null; orgs: number }[]>`
 			select u.id, u.full_name as name, u.photo, (select count(*)::int from org_members m where m.user_id = u.id) as orgs
 			from users u where u.full_name ilike ${p}
 			order by (lower(u.full_name) = ${lower}) desc, orgs desc limit ${PER}
 		`,
-		namesOnly
+		!want('cards')
 			? []
 			: sql<{ id: string; name: string | null; type: string | null; user_name: string | null; org: string }[]>`
 			select c.id, c.name, c.raw ->> 'type' as type, c.user_name, o.name as org
@@ -56,7 +63,7 @@ export const GET: RequestHandler = async ({ url }) => {
 			where c.kind = 'card' and c.deleted_at is null and not o.stale and (c.name ilike ${p} or c.user_name ilike ${p})
 			order by c.happened_at desc nulls last limit ${PER}
 		`,
-		namesOnly
+		!want('grants')
 			? []
 			: sql<{ id: string; purpose: string | null; recipient: string | null; status: string | null; amount: number; org: string }[]>`
 			select g.id, g.purpose, g.recipient, g.status, g.amount_cents::float8 as amount, o.name as org
@@ -65,7 +72,7 @@ export const GET: RequestHandler = async ({ url }) => {
 			order by g.created_at desc limit ${PER}
 		`,
 		// Two letters match most memos, which makes the newest-first sort slow.
-		q.length < 3 || namesOnly
+		q.length < 3 || !want('transactions') || namesOnly
 			? []
 			: sql<{ id: string; memo: string | null; amount: number; date: string | null; org: string }[]>`
 					select t.id, t.memo, t.amount_cents::float8 as amount, t.date::text, o.name as org

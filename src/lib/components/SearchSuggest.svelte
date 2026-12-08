@@ -37,7 +37,13 @@
 		syntax?: boolean;
 	}
 
-	const GROUP_ICONS: Record<string, Icon> = { 'Go to': CornerDownRight, Organizations: MODE_ICONS.orgs, Users: User };
+	const GROUP_ICONS: Record<string, Icon> = {
+		'Go to': CornerDownRight,
+		Organizations: MODE_ICONS.orgs,
+		Users: User,
+		Cards: MODE_ICONS.cards,
+		'Card grants': MODE_ICONS.grants
+	};
 	const PER_GROUP = 4;
 
 	const specs = $derived(FILTERS[mode].filter((f) => !(scoped && f.key === 'in')));
@@ -111,10 +117,12 @@
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let controller: AbortController | undefined;
 
-	async function quick(text: string): Promise<QuickGroup[]> {
+	/** Names that match: orgs and people, or only the kind a ?mode= page searches. */
+	async function quick(text: string, only?: SearchMode): Promise<QuickGroup[]> {
 		controller?.abort();
 		controller = new AbortController();
-		const res = await fetch(`/api/quick?scope=names&q=${encodeURIComponent(text)}`, { signal: controller.signal });
+		const kind = only && only !== 'transactions' ? `only=${only}` : 'scope=names';
+		const res = await fetch(`/api/quick?${kind}&q=${encodeURIComponent(text)}`, { signal: controller.signal });
 		return (await res.json()).groups;
 	}
 
@@ -184,7 +192,7 @@
 		show(keys);
 		timer = setTimeout(async () => {
 			try {
-				const found = await quick(text);
+				const found = await quick(text, mode);
 				show([
 					...found
 						.filter((g) => g.title in GROUP_ICONS)
