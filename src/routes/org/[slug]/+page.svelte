@@ -17,6 +17,7 @@
 	import { addFilter } from '#lib/search/query.ts';
 	import { periodFilter } from '#lib/months.ts';
 	import { img } from '#lib/image.ts';
+	import { markdownBlocks, markdownText } from '#lib/markdown.ts';
 	let { data } = $props();
 	// Sponsors whose invoices are showing.
 	let opened = $state<Record<string, boolean>>({});
@@ -41,6 +42,15 @@
 	const invoiceStatus = (s: string | null) => (s === 'void' ? 'Void (canceled)' : s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
 	const day = (d: Date | null) => (d ? date(new Date(d).toISOString().slice(0, 10)) : '');
 	const org = $derived(data.org);
+	// Long messages show their first paragraphs until opened.
+	const messageBlocks = $derived(org.message ? markdownBlocks(org.message) : []);
+	const previewBlocks = $derived.by(() => {
+		let total = 0;
+		const n = messageBlocks.findIndex((b) => (total += b.length) >= 280);
+		return n === -1 ? messageBlocks.length : n + 1;
+	});
+	let messageOpenFor = $state<string | null>(null);
+	const messageOpen = $derived(messageOpenFor === org.slug);
 
 	const crumbs = $derived([
 		{ href: '/?mode=orgs', label: 'Organizations' },
@@ -87,7 +97,11 @@
 	);
 </script>
 
-<Meta title={org.name} description={org.description || `Public transactions of ${org.name} on HCB.`} image="/og/org/{org.slug}" />
+<Meta
+	title={org.name}
+	description={org.description || (org.message && markdownText(org.message).slice(0, 200)) || `Public transactions of ${org.name} on HCB.`}
+	image="/og/org/{org.slug}"
+/>
 <svelte:head><link rel="alternate" type="application/atom+xml" title="{org.name} transactions" href="/org/{org.slug}/feed.atom" /></svelte:head>
 
 <PageHeader title={org.name} {crumbs} image={org.logo} {figures}>
@@ -99,6 +113,17 @@
 		· <a href="/org/{org.slug}/feed.atom" title="New transactions in a feed reader or Slack's /feed"><Rss size={13} />Feed</a>
 	{/snippet}
 	{#if org.description}<p class="description">{org.description}</p>{/if}
+	{#if messageBlocks.length}
+		<div class="message" id="org-message">
+			<!-- Escaped and built by markdownBlocks, so no HTML from the message gets through. -->
+			{#each messageOpen ? messageBlocks : messageBlocks.slice(0, previewBlocks) as b, i (i)}{@html b.html}{/each}
+		</div>
+		{#if previewBlocks < messageBlocks.length}
+			<button type="button" class="show-all" aria-expanded={messageOpen} aria-controls="org-message" onclick={() => (messageOpenFor = messageOpen ? null : org.slug)}>
+				{messageOpen ? 'Show less' : 'Show all'}
+			</button>
+		{/if}
+	{/if}
 	{#if org.frozen}<p class="notice"><Snowflake />This organization's funds are frozen.</p>{/if}
 	{#if !org.listed && !org.stale}<p class="notice"><TriangleAlert />Public on HCB but not listed in its directory.</p>{/if}
 	{#if org.stale}<p class="notice"><TriangleAlert />No longer listed publicly on HCB. What's below may be out of date.</p>{/if}
@@ -361,6 +386,34 @@
 	.description {
 		max-width: 70ch;
 		margin: 0.6rem 0 0;
+	}
+	.message {
+		max-width: 70ch;
+		margin-top: 0.6rem;
+		overflow-wrap: anywhere;
+	}
+	.message :global(:is(p, ul, ol)) {
+		margin: 0.5rem 0 0;
+	}
+	.message :global(:first-child) {
+		margin-top: 0;
+	}
+	.message :global(:is(ul, ol)) {
+		padding-left: 1.25rem;
+	}
+	.message :global(li a) {
+		text-decoration: underline;
+	}
+	.show-all {
+		margin-top: 0.35rem;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--accent-ink);
+		font: inherit;
+		font-size: var(--fs-sm);
+		text-decoration: underline;
+		cursor: pointer;
 	}
 	.notice {
 		margin: 0.75rem 0 0;

@@ -23,6 +23,8 @@ export interface OrgRow {
 	objects_crawled_at: Date | null;
 	created_at: Date | null;
 	description: string | null;
+	/** What the organization wrote about itself on HCB, in Markdown, when it says more than the description. */
+	message: string | null;
 	country: string | null;
 }
 
@@ -32,7 +34,8 @@ export async function findOrg(slugOrId: string): Promise<OrgRow | null> {
 		select id, slug, name, category, website, logo, frozen, stale, listed, description, country,
 			balance_cents::float8 as balance_cents, total_raised_cents::float8 as total_raised_cents,
 			incoming_balance_cents::float8 as incoming_balance_cents, fee_balance_cents::float8 as fee_balance_cents,
-			txn_total, txn_crawled_at, objects_crawled_at, created_at
+			txn_total, txn_crawled_at, objects_crawled_at, created_at,
+			nullif(nullif(btrim(raw->>'public_message'), ''), coalesce(btrim(description), '')) as message
 		from orgs where slug = ${slugOrId} or id = ${slugOrId}
 	`;
 	return org ?? null;
