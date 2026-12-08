@@ -4,11 +4,10 @@
 	import type { QuickGroup } from '../../routes/api/quick/+server.ts';
 	import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
 	import User from '@lucide/svelte/icons/user';
-	import { MODE_ICONS, typeIcon } from '#lib/icons.ts';
+	import { FILTER_ICONS, MODE_ICONS, typeIcon } from '#lib/icons.ts';
 	import { filterToken } from '#lib/search/query.ts';
 	import { FILTERS, type FilterSpec } from '#lib/search/syntax.ts';
-	import type { SearchMode } from '#lib/search/modes.ts';
-	import { typeLabel } from '#lib/format.ts';
+	import { isSearchMode, type SearchMode } from '#lib/search/modes.ts';
 
 	let {
 		value = '',
@@ -53,6 +52,10 @@
 	let open = $state(false);
 	let input = $state<HTMLInputElement>();
 	const items = $derived(groups.flatMap((g) => g.items));
+	// Arrow keys keep the picked row in view.
+	$effect(() => {
+		if (active >= 0) document.getElementById(`sg-${active}`)?.scrollIntoView({ block: 'nearest' });
+	});
 	const start = (gi: number) => groups.slice(0, gi).reduce((n, g) => n + g.items.length, 0);
 
 	/** The filter being typed at the end of the box, like "type:don" or "-org:mac". */
@@ -74,6 +77,7 @@
 	const keyItem = (f: FilterSpec, neg: string, at: number): Suggestion => ({
 		label: `${neg}${f.key}:`,
 		detail: f.hint,
+		icon: FILTER_ICONS[f.key],
 		fill: `${q.slice(0, at)}${neg}${f.key}:`,
 		syntax: true
 	});
@@ -116,8 +120,8 @@
 							.filter((v) => v.value.toLowerCase().startsWith(p) && v.value.toLowerCase() !== p)
 							.map((v) => ({
 								label: `${f.neg}${key}:${quote(v.value)}`,
-								detail: isType && typeLabel(v.value) !== v.value.replace(/_/g, ' ') ? typeLabel(v.value) : (v.hint ?? ''),
-								icon: isType ? typeIcon(v.value) : undefined,
+								detail: v.hint ?? '',
+								icon: isType ? typeIcon(v.value) : key === 'in' && isSearchMode(v.value) ? MODE_ICONS[v.value] : undefined,
 								fill: replaceEnd(f.at, `${f.neg}${key}:${quote(v.value)}`),
 								syntax: true
 							}))
@@ -315,17 +319,25 @@
 		color: var(--on-accent);
 	}
 	.syntax .label {
-		flex: 0 0 13rem;
+		flex: 0 0 auto;
+		min-width: 13rem;
 		font-family: ui-monospace, monospace;
 		font-size: var(--fs-sm);
 	}
 	.syntax .detail {
 		flex: 1;
+		min-width: 0;
 		max-width: none;
 	}
 	@media (max-width: 600px) {
 		.syntax .label {
-			flex-basis: 45%;
+			min-width: 45%;
 		}
+	}
+	/* A picked row shows all of itself, so text cut off in the list can be read. */
+	.item.active .label,
+	.item.active .detail {
+		overflow: visible;
+		white-space: normal;
 	}
 </style>

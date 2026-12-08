@@ -24,6 +24,23 @@ import Signature from '@lucide/svelte/icons/signature';
 import UserPlus from '@lucide/svelte/icons/user-plus';
 import Users from '@lucide/svelte/icons/users';
 import Wallet from '@lucide/svelte/icons/wallet';
+import ArrowDownLeft from '@lucide/svelte/icons/arrow-down-left';
+import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+import Calendar from '@lucide/svelte/icons/calendar';
+import CalendarArrowDown from '@lucide/svelte/icons/calendar-arrow-down';
+import CalendarArrowUp from '@lucide/svelte/icons/calendar-arrow-up';
+import CircleDot from '@lucide/svelte/icons/circle-dot';
+import DollarSign from '@lucide/svelte/icons/dollar-sign';
+import Flag from '@lucide/svelte/icons/flag';
+import Folder from '@lucide/svelte/icons/folder';
+import Handshake from '@lucide/svelte/icons/handshake';
+import Paperclip from '@lucide/svelte/icons/paperclip';
+import Shapes from '@lucide/svelte/icons/shapes';
+import StickyNote from '@lucide/svelte/icons/sticky-note';
+import Store from '@lucide/svelte/icons/store';
+import Tag from '@lucide/svelte/icons/tag';
+import TrendingUp from '@lucide/svelte/icons/trending-up';
+import User from '@lucide/svelte/icons/user';
 import { ACTIVITY_GROUPS, type ActivityGroup } from './activity';
 import type { SearchMode } from './search/modes';
 
@@ -97,4 +114,34 @@ export const PAGE_ICONS: Record<string, Icon> = {
 	'/graph': Network,
 	'/stats': ChartColumn,
 	'/status': HeartPulse
+};
+
+/** Search filters, by key. */
+export const FILTER_ICONS: Record<string, Icon> = {
+	in: Search,
+	memo: StickyNote,
+	merchant: Store,
+	org: Building,
+	user: User,
+	to: ArrowUpRight,
+	from: ArrowDownLeft,
+	sponsor: Handshake,
+	type: Shapes,
+	amount: DollarSign,
+	after: CalendarArrowUp,
+	before: CalendarArrowDown,
+	on: Calendar,
+	is: CircleDot,
+	has: Paperclip,
+	tag: Tag,
+	category: Folder,
+	card: CreditCard,
+	grant: Gift,
+	'grant-status': Gift,
+	country: Flag,
+	continent: Globe,
+	balance: Wallet,
+	raised: TrendingUp,
+	transactions: ArrowLeftRight,
+	status: CircleDot
 };

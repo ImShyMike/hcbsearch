@@ -22,3 +22,10 @@ test('inMode', () => {
 	expect(inMode('in:nowhere')).toBeNull();
 	expect(inMode('pizza')).toBeNull();
 });
+
+test('in: comes first and only once in every mode', () => {
+	for (const specs of Object.values(FILTERS)) {
+		expect(specs[0].key).toBe('in');
+		expect(specs.filter((f) => f.key === 'in')).toHaveLength(1);
+	}
+});

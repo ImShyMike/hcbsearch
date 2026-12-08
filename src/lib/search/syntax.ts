@@ -53,6 +53,7 @@ const IS_HINTS: Record<string, string> = {
 
 const plain = (values: readonly string[]): FilterValue[] => values.map((value) => ({ value }));
 
+// in: comes first: it picks what the rest of the search is about.
 /** The `in:` values and the modes they switch to. Plurals and short names both work. */
 const IN_ALIASES: Record<string, SearchMode> = {
 	transactions: 'transactions',
@@ -82,6 +83,7 @@ const GRANT_STATUS_VALUES = plain(GRANT_STATUSES);
 
 export const FILTERS: Record<SearchMode, FilterSpec[]> = {
 	transactions: [
+		IN_FILTER,
 		{ key: 'memo', example: 'memo:uber', hint: 'Memo only' },
 		{ key: 'merchant', example: 'merchant:jlcpcb', hint: 'Card transactions at a merchant, however its name is spelled' },
 		{ key: 'org', example: 'org:hq', hint: 'Organization slug, name or org_ ID' },
@@ -110,10 +112,10 @@ export const FILTERS: Record<SearchMode, FilterSpec[]> = {
 		{ key: 'category', example: 'category:shipping-postage', hint: "A category, from HCB's CSV export (small orgs only)" },
 		{ key: 'card', example: 'card:crd_0Xh1rE', hint: 'Transactions on one card' },
 		{ key: 'grant', example: 'grant:3OIn1m', hint: "A card grant's spending, by the ID in its HCB link" },
-		{ key: 'grant-status', example: 'grant-status:active', hint: 'Spending of card grants with a status', values: GRANT_STATUS_VALUES },
-		IN_FILTER
+		{ key: 'grant-status', example: 'grant-status:active', hint: 'Spending of card grants with a status', values: GRANT_STATUS_VALUES }
 	],
 	orgs: [
+		IN_FILTER,
 		{ key: 'is', example: 'is:frozen', hint: "frozen, or unlisted: public but not in HCB's directory", values: plain(ORG_IS) },
 		{
 			key: 'category',
@@ -130,19 +132,18 @@ export const FILTERS: Record<SearchMode, FilterSpec[]> = {
 		},
 		{ key: 'balance', example: 'balance:>1000', hint: 'Balance in dollars', examples: ['>1000', '<100', '100..1000'] },
 		{ key: 'raised', example: 'raised:10000..', hint: 'Total raised in dollars', examples: ['>10000', '1000..10000'] },
-		{ key: 'transactions', example: 'transactions:<10', hint: 'Number of transactions', examples: ['>100', '<10'] },
-		IN_FILTER
+		{ key: 'transactions', example: 'transactions:<10', hint: 'Number of transactions', examples: ['>100', '<10'] }
 	],
-	users: [{ key: 'org', example: 'org:hq', hint: "On an organization's team or with transactions there" }, IN_FILTER],
+	users: [IN_FILTER, { key: 'org', example: 'org:hq', hint: "On an organization's team or with transactions there" }],
 	cards: [
+		IN_FILTER,
 		{ key: 'status', example: 'status:active', hint: CARD_STATUSES.join(', '), values: plain(CARD_STATUSES) },
-		{ key: 'type', example: 'type:physical', hint: CARD_TYPES.join(' or '), values: plain(CARD_TYPES) },
-		IN_FILTER
+		{ key: 'type', example: 'type:physical', hint: CARD_TYPES.join(' or '), values: plain(CARD_TYPES) }
 	],
 	grants: [
+		IN_FILTER,
 		{ key: 'status', example: 'status:active', hint: GRANT_STATUSES.join(', '), values: GRANT_STATUS_VALUES },
-		{ key: 'amount', example: 'amount:>100', hint: 'Amount given, in dollars', examples: ['>100', '10..50'] },
-		IN_FILTER
+		{ key: 'amount', example: 'amount:>100', hint: 'Amount given, in dollars', examples: ['>100', '10..50'] }
 	]
 };
 

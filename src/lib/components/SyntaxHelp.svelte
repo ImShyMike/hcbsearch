@@ -30,7 +30,7 @@
 			{#each filters as f (f.key)}
 				<tr><td><code>{f.example}</code></td><td>{f.hint}</td></tr>
 			{/each}
-			<tr><td><code>-{filters[0].example}</code></td><td>Leaves out matches</td></tr>
+			<tr><td><code>-{filters.find((f) => f.key !== 'in')?.example}</code></td><td>Leaves out matches</td></tr>
 		</tbody>
 	</table>
 	<p>Repeating {REPEAT[mode]} matches any of the values. Everything else must all match.</p>
