@@ -20,6 +20,8 @@ export interface GrantItem {
 	receipt_count: number;
 	receipts_missing: boolean;
 	comment_count: number;
+	/** Turned down by HCB, listed at $0. Null when not known yet. */
+	declined: boolean | null;
 }
 
 /**
@@ -86,8 +88,8 @@ export async function grantSpending(id: string) {
 	const [spent, items] = await Promise.all([
 		spending(grantRows(id), false),
 		sql<GrantItem[]>`
-			select at, kind, memo, amount_cents::float8 as amount_cents, txn_id, receipt_count, receipts_missing, comment_count
-			from card_grant_items where grant_id = ${id} and amount_cents <> 0
+			select at, kind, memo, amount_cents::float8 as amount_cents, txn_id, receipt_count, receipts_missing, comment_count, declined
+			from card_grant_items where grant_id = ${id}
 			order by at desc, n desc
 			limit 1000
 		`
