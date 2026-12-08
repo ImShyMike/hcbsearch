@@ -292,8 +292,16 @@ export async function discover(limit = 60, lookupTransfers = true) {
 	`;
 
 	// Transfers whose memo names an org we don't have go first (and more of them), since their answer
-	// decides whether that name gets a page.
+	// decides whether that name gets a page: one per name without a page yet, then the rest.
 	const transfers = await sql<{ id: string; linked_id: string; org_id: string }[]>`
+		(select id, linked_id, org_id from (
+			select distinct on (other_slug) id, linked_id, org_id from transactions
+			where type = 'transfer' and counterparty_org_id is null and other_slug is not null and transfer_lookup is null
+				and other_slug not in (select slug from private_orgs)
+			order by other_slug, date desc nulls last
+		) x
+		limit ${lookupTransfers ? limit * 4 : 0})
+		union
 		(select id, linked_id, org_id from transactions
 		where type = 'transfer' and counterparty_org_id is null and other_slug is not null and transfer_lookup is null
 		order by date desc nulls last
