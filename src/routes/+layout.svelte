@@ -62,7 +62,7 @@
 <a class="skip" href="#content">Skip to content</a>
 <header class="site">
 	<div class="bar">
-		<a href="/" class="brand">HCB Search</a>
+		<a href="/" class="brand"><img src="/favicon.svg" alt="" width="22" height="22" />HCB Search</a>
 		<span class="tagline">{count(data.totals.orgs)} organizations · {count(data.totals.txns)} transactions</span>
 		<nav aria-label="Site" id="site-nav" class:open={menuOpen}>
 			{#each links as l (l.href)}
@@ -127,6 +127,9 @@
 		padding: 0.7rem 1.5rem;
 	}
 	.brand {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
 		font-weight: 600;
 		font-size: var(--fs-md);
 		color: var(--text);
