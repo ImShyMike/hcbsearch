@@ -63,6 +63,8 @@
 			spent !== null && { label: 'Spent', value: money(spent) },
 			// Money on its way in that hasn't landed in the balance yet. Zero for almost every org.
 			!!org.incoming_balance_cents && { label: 'Incoming', value: money(org.incoming_balance_cents) },
+			// HCB's fee taken from the balance but not charged yet. Zero for almost every org.
+			!!org.fee_balance_cents && org.fee_balance_cents > 0 && { label: 'HCB fee owed', value: money(org.fee_balance_cents) },
 			data.monthly > 0 && { label: 'Monthly donors', value: count(data.monthly), href: `/org/${org.slug}?tab=donors` }
 		].filter((f) => f !== false)
 	);

@@ -8,6 +8,7 @@
 	import { filterToken } from '#lib/search/query.ts';
 	import { periodFilter } from '#lib/months.ts';
 	import { img } from '#lib/image.ts';
+	import Rss from '@lucide/svelte/icons/rss';
 	let { data } = $props();
 	const s = $derived(data.summary);
 	const base = $derived(merchantHref(s.name));
@@ -20,10 +21,13 @@
 		{ label: 'Transactions', value: count(s.swipes) },
 		{ label: 'Organizations', value: count(s.orgs) }
 	]);
+	const feedHref = $derived(`${merchantHref(s.name)}/feed.atom${data.exact ? '?exact' : ''}`);
 	const orgHref = (slug: string) => `/org/${slug}?q=${encodeURIComponent(filterToken(data.exact ? 'memo' : 'merchant', s.name))}`;
 </script>
 
 <Meta title={s.name} description="Card transactions at {s.name} by organizations on HCB." image="/og/merchant/{encodeURIComponent(s.name)}" index={!data.exact} />
+
+<svelte:head><link rel="alternate" type="application/atom+xml" title="Card transactions at {s.name}" href={feedHref} /></svelte:head>
 
 <PageHeader title={s.name} crumbs={[{ href: '/merchants', label: 'Merchants' }]} {figures}>
 	{#snippet facts()}
@@ -32,6 +36,7 @@
 		{:else}
 			Card transactions {names > 1 ? `under ${count(names)} names` : 'with this name'}{#if s.first}, since {date(s.first)}{/if}
 		{/if}
+		· <a href={feedHref} title="New card transactions here in a feed reader or Slack's /feed"><Rss size={13} />Feed</a>
 	{/snippet}
 </PageHeader>
 

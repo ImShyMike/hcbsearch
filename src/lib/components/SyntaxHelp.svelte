@@ -11,13 +11,13 @@
 		<tbody>
 			<tr><td><code>robotics</code></td><td>Name or description</td></tr>
 			<tr><td><code>is:frozen</code> <code>is:unlisted</code></td><td>Funds frozen by HCB, or public on HCB but not in its directory</td></tr>
-			<tr><td><code>category:robotics_team</code> <code>country:"United States"</code></td><td>Category or country, <code>none</code> for organizations without one</td></tr>
+			<tr><td><code>category:robotics_team</code> <code>country:"United States"</code> <code>continent:europe</code></td><td>Category, country or continent, <code>none</code> for organizations without one</td></tr>
 			<tr><td><code>balance:&gt;1000</code> <code>raised:10000..</code></td><td>Balance or total raised, in dollars</td></tr>
 			<tr><td><code>transactions:&lt;10</code></td><td>Number of transactions</td></tr>
 			<tr><td><code>-is:frozen</code></td><td>Leaves out matches</td></tr>
 		</tbody>
 	</table>
-	<p>Repeating <code>category:</code> or <code>country:</code> matches any of the values. Everything else must all match.</p>
+	<p>Repeating <code>category:</code>, <code>country:</code> or <code>continent:</code> matches any of the values. Everything else must all match.</p>
 	{:else if mode === 'users'}
 	<table>
 		<tbody>

@@ -118,6 +118,7 @@ export function orgHead(k: Kit, o: OrgRow) {
 		balance_usd: usd(o.balance_cents),
 		total_raised_usd: usd(o.total_raised_cents),
 		incoming_usd: o.incoming_balance_cents ? usd(o.incoming_balance_cents) : null,
+		hcb_fee_owed_usd: o.fee_balance_cents && o.fee_balance_cents > 0 ? usd(o.fee_balance_cents) : null,
 		frozen: o.frozen,
 		created_at: day(o.created_at),
 		/** No longer public on HCB; what's here is from when it was. */

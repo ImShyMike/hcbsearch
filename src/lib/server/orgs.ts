@@ -16,6 +16,8 @@ export interface OrgRow {
 	balance_cents: number | null;
 	total_raised_cents: number | null;
 	incoming_balance_cents: number | null;
+	/** HCB's fee the org owes but hasn't paid yet. */
+	fee_balance_cents: number | null;
 	txn_total: number | null;
 	txn_crawled_at: Date | null;
 	objects_crawled_at: Date | null;
@@ -29,7 +31,7 @@ export async function findOrg(slugOrId: string): Promise<OrgRow | null> {
 	const [org] = await sql<OrgRow[]>`
 		select id, slug, name, category, website, logo, frozen, stale, listed, description, country,
 			balance_cents::float8 as balance_cents, total_raised_cents::float8 as total_raised_cents,
-			incoming_balance_cents::float8 as incoming_balance_cents,
+			incoming_balance_cents::float8 as incoming_balance_cents, fee_balance_cents::float8 as fee_balance_cents,
 			txn_total, txn_crawled_at, objects_crawled_at, created_at
 		from orgs where slug = ${slugOrId} or id = ${slugOrId}
 	`;

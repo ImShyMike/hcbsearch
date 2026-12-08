@@ -205,7 +205,7 @@ export function registerFind(k: Kit) {
 				.max(200)
 				.default('')
 				.describe(
-					'Words to match, plus filters: is:frozen, is:unlisted, balance:>1000, raised:10000.. or raised:500..2000 (dollars), transactions:<10, category:, country:"United States". Put - in front of a filter to leave matches out, e.g. -is:frozen'
+					'Words to match, plus filters: is:frozen, is:unlisted, balance:>1000, raised:10000.. or raised:500..2000 (dollars), transactions:<10, category:, country:"United States", continent:Europe (or Asia, Africa, Oceania, "North America", "South America"). Put - in front of a filter to leave matches out, e.g. -is:frozen'
 				),
 			category: z.string().max(60).optional().describe('e.g. hackathon, hack_club, robotics_team, nonprofit, climate'),
 			country: z.string().max(60).optional().describe('Country name, e.g. United States'),
