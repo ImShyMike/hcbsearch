@@ -15,6 +15,15 @@ export function isDark() {
 	return theme.choice === 'dark' || (theme.choice === 'system' && theme.systemDark);
 }
 
+// app.html has a theme-color for each system theme. A picked theme switches the other one off,
+// so the browser's own bar matches the header.
+function themeColor(choice: ThemeChoice) {
+	for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"][data-theme]')) {
+		const own = meta.dataset.theme;
+		meta.media = choice === 'system' ? `(prefers-color-scheme: ${own})` : choice === own ? 'all' : 'not all';
+	}
+}
+
 /** Reads the saved choice and follows system changes. Call once, in the browser. */
 export function initTheme() {
 	const media = matchMedia('(prefers-color-scheme: dark)');
@@ -22,6 +31,7 @@ export function initTheme() {
 	media.addEventListener('change', (e) => (theme.systemDark = e.matches));
 	const saved = document.documentElement.dataset.theme;
 	theme.choice = saved === 'light' || saved === 'dark' ? saved : 'system';
+	themeColor(theme.choice);
 }
 
 export function setTheme(choice: ThemeChoice) {
@@ -35,4 +45,5 @@ export function setTheme(choice: ThemeChoice) {
 	}
 	if (choice === 'system') delete root.dataset.theme;
 	else root.dataset.theme = choice;
+	themeColor(choice);
 }

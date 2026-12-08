@@ -5,6 +5,11 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 		<link rel="icon" href="/favicon.png" type="image/png" sizes="64x64" />
+		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+		<link rel="manifest" href="/manifest.webmanifest" />
+		<!-- The header's color, so the browser's own bar matches it. -->
+		<meta name="theme-color" data-theme="light" media="(prefers-color-scheme: light)" content="#ffffff" />
+		<meta name="theme-color" data-theme="dark" media="(prefers-color-scheme: dark)" content="#1b1e23" />
 		<link rel="search" type="application/opensearchdescription+xml" title="HCB Search" href="/opensearch.xml" />
 		<script nonce="%sveltekit.nonce%">
 			// Before the first paint, so a saved theme never flashes the other one. See src/lib/theme.svelte.ts.
