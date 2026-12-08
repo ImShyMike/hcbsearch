@@ -377,13 +377,9 @@ const schedules: Schedule[] = [
 				select o.id from orgs o where o.card_grants_fetched_at is null and not o.stale
 					and exists (select 1 from transactions t where t.org_id = o.id and t.source = 'ledger' and t.type = 'card_grant')
 			)`;
-			const needed = sql`(
-				(f.card_grant_id is null and f.org_id not in ${pending})
-				-- Learning grant cards waits until every grant's spending page is in,
-				-- since those pages explain the same swipes.
-				or (f.card_grant_id is not null
-					and not exists (select 1 from card_grants where spending_fetched_at is null and balance_cents < amount_cents))
-			)`;
+			// Swipes in an org with grant spending pages still to fetch wait for them, since those pages
+			// explain the same swipes.
+			const needed = sql`f.org_id not in ${pending}`;
 			const rows = await sql<{ id: string; charge: string | null }[]>`
 				select f.id, f.raw -> 'card_charge' ->> 'id' as charge from transactions f
 				-- Swipes from the feed since it was read with expand=card_charge already name their card.
