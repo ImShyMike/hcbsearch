@@ -22,6 +22,13 @@
 		data.home ? null : [subjectName ?? q, data.mode !== 'transactions' && SEARCH_MODES[data.mode].label].filter(Boolean).join(' · ')
 	);
 
+	// Search pages have no visible title, but screen readers jump between headings, so they get a hidden one.
+	const heading = $derived.by(() => {
+		if (data.home) return '';
+		const label = SEARCH_MODES[data.mode].label;
+		return q ? `${label} matching “${q}”` : `All ${label.toLowerCase()}`;
+	});
+
 	const tabs = $derived.by(() => {
 		if (data.home) return [];
 		const { mode, names, txnCount } = data;
@@ -60,6 +67,7 @@
 		<FeedTable rows={data.recent} />
 	</section>
 {:else}
+	{#if !subject}<h1 class="visually-hidden">{heading}</h1>{/if}
 	<Tabs {tabs} label="Search for" />
 	{#if data.modeResult}
 		<ModeSearch result={data.modeResult} />

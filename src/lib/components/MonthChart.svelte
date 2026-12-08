@@ -261,6 +261,8 @@
 		height: 0.6rem;
 		margin-right: 0.35rem;
 		border-radius: 2px;
+		/* The chart keeps its colors in forced colors mode, so the swatches that name them do too. */
+		forced-color-adjust: none;
 	}
 	.key.in {
 		background: var(--accent-ink);

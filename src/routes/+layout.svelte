@@ -174,6 +174,9 @@
 		justify-content: space-between;
 		padding-block: 1rem;
 	}
+	footer .bar > span a {
+		text-decoration: underline;
+	}
 	.end {
 		display: flex;
 		align-items: center;

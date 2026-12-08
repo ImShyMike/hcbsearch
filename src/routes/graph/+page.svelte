@@ -262,6 +262,7 @@
 			});
 		select(canvas).call(zoomer);
 
+		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		sim = forceSimulation(nodes)
 			.force(
 				'link',
@@ -272,6 +273,8 @@
 			.force('y', forceY<Node>().strength(0.04))
 			.force('collide', forceCollide<Node>((n) => n.r + 1.5))
 			.on('tick', () => {
+				// With less motion asked for, the dots aren't drawn until they've stopped moving.
+				if (still) return;
 				if (!touched && sim.alpha() > 0.05) fit();
 				draw();
 			})
@@ -446,6 +449,11 @@
 	}
 	.partners button:hover {
 		text-decoration: underline;
+	}
+	/* all: unset took the focus ring away. */
+	.partners button:focus-visible {
+		outline: 2px solid var(--accent-ink);
+		outline-offset: 2px;
 	}
 	.amounts {
 		display: flex;

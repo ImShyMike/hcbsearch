@@ -345,9 +345,9 @@
 		.note {
 			grid-column: 1 / -1;
 		}
-		.log {
-			display: block;
-			overflow-x: auto;
+		/* Wrapped rather than scrolled sideways, so nothing is out of reach of the keyboard. */
+		.log td {
+			overflow-wrap: anywhere;
 		}
 	}
 </style>

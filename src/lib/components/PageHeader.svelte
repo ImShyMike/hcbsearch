@@ -85,6 +85,10 @@
 		color: var(--muted);
 		font-size: var(--fs-sm);
 	}
+	/* Links in a sentence are underlined, so color isn't the only thing that marks them. */
+	.facts :global(a) {
+		text-decoration: underline;
+	}
 	.figures {
 		display: flex;
 		flex-wrap: wrap;

@@ -156,6 +156,31 @@ dd a {
 	border-radius: 2px;
 }
 
+/* Read out by screen readers, never shown. */
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}
+
+/* Nothing slides or spins for people who asked their system for less motion. */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	::before,
+	::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}
+
 /* ---------------------------------------------------------------- icons */
 
 /* Lucide icons, set up in the root layout: muted, sitting on the text's baseline. */
@@ -297,8 +322,15 @@ td a:hover {
 	color: var(--accent-ink);
 }
 
+/* Links inside a cell's second line sit in text of the same color, so the underline is what marks them. */
 td .meta a {
 	color: inherit;
+	text-decoration: underline;
+}
+
+/* Enough room between a row's link and the links on its second line to tap either one. */
+td .meta {
+	margin-top: 0.3rem;
 }
 
 td {

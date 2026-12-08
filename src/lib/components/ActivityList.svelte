@@ -42,4 +42,8 @@
 	.key {
 		font-weight: 600;
 	}
+	/* Each entry is a sentence, so its links are underlined. */
+	li :global(a) {
+		text-decoration: underline;
+	}
 </style>

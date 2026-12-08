@@ -48,6 +48,8 @@
 			display: flex;
 			flex-wrap: wrap;
 			column-gap: 0.75rem;
+			/* Room to tap the organization without hitting a link on the line above. */
+			row-gap: 0.35rem;
 			padding: 0.55rem 0;
 			border-bottom: 1px solid var(--border);
 		}

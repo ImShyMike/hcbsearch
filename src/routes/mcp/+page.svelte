@@ -48,10 +48,12 @@
 	p {
 		max-width: 65ch;
 	}
+	/* Wrapped rather than scrolled sideways, so the keyboard can reach all of it. */
 	pre {
 		margin: 0;
 		padding: 0.75rem 1rem;
-		overflow-x: auto;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
 		background: var(--surface);
 		border: 1px solid var(--border);
 		border-radius: 6px;

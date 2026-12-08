@@ -24,15 +24,23 @@
 	let active = $state(0);
 	let shortcut = $state('Ctrl K');
 
+	// "See all" is the last option of its group, so the arrow keys reach it too.
+	type Item = QuickItem & { more?: boolean };
 	const groups = $derived.by(() => {
 		const text = q.trim().toLowerCase();
 		const pages = PAGES.filter((p) => !text || p.label.toLowerCase().includes(text));
-		const out = [...found];
+		const out: { title: string; items: Item[] }[] = found.map((g) => ({
+			title: g.title,
+			items: g.all ? [...g.items, { label: `See all ${g.title.toLowerCase()}`, detail: '', href: g.all, more: true }] : g.items
+		}));
 		if (text) out.push({ title: 'Search', items: [{ label: `Transactions matching “${q.trim()}”`, detail: '', href: `/?q=${encodeURIComponent(q.trim())}` }] });
 		if (pages.length) out.push({ title: 'Pages', items: pages });
 		return out;
 	});
 	const items = $derived(groups.flatMap((g) => g.items));
+	// Read out after each search, since the list changes without the focus moving.
+	const matches = $derived(found.reduce((n, g) => n + g.items.length, 0));
+	const status = $derived(loading ? 'Searching' : q.trim().length >= 2 ? `${matches || 'No'} ${matches === 1 ? 'match' : 'matches'}` : '');
 
 	const GROUP_ICONS = {
 		'Go to': CornerDownRight,
@@ -43,7 +51,7 @@
 		Transactions: MODE_ICONS.transactions,
 		Search
 	} as Record<string, typeof Search>;
-	const iconFor = (g: QuickGroup, item: QuickItem) => (g.title === 'Pages' ? PAGE_ICONS[item.href] : GROUP_ICONS[g.title]) ?? Search;
+	const iconFor = (g: { title: string }, item: QuickItem) => (g.title === 'Pages' ? PAGE_ICONS[item.href] : GROUP_ICONS[g.title]) ?? Search;
 
 	export function open() {
 		if (dialog.open) return;
@@ -118,7 +126,9 @@
 	const start = (gi: number) => groups.slice(0, gi).reduce((n, g) => n + g.items.length, 0);
 </script>
 
-<button type="button" class="open" onclick={open} aria-label="Search everything"><Search /><span class="text">Search</span><kbd>{shortcut}</kbd></button>
+<button type="button" class="open" onclick={open} aria-keyshortcuts={shortcut === '⌘K' ? 'Meta+K' : 'Control+K'}
+	><Search /><span class="text">Search</span><kbd aria-hidden="true">{shortcut}</kbd></button
+>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog bind:this={dialog} aria-label="Quick search" onclick={(e) => e.target === dialog && close()}>
@@ -141,21 +151,20 @@
 				spellcheck="false"
 			/>
 		</label>
-		<div class="results" id="qp-list" role="listbox">
-			{#if loading && !found.length}<p class="hint"><LoaderCircle class="spin" />Searching…</p>{/if}
-			{#if !loading && q.trim().length >= 2 && !found.length}<p class="hint">No matches. Enter searches transactions.</p>{/if}
+		<p class="visually-hidden" role="status">{status}</p>
+		{#if loading && !found.length}<p class="hint"><LoaderCircle class="spin" />Searching…</p>{/if}
+		{#if !loading && q.trim().length >= 2 && !found.length}<p class="hint">No matches. Enter searches transactions.</p>{/if}
+		<div class="results" id="qp-list" role="listbox" aria-label="Results">
 			{#each groups as g, gi (g.title)}
-				<section>
-					<h2>
-						{g.title}
-						{#if g.all}<a href={g.all} onclick={close}>See all</a>{/if}
-					</h2>
+				<div role="group" aria-labelledby="qp-g{gi}">
+					<div class="group-title" id="qp-g{gi}">{g.title}</div>
 					{#each g.items as item, ii (item.href)}
 						{@const i = start(gi) + ii}
 						{@const I = iconFor(g, item)}
 						<a
 							id="qp-{i}"
 							class="item"
+							class:more={item.more}
 							class:active={i === active}
 							href={item.href}
 							role="option"
@@ -163,11 +172,11 @@
 							onclick={close}
 							onmousemove={() => (active = i)}
 						>
-							<span class="label"><I />{item.label}</span>
+							<span class="label">{#if !item.more}<I />{/if}{item.label}</span>
 							{#if item.detail}<span class="detail">{item.detail}</span>{/if}
 						</a>
 					{/each}
-				</section>
+				</div>
 			{/each}
 		</div>
 		<p class="keys"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open <kbd>Esc</kbd> close</p>
@@ -201,7 +210,15 @@
 			padding: 0.35rem 0.45rem;
 			cursor: pointer;
 		}
-		.open .text,
+		/* Still the button's name for screen readers. */
+		.open .text {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
 		.open kbd {
 			display: none;
 		}
@@ -265,16 +282,10 @@
 		margin: 0.6rem 1rem;
 		color: var(--muted);
 	}
-	h2 {
-		display: flex;
-		justify-content: space-between;
+	.group-title {
 		margin: 0.6rem 1rem 0.2rem;
 		font-size: 0.75rem;
 		font-weight: 600;
-		color: var(--muted);
-	}
-	h2 a {
-		font-weight: 400;
 		color: var(--muted);
 	}
 	.item {
@@ -285,9 +296,23 @@
 		color: var(--text);
 		text-decoration: none;
 	}
+	.item.more {
+		font-size: var(--fs-sm);
+		color: var(--muted);
+	}
 	.item.active {
 		background: var(--accent);
 		color: var(--on-accent);
+	}
+	/* Forced colors drop the background, so the picked option gets an outline instead. */
+	@media (forced-colors: active) {
+		.item.active {
+			outline: 2px solid Highlight;
+			outline-offset: -2px;
+		}
+		.item.active :global(.icon) {
+			color: inherit;
+		}
 	}
 	.label {
 		flex: 1;
