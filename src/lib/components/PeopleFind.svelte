@@ -5,10 +5,15 @@
 
 	let {
 		orgs,
+		logos,
+		onneed,
 		onorg,
 		onperson
 	}: {
-		orgs: { i: number; name: string; shared: number }[];
+		orgs: { i: number; slug: string; name: string; shared: number }[];
+		/** Logos by slug, as they load; missing ones are asked for with onneed. */
+		logos: Record<string, string | null>;
+		onneed: (slugs: string[]) => void;
 		onorg: (i: number) => void;
 		onperson: (id: string) => void;
 	} = $props();
@@ -18,6 +23,7 @@
 		label: string;
 		detail: string;
 		photo?: string | null;
+		kind: 'org' | 'user';
 		pick: () => void;
 	}
 
@@ -41,16 +47,22 @@
 			{
 				title: 'People',
 				hits: people.map(
-					(p): Hit => ({ key: p.href, label: p.label, detail: p.detail, photo: p.avatar?.src ?? null, pick: () => onperson(p.href.replace('/user/', '')) })
+					(p): Hit => ({ key: p.href, kind: 'user', label: p.label, detail: p.detail, photo: p.avatar?.src ?? null, pick: () => onperson(p.href.replace('/user/', '')) })
 				)
 			},
 			{
 				title: 'Orgs in the network',
-				hits: orgHits.map((o): Hit => ({ key: `o${o.i}`, label: o.name, detail: `${o.shared} shared`, pick: () => onorg(o.i) }))
+				hits: orgHits.map(
+					(o): Hit => ({ key: `o${o.i}`, kind: 'org', label: o.name, detail: `${o.shared} shared`, photo: logos[o.slug], pick: () => onorg(o.i) })
+				)
 			}
 		].filter((g) => g.hits.length)
 	);
 	const hits = $derived(groups.flatMap((g) => g.hits));
+	$effect(() => {
+		const missing = orgHits.map((o) => o.slug).filter((s) => logos[s] === undefined);
+		if (missing.length) onneed(missing);
+	});
 	const offset = (gi: number) => groups.slice(0, gi).reduce((n, g) => n + g.hits.length, 0);
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -135,7 +147,7 @@
 							onclick={() => pick(h)}
 							onkeydown={() => {}}
 						>
-							{#if g.title === 'People'}<Avatar src={h.photo ?? null} name={h.label} kind="user" size={20} />{/if}
+							<span class="face">{#if h.photo !== undefined}<Avatar src={h.photo} name={h.label} kind={h.kind} size={20} />{/if}</span>
 							<span class="label">{h.label}</span>
 							<span class="detail">{h.detail}</span>
 						</div>
@@ -192,6 +204,14 @@
 	.hit:hover {
 		background: var(--accent);
 		color: var(--on-accent);
+	}
+	.face {
+		display: inline-flex;
+		flex: none;
+		width: 20px;
+		height: 20px;
+		align-items: center;
+		justify-content: center;
 	}
 	.label {
 		flex: 1;

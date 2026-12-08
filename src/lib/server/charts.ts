@@ -211,8 +211,8 @@ export async function personMoney(userId: string) {
 		sql<{ n: number; given: number }[]>`
 			select count(*)::int as n, coalesce(sum(amount_cents), 0)::float8 as given from card_grants where user_id = ${userId}
 		`,
-		sql<{ id: string; slug: string; name: string }[]>`
-			select o.id, o.slug, o.name from org_members m join orgs o on o.id = m.org_id
+		sql<{ id: string; slug: string; name: string; logo: string | null }[]>`
+			select o.id, o.slug, o.name, o.logo from org_members m join orgs o on o.id = m.org_id
 			where m.user_id = ${userId} and not o.stale order by o.name
 		`
 	]);

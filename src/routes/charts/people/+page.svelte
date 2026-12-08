@@ -132,6 +132,31 @@
 		draw();
 	});
 
+	// Photos and logos for the rows on screen, fetched as rows show up (the network only has names).
+	let faces = $state.raw<{ users: Record<string, string | null>; orgs: Record<string, string | null> }>({ users: {}, orgs: {} });
+	const asked = new Set<string>();
+	async function need(users: string[], slugs: string[]) {
+		const u = users.filter((id) => !asked.has(`u:${id}`));
+		const o = slugs.filter((s) => !asked.has(`o:${s}`));
+		if (!u.length && !o.length) return;
+		for (const id of u) asked.add(`u:${id}`);
+		for (const s of o) asked.add(`o:${s}`);
+		try {
+			const res = await fetch(`/api/faces?u=${encodeURIComponent(u.join(','))}&o=${encodeURIComponent(o.join(','))}`);
+			const got = await res.json();
+			faces = { users: { ...faces.users, ...got.users }, orgs: { ...faces.orgs, ...got.orgs } };
+		} catch {
+			for (const id of u) asked.delete(`u:${id}`);
+			for (const s of o) asked.delete(`o:${s}`);
+		}
+	}
+	$effect(() => {
+		need(
+			linkers.slice(0, 30).map((p) => p.id),
+			[...(selected ? [selected.slug] : []), ...partners.slice(0, 20).map((p) => p.node.slug), ...biggest.map((n) => n.slug)]
+		);
+	});
+
 	const goPerson = (id: string) => goto(`/charts/people?u=${encodeURIComponent(id)}`, { reset: false });
 	const leavePerson = () => goto('/charts/people', { reset: false });
 
@@ -399,11 +424,16 @@
 	index={!data.user}
 />
 
+{#snippet face(src: string | null | undefined, name: string, kind: 'org' | 'user')}
+	<!-- Holds its size while the picture loads, so the row doesn't move when it arrives. -->
+	<span class="face">{#if src !== undefined}<Avatar {src} {name} {kind} />{/if}</span>
+{/snippet}
+
 <ChartTabs />
 <div class="layout">
 	<aside>
 		<h1>People across orgs</h1>
-		<PeopleFind orgs={ranked} onorg={(i) => choose(all[i], true)} onperson={goPerson} />
+		<PeopleFind orgs={ranked} logos={faces.orgs} onneed={(slugs) => need([], slugs)} onorg={(i) => choose(all[i], true)} onperson={goPerson} />
 
 		{#if person}
 			<h2 class="who">
@@ -418,6 +448,7 @@
 			<ol class="list">
 				{#each allTeams ? teams : teams.slice(0, 10) as t (t.id)}
 					<li>
+						{@render face(t.logo, t.name, 'org')}
 						<button type="button" class:on={flowOrg === t.id} onclick={() => (flowOrg = flowOrg === t.id ? null : t.id)}>{t.name}</button>
 						<span class="n">{t.out ? money(t.out) : 'nothing'}</span>
 					</li>
@@ -442,7 +473,13 @@
 			<button type="button" class="clear" onclick={leavePerson}>Clear</button>
 		{:else}
 			{#if selected}
-				<h2><a href="/org/{selected.slug}">{selected.name}</a></h2>
+				<h2 class="who">
+					<a href="/org/{selected.slug}"
+						>{#if faces.orgs[selected.slug] !== undefined}<Avatar src={faces.orgs[selected.slug]} name={selected.name} kind="org" size={26} label={selected.name} />{:else}<span
+								class="face big"
+							></span>{selected.name}{/if}</a
+					>
+				</h2>
 				<p class="muted">
 					{count(selected.shared)} of its {count(selected.team)} team members are on other teams too, linking it to {count(partners.length)} orgs.
 				</p>
@@ -450,6 +487,7 @@
 				<ol class="list">
 					{#each partners.slice(0, 20) as p (p.node.i)}
 						<li>
+							{@render face(faces.orgs[p.node.slug], p.node.name, 'org')}
 							<button type="button" onclick={() => choose(p.node, true)}>{p.node.name}</button>
 							<span class="n">{count(p.people)} {p.people === 1 ? 'person' : 'people'}</span>
 						</li>
@@ -460,6 +498,7 @@
 				<ol class="list">
 					{#each linkers.slice(0, 30) as p (p.id)}
 						<li>
+							{@render face(faces.users[p.id], p.name, 'user')}
 							<button type="button" onclick={() => goPerson(p.id)}>{p.name}</button>
 							<span class="n">{count(p.teams)} teams</span>
 						</li>
@@ -477,6 +516,7 @@
 				<ol class="list">
 					{#each biggest as n (n.i)}
 						<li>
+							{@render face(faces.orgs[n.slug], n.name, 'org')}
 							<button type="button" onclick={() => choose(n, true)}>{n.name}</button>
 							<span class="n">{count(n.shared)}</span>
 						</li>
@@ -632,8 +672,8 @@
 	}
 	.list li {
 		display: flex;
-		justify-content: space-between;
-		gap: 0.75rem;
+		align-items: center;
+		gap: 0.5rem;
 		padding: 0.25rem 0;
 		border-bottom: 1px solid var(--border);
 	}
@@ -652,7 +692,26 @@
 		outline: 2px solid var(--accent-ink);
 		outline-offset: 2px;
 	}
+	.face {
+		display: inline-flex;
+		flex: none;
+		width: 18px;
+		height: 18px;
+		align-items: center;
+		justify-content: center;
+	}
+	.face.big {
+		width: 26px;
+		height: 26px;
+		margin-right: 0.3em;
+		vertical-align: middle;
+	}
+	.list button {
+		min-width: 0;
+	}
 	.n {
+		margin-left: auto;
+		padding-left: 0.5rem;
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 		font-size: 0.8rem;
