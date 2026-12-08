@@ -1,8 +1,8 @@
-// Searches for the non-transaction modes: plain text on names, 50 a page.
-// Organizations also take category: and country: filters.
+// Searches for the non-transaction modes: plain text on names plus each mode's filters, 50 a page.
+import type { Fragment } from 'postgres';
 import { sql } from './db';
 import type { SearchMode } from '../search/modes';
-import { orgFilters } from '../search/query';
+import { modeFilters, type AmountRange, type ModeFilter, type OtherMode } from '../search/query';
 
 const PAGE_SIZE = 50;
 
@@ -15,6 +15,8 @@ export interface OrgHit {
 	country: string | null;
 	balance: number | null;
 	txns: number | null;
+	frozen: boolean;
+	listed: boolean;
 }
 
 export interface UserHit {
@@ -57,30 +59,63 @@ type Hits =
 	| { mode: 'cards'; rows: CardHit[] }
 	| { mode: 'grants'; rows: GrantHit[] };
 
-export type ModeResult = Hits & { q: string; page: number; total: number; pages: number };
+export type ModeResult = Hits & { q: string; page: number; total: number; pages: number; errors: string[] };
 
-async function orgs(query: string, offset: number, limit = PAGE_SIZE) {
-	const { text: q, filters } = orgFilters(query);
-	let match = q
+const inRange = (column: Fragment, r: AmountRange) =>
+	r.min !== null && r.max !== null
+		? sql`${column} between ${r.min} and ${r.max}`
+		: r.min !== null
+			? sql`${column} >= ${r.min}`
+			: sql`${column} <= ${r.max}`;
+
+// Repeating one of these matches any of the values, like status:active status:frozen.
+const ANY_OF = new Set(['category', 'country', 'status', 'type']);
+
+/** All the filters together. A left out (-key:) filter also keeps rows with nothing there. */
+function combine(filters: ModeFilter[], cond: (f: ModeFilter) => Fragment): Fragment {
+	let where = sql`true`;
+	const anyOf = new Map<string, Fragment[]>();
+	for (const f of filters) {
+		const c = cond(f);
+		if (f.neg) where = sql`${where} and not coalesce(${c}, false)`;
+		else if (ANY_OF.has(f.key)) anyOf.set(f.key, [...(anyOf.get(f.key) ?? []), c]);
+		else where = sql`${where} and ${c}`;
+	}
+	for (const cs of anyOf.values()) where = sql`${where} and (${cs.reduce((a, c) => sql`${a} or ${c}`)})`;
+	return where;
+}
+
+function orgFilter(f: ModeFilter): Fragment {
+	const v = f.value.toLowerCase();
+	switch (f.key) {
+		case 'is':
+			return v === 'frozen' ? sql`coalesce(o.frozen, false)` : sql`not o.listed`;
+		case 'category':
+			return ['none', 'unknown'].includes(v) ? sql`o.category is null` : sql`o.category = ${v.replace(/[\s-]+/g, '_')}`;
+		case 'country':
+			return ['none', 'unknown'].includes(v) ? sql`o.country is null` : sql`o.country ilike ${f.value.replace(/[\\%_]/g, (c) => '\\' + c)}`;
+		case 'balance':
+			return inRange(sql`o.balance_cents`, f.range!);
+		case 'raised':
+			return inRange(sql`o.total_raised_cents`, f.range!);
+		default:
+			return inRange(sql`o.txn_total`, f.range!);
+	}
+}
+
+async function orgs(q: string, filters: ModeFilter[], offset: number, limit = PAGE_SIZE) {
+	const match = q
 		? sql`(o.name ilike ${like(q)} or o.slug ilike ${like(q)} or o.description ilike ${like(q)})`
 		: sql`true`;
-	for (const f of filters) {
-		const none = ['none', 'unknown'].includes(f.value.toLowerCase());
-		const column = f.key === 'category' ? sql`o.category` : sql`o.country`;
-		match = none
-			? sql`${match} and ${column} is null`
-			: f.key === 'category'
-				? sql`${match} and o.category = ${f.value.toLowerCase().replace(/[\s-]+/g, '_')}`
-				: sql`${match} and o.country ilike ${f.value.replace(/[\\%_]/g, (c) => '\\' + c)}`;
-	}
-	const where = sql`not o.stale and not coalesce(o.demo_mode, false) and ${match}`;
+	const where = sql`not o.stale and not coalesce(o.demo_mode, false) and ${match} and ${combine(filters, orgFilter)}`;
 	// Exact names first, then name matches over description-only ones, then the biggest.
 	const rank = q
 		? sql`(o.slug = ${q.toLowerCase()} or lower(o.name) = ${q.toLowerCase()}) desc, (o.name ilike ${like(q)}) desc,`
 		: sql``;
 	const [rows, [{ total }]] = await Promise.all([
 		sql<OrgHit[]>`
-			select o.slug, o.name, o.category, o.country, o.balance_cents::float8 as balance, o.txn_total as txns
+			select o.slug, o.name, o.category, o.country, o.balance_cents::float8 as balance, o.txn_total as txns,
+				coalesce(o.frozen, false) as frozen, o.listed
 			from orgs o where ${where}
 			order by ${rank} o.balance_cents desc nulls last, o.name
 			limit ${limit} offset ${offset}
@@ -120,9 +155,12 @@ async function users(q: string, offset: number, limit = PAGE_SIZE) {
 	return { mode: 'users' as const, rows: [...rows], total };
 }
 
-async function cards(q: string, offset: number, limit = PAGE_SIZE) {
+async function cards(q: string, filters: ModeFilter[], offset: number, limit = PAGE_SIZE) {
 	const match = q ? sql`(c.name ilike ${like(q)} or c.user_name ilike ${like(q)})` : sql`true`;
-	const where = sql`c.kind = 'card' and c.deleted_at is null and not o.stale and ${match}`;
+	const filter = combine(filters, (f) =>
+		f.key === 'status' ? sql`lower(c.status) = ${f.value.toLowerCase()}` : sql`lower(c.raw ->> 'type') = ${f.value.toLowerCase()}`
+	);
+	const where = sql`c.kind = 'card' and c.deleted_at is null and not o.stale and ${match} and ${filter}`;
 	const [rows, [{ total }]] = await Promise.all([
 		sql<CardHit[]>`
 			select c.id, c.name, c.raw ->> 'type' as type, c.status, c.user_id, c.user_name,
@@ -141,11 +179,14 @@ async function cards(q: string, offset: number, limit = PAGE_SIZE) {
 	return { mode: 'cards' as const, rows: [...rows], total };
 }
 
-async function grants(q: string, offset: number, limit = PAGE_SIZE) {
+async function grants(q: string, filters: ModeFilter[], offset: number, limit = PAGE_SIZE) {
 	const match = q
 		? sql`(g.recipient ilike ${like(q)} or g.purpose ilike ${like(q)} or lower(split_part(g.status, ' ', 1)) = ${q.toLowerCase()})`
 		: sql`true`;
-	const where = sql`not o.stale and ${match}`;
+	const filter = combine(filters, (f) =>
+		f.key === 'status' ? sql`lower(split_part(g.status, ' ', 1)) = ${f.value.toLowerCase()}` : inRange(sql`g.amount_cents`, f.range!)
+	);
+	const where = sql`not o.stale and ${match} and ${filter}`;
 	const [rows, [{ total }]] = await Promise.all([
 		sql<GrantHit[]>`
 			select g.id, g.purpose, g.recipient, g.status, g.amount_cents::float8 as amount, g.balance_cents::float8 as balance,
@@ -160,17 +201,22 @@ async function grants(q: string, offset: number, limit = PAGE_SIZE) {
 	return { mode: 'grants' as const, rows: [...rows], total };
 }
 
-export async function searchMode(mode: Exclude<SearchMode, 'transactions'>, q: string, page: number, size = PAGE_SIZE): Promise<ModeResult> {
-	const query = q.trim();
-	const offset = (page - 1) * size;
+/** Runs one mode's search. Filters with errors are left out, and the errors come back with the rows. */
+async function run(mode: OtherMode, q: string, offset: number, limit: number) {
+	const { text, filters, errors } = modeFilters(mode, q);
 	const hits =
 		mode === 'orgs'
-			? await orgs(query, offset, size)
+			? await orgs(text, filters, offset, limit)
 			: mode === 'users'
-				? await users(query, offset, size)
+				? await users(text, offset, limit)
 				: mode === 'cards'
-					? await cards(query, offset, size)
-					: await grants(query, offset, size);
+					? await cards(text, filters, offset, limit)
+					: await grants(text, filters, offset, limit);
+	return { ...hits, errors };
+}
+
+export async function searchMode(mode: OtherMode, q: string, page: number, size = PAGE_SIZE): Promise<ModeResult> {
+	const hits = await run(mode, q, (page - 1) * size, size);
 	return { ...hits, q, page, pages: Math.max(1, Math.ceil(hits.total / size)) };
 }
 
@@ -182,7 +228,8 @@ export interface Preview {
 
 /** The best few organizations and people for a plain-text search, and how many of each kind match. */
 export async function preview(q: string, take = 4): Promise<Preview> {
-	const query = q.trim();
-	const [o, u, c, g] = await Promise.all([orgs(query, 0, take), users(query, 0, take), cards(query, 0, 0), grants(query, 0, 0)]);
+	// Only plain words get here, so there are no filters to pull out.
+	const words = modeFilters('users', q).text;
+	const [o, u, c, g] = await Promise.all([orgs(words, [], 0, take), users(words, 0, take), cards(words, [], 0, 0), grants(words, [], 0, 0)]);
 	return { orgs: o.rows, users: u.rows, counts: { orgs: o.total, users: u.total, cards: c.total, grants: g.total } };
 }

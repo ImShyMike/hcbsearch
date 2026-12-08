@@ -1,8 +1,44 @@
 <script lang="ts">
+	import type { SearchMode } from '#lib/search/modes.ts';
+
+	let { mode = 'transactions' }: { mode?: SearchMode } = $props();
 </script>
 
 <details>
 	<summary>Search syntax</summary>
+	{#if mode === 'orgs'}
+	<table>
+		<tbody>
+			<tr><td><code>robotics</code></td><td>Name or description</td></tr>
+			<tr><td><code>is:frozen</code> <code>is:unlisted</code></td><td>Funds frozen by HCB, or public on HCB but not in its directory</td></tr>
+			<tr><td><code>category:robotics_team</code> <code>country:"United States"</code></td><td>Category or country, <code>none</code> for organizations without one</td></tr>
+			<tr><td><code>balance:&gt;1000</code> <code>raised:10000..</code></td><td>Balance or total raised, in dollars</td></tr>
+			<tr><td><code>transactions:&lt;10</code></td><td>Number of transactions</td></tr>
+			<tr><td><code>-is:frozen</code></td><td>Leaves out matches</td></tr>
+		</tbody>
+	</table>
+	<p>Repeating <code>category:</code> or <code>country:</code> matches any of the values. Everything else must all match.</p>
+	{:else if mode === 'cards'}
+	<table>
+		<tbody>
+			<tr><td><code>jane</code></td><td>Card name or owner</td></tr>
+			<tr><td><code>status:active</code></td><td>active, frozen, canceled or inactive</td></tr>
+			<tr><td><code>type:physical</code></td><td>virtual or physical</td></tr>
+			<tr><td><code>-status:canceled</code></td><td>Leaves out matches</td></tr>
+		</tbody>
+	</table>
+	<p>Repeating <code>status:</code> or <code>type:</code> matches any of the values.</p>
+	{:else if mode === 'grants'}
+	<table>
+		<tbody>
+			<tr><td><code>stickers</code></td><td>Recipient or purpose</td></tr>
+			<tr><td><code>status:active</code></td><td>active, invited, returned, expired or converted</td></tr>
+			<tr><td><code>amount:&gt;100</code> <code>amount:10..50</code></td><td>Amount given, in dollars</td></tr>
+			<tr><td><code>-status:expired</code></td><td>Leaves out matches</td></tr>
+		</tbody>
+	</table>
+	<p>Repeating <code>status:</code> matches any of the values.</p>
+	{:else}
 	<table>
 		<tbody>
 			<tr><td><code>pizza</code></td><td>Memo, user, recipient, donor or organization name</td></tr>
@@ -28,6 +64,7 @@
 		</tbody>
 	</table>
 	<p>Repeating <code>org:</code>, <code>user:</code>, <code>type:</code>, <code>to:</code>, <code>from:</code>, <code>memo:</code>, <code>merchant:</code>, <code>sponsor:</code>, <code>tag:</code> or <code>category:</code> matches any of the values. Everything else must all match.</p>
+	{/if}
 </details>
 
 <style>

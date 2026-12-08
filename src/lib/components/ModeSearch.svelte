@@ -2,7 +2,10 @@
 	import type { ModeResult } from '#lib/server/modes.ts';
 	import { SEARCH_MODES, modeHref } from '#lib/search/modes.ts';
 	import { categoryLabel, count, money, toneClass } from '#lib/format.ts';
+	import { isPlainText } from '#lib/search/query.ts';
 	import LocalTime from './LocalTime.svelte';
+	import SyntaxHelp from './SyntaxHelp.svelte';
+	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 
 	let { result }: { result: ModeResult } = $props();
 	const noun = $derived(
@@ -25,6 +28,13 @@
 	/>
 	<button type="submit" class="button">Search</button>
 </form>
+{#if result.mode !== 'users'}<SyntaxHelp mode={result.mode} />{/if}
+
+{#if result.errors.length}
+	<div class="notice">
+		{#each result.errors as e}<p><TriangleAlert />{e}. This filter was ignored.</p>{/each}
+	</div>
+{/if}
 
 <p class="summary"><strong>{count(result.total)}</strong> {result.total === 1 ? noun[0] : noun[1]}</p>
 
@@ -36,7 +46,10 @@
 			<tbody>
 				{#each result.rows as o (o.slug)}
 					<tr>
-						<td><a href="/org/{o.slug}">{o.name}</a></td>
+						<td>
+							<a href="/org/{o.slug}">{o.name}</a>
+							{#if o.frozen || !o.listed}<div class="meta">{[o.frozen && 'Frozen', !o.listed && 'Not in HCB\'s directory'].filter(Boolean).join(', ')}</div>{/if}
+						</td>
 						<td class="muted">{o.category ? categoryLabel(o.category) : ''}</td>
 						<td class="muted">{o.country ?? ''}</td>
 						<td class="num muted">{o.txns !== null ? count(o.txns) : ''}</td>
@@ -102,11 +115,17 @@
 {:else}
 	<div class="empty">
 		<p>No {noun[1]} match.</p>
-		{#if result.q}<p><a href={modeHref('transactions', result.q)}>Search transactions for “{result.q}”</a></p>{/if}
+		{#if isPlainText(result.q)}<p><a href={modeHref('transactions', result.q)}>Search transactions for “{result.q}”</a></p>{/if}
 	</div>
 {/if}
 
 <style>
+	.notice {
+		margin: 0.75rem 0 0;
+	}
+	.notice p {
+		margin: 0;
+	}
 	.summary {
 		margin: 1rem 0 0.75rem;
 	}

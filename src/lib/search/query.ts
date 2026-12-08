@@ -1,6 +1,7 @@
 // Parses the search box: free text plus `key:value` filters.
 //
 //   uber user:"zach latta" org:hq amount:>50 after:2026-11-01 -type:transfer
+import { SEARCH_MODES, type SearchMode } from './modes';
 
 export const FILTER_KEYS = [
 	'memo',
@@ -91,6 +92,11 @@ export function parseQuery(input: string): ParsedQuery {
 			else out.filters.push({ key, value, neg });
 			continue;
 		}
+		// Filters for organizations, cards or card grants, typed into a transaction search.
+		if (m && modesFor(m[1].toLowerCase()).length) {
+			out.errors.push(wrongMode(m[1].toLowerCase()));
+			continue;
+		}
 		const text = unquote(token);
 		if (text) out.terms.push({ text, neg });
 	}
@@ -111,6 +117,7 @@ function validate(key: FilterKey, value: string): string | null {
 		case 'on':
 			return parseDateRange(value) ? null : `${key}:${value} isn't a date (use YYYY-MM-DD, YYYY-MM or YYYY)`;
 		case 'is':
+			if (ORG_IS.includes(value.toLowerCase())) return `is:${value.toLowerCase()} only works when searching organizations`;
 			return IS_VALUES.includes(value.toLowerCase()) ? null : `is: takes ${IS_VALUES.join(', ')}`;
 		case 'grant-status':
 			return GRANT_STATUSES.includes(value.toLowerCase()) ? null : `grant-status: takes ${GRANT_STATUSES.join(', ')}`;
@@ -134,18 +141,23 @@ function dollarsToCents(s: string): number | null {
 }
 
 export function parseAmount(value: string): AmountRange | null {
+	return parseRange(value, dollarsToCents);
+}
+
+/** `50`, `>50`, `<=50` or `10..100`, with `num` reading each number. */
+function parseRange(value: string, num: (s: string) => number | null): AmountRange | null {
 	const v = value.trim();
 	const range = /^(.*?)\.\.(.*)$/.exec(v);
 	if (range) {
-		const min = range[1] ? dollarsToCents(range[1]) : null;
-		const max = range[2] ? dollarsToCents(range[2]) : null;
+		const min = range[1] ? num(range[1]) : null;
+		const max = range[2] ? num(range[2]) : null;
 		if ((range[1] && min === null) || (range[2] && max === null) || (min === null && max === null)) return null;
 		if (min !== null && max !== null && min > max) return null;
 		return { min, max };
 	}
 	const cmp = /^(>=|<=|>|<)(.*)$/.exec(v);
 	if (cmp) {
-		const n = dollarsToCents(cmp[2]);
+		const n = num(cmp[2]);
 		if (n === null) return null;
 		switch (cmp[1]) {
 			case '>':
@@ -158,9 +170,19 @@ export function parseAmount(value: string): AmountRange | null {
 				return { min: null, max: n };
 		}
 	}
-	const n = dollarsToCents(v);
+	const n = num(v);
 	return n === null ? null : { min: n, max: n };
 }
+
+/** A balance, which can be below zero. */
+export const parseBalance = (value: string) =>
+	parseRange(value, (s) => {
+		const n = dollarsToCents(s.replace(/^-/, ''));
+		return n !== null && s.startsWith('-') ? -n : n;
+	});
+
+/** A count, like a number of transactions. */
+export const parseCount = (value: string) => parseRange(value, (s) => (/^\d+$/.test(s.replace(/,/g, '')) ? Number(s.replace(/,/g, '')) : null));
 
 export interface DateRange {
 	/** Inclusive, YYYY-MM-DD. */
@@ -200,17 +222,109 @@ export function dateSpanDays(q: string): number | null {
 	return Math.max(0, (Date.parse(end) - Date.parse(start)) / 86_400_000 + 1);
 }
 
-/** Pulls category: and country: out of an org search, leaving the words to match on names. */
-export function orgFilters(q: string) {
-	const filters: { key: 'category' | 'country'; value: string }[] = [];
-	const text = q
-		.replace(/(?:^|\s)(category|country):(?:"([^"]*)"|(\S+))/gi, (_, key: string, quoted?: string, bare?: string) => {
-			filters.push({ key: key.toLowerCase() as 'category' | 'country', value: (quoted ?? bare ?? '').trim() });
-			return ' ';
-		})
-		.replace(/\s+/g, ' ')
-		.trim();
-	return { text, filters };
+/** The filters each of the other search modes takes. */
+export const MODE_FILTERS = {
+	orgs: ['is', 'category', 'country', 'balance', 'raised', 'transactions'],
+	users: [],
+	cards: ['status', 'type'],
+	grants: ['status', 'amount']
+} as const satisfies Record<Exclude<SearchMode, 'transactions'>, readonly string[]>;
+
+export type OtherMode = keyof typeof MODE_FILTERS;
+export type ModeFilterKey = (typeof MODE_FILTERS)[OtherMode][number];
+
+export interface ModeFilter {
+	key: ModeFilterKey;
+	value: string;
+	neg: boolean;
+	/** For balance:, raised:, transactions: and amount:. */
+	range?: AmountRange;
+}
+
+export const ORG_IS = ['frozen', 'unlisted'];
+export const CARD_STATUSES = ['active', 'frozen', 'canceled', 'inactive'];
+export const CARD_TYPES = ['virtual', 'physical'];
+
+const oneOf = (key: string, values: string[]) => `${key}: takes ${values.slice(0, -1).join(', ')} or ${values.at(-1)}`;
+
+function checkModeFilter(mode: OtherMode, f: ModeFilter): string | null {
+	const v = f.value.toLowerCase();
+	switch (f.key) {
+		case 'is':
+			return ORG_IS.includes(v) ? null : oneOf('is', ORG_IS);
+		case 'status':
+			return mode === 'cards'
+				? CARD_STATUSES.includes(v) ? null : oneOf('status', CARD_STATUSES)
+				: GRANT_STATUSES.includes(v) ? null : oneOf('status', GRANT_STATUSES);
+		case 'type':
+			return CARD_TYPES.includes(v) ? null : oneOf('type', CARD_TYPES);
+		case 'balance':
+		case 'raised':
+		case 'amount': {
+			const range = f.key === 'balance' ? parseBalance(f.value) : parseAmount(f.value);
+			if (!range) return `${f.key}:${f.value} isn't a valid amount (try ${f.key}:>1000 or ${f.key}:10..100)`;
+			f.range = range;
+			return null;
+		}
+		case 'transactions': {
+			const range = parseCount(f.value);
+			if (!range) return `transactions:${f.value} isn't a number (try transactions:>100)`;
+			f.range = range;
+			return null;
+		}
+		default:
+			return null;
+	}
+}
+
+/** The modes, transactions included, that take a filter key. */
+export function modesFor(key: string): SearchMode[] {
+	const modes: SearchMode[] = isFilterKey(key) ? ['transactions'] : [];
+	for (const [mode, keys] of Object.entries(MODE_FILTERS)) if ((keys as readonly string[]).includes(key)) modes.push(mode as OtherMode);
+	return modes;
+}
+
+const modeList = (modes: SearchMode[]) => {
+	const names = modes.map((m) => SEARCH_MODES[m].label.toLowerCase());
+	return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0];
+};
+
+/** Error text for a filter used in a mode that doesn't take it. */
+export const wrongMode = (key: string) => `${key}: only works when searching ${modeList(modesFor(key))}`;
+
+/**
+ * Splits a search in one of the other modes into the words to match on names and its filters.
+ * A filter another mode takes is an error; any other `word:thing` is just words.
+ */
+export function modeFilters(mode: OtherMode, q: string) {
+	const words: string[] = [];
+	const filters: ModeFilter[] = [];
+	const errors: string[] = [];
+	const allowed: readonly string[] = MODE_FILTERS[mode];
+	for (const token of tokenize(q)) {
+		const neg = token.length > 1 && token.startsWith('-');
+		const m = /^([a-z][a-z-]*):(.*)$/i.exec(neg ? token.slice(1) : token);
+		const key = m?.[1].toLowerCase() ?? '';
+		if (!m || !modesFor(key).length) {
+			const text = unquote(token);
+			if (text) words.push(text);
+			continue;
+		}
+		if (!allowed.includes(key)) {
+			errors.push(wrongMode(key));
+			continue;
+		}
+		const value = unquote(m[2]);
+		if (!value) {
+			errors.push(`${key}: needs a value`);
+			continue;
+		}
+		const f: ModeFilter = { key: key as ModeFilterKey, value, neg };
+		const err = checkModeFilter(mode, f);
+		if (err) errors.push(err);
+		else filters.push(f);
+	}
+	return { text: words.join(' '), filters, errors };
 }
 
 /** Quotes a filter value if it needs it, for building query strings. */

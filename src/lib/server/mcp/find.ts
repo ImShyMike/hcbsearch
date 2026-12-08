@@ -173,21 +173,25 @@ export function registerFind(k: Kit) {
 	k.tool(
 		'search_orgs',
 		'Search organizations',
-		'Finds organizations by name, slug or description, or lists them by category or country. Sorted by best name match when there\'s a query, else by the chosen sort.',
+		'Finds organizations by name, slug or description, or lists them by category, country, frozen funds or whether HCB\'s directory lists them. Sorted by best name match when there\'s a query, else by the chosen sort.',
 		z.object({
 			query: z.string().max(200).default(''),
 			category: z.string().max(60).optional().describe('e.g. hackathon, hack_club, robotics_team, nonprofit, climate'),
 			country: z.string().max(60).optional().describe('Country name, e.g. United States'),
+			frozen: z.boolean().optional().describe('true for only organizations whose funds HCB froze, false to leave them out'),
+			listed: z.boolean().optional().describe("false for only organizations that are public but not in HCB's directory"),
 			sort: z.enum(['balance', 'raised', 'recent_activity', 'transactions', 'name']).default('balance'),
 			page: z.number().int().min(1).max(200).default(1),
 			page_size: z.number().int().min(1).max(50).default(20)
 		}),
-		async ({ query, category, country, sort, page, page_size }) => {
+		async ({ query, category, country, frozen, listed, sort, page, page_size }) => {
 			const q = query.trim();
 			let where = sql`not o.stale and not coalesce(o.demo_mode, false)`;
 			if (q) where = sql`${where} and (o.name ilike ${like(q)} or o.slug ilike ${like(q)} or o.description ilike ${like(q)})`;
 			if (category) where = sql`${where} and o.category = ${category.toLowerCase().replace(/[\s-]+/g, '_')}`;
 			if (country) where = sql`${where} and o.country ilike ${country.replace(/[\\%_]/g, (c) => '\\' + c)}`;
+			if (frozen !== undefined) where = sql`${where} and coalesce(o.frozen, false) = ${frozen}`;
+			if (listed !== undefined) where = sql`${where} and o.listed = ${listed}`;
 			const order = {
 				balance: sql`o.balance_cents desc nulls last`,
 				raised: sql`o.total_raised_cents desc nulls last`,
@@ -197,9 +201,9 @@ export function registerFind(k: Kit) {
 			}[sort];
 			const rank = q ? sql`(o.slug = ${q.toLowerCase()} or lower(o.name) = ${q.toLowerCase()}) desc, (o.name ilike ${like(q)}) desc,` : sql``;
 			const [rows, [{ total }]] = await Promise.all([
-				sql<{ slug: string; name: string; category: string | null; country: string | null; balance: number | null; raised: number | null; txns: number | null; last: Date | null }[]>`
+				sql<{ slug: string; name: string; category: string | null; country: string | null; balance: number | null; raised: number | null; txns: number | null; last: Date | null; frozen: boolean; listed: boolean }[]>`
 					select o.slug, o.name, o.category, o.country, o.balance_cents::float8 as balance, o.total_raised_cents::float8 as raised,
-						o.txn_total as txns, o.last_activity_at as last
+						o.txn_total as txns, o.last_activity_at as last, coalesce(o.frozen, false) as frozen, o.listed
 					from orgs o where ${where}
 					order by ${rank} ${order}, o.name
 					limit ${page_size} offset ${(page - 1) * page_size}
@@ -220,6 +224,8 @@ export function registerFind(k: Kit) {
 						total_raised_usd: usd(o.raised),
 						transactions: o.txns,
 						last_activity: day(o.last),
+						frozen: o.frozen,
+						unlisted: !o.listed,
 						url: k.link(`/org/${o.slug}`)
 					})
 				)
@@ -242,12 +248,12 @@ export function registerFind(k: Kit) {
 	k.tool(
 		'search_card_grants',
 		'Search card grants',
-		'Finds card grants (money an organization gives someone to spend on a card) by recipient, purpose or status word (active, expired, canceled...), newest first.',
+		'Finds card grants (money an organization gives someone to spend on a card) by recipient or purpose, newest first. The query also takes status:active (or invited, returned, expired, converted) and amount:>100 or amount:10..50 in dollars; -status:expired leaves out matches.',
 		z.object({ query: z.string().trim().max(200).default(''), page: z.number().int().min(1).max(1000).default(1) }),
 		async ({ query, page }) => {
 			const r = await searchMode('grants', query, page, 25);
 			if (r.mode !== 'grants') throw new Error('unexpected mode');
-			return { total: r.total, page, pages: r.pages, rows: r.rows.map((g) => grantHit(k, g)) };
+			return { total: r.total, page, pages: r.pages, ...(r.errors.length ? { query_errors: r.errors } : {}), rows: r.rows.map((g) => grantHit(k, g)) };
 		}
 	);
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { addFilter, dateSpanDays, filterTokens, isPlainText, orgFilters, parseAmount, parseDateRange, parseQuery, tokenize, withoutToken } from './query';
+import { addFilter, dateSpanDays, filterTokens, isPlainText, modeFilters, parseAmount, parseBalance, parseCount, parseDateRange, parseQuery, tokenize, withoutToken } from './query';
 
 describe('tokenize', () => {
 	test('keeps quoted runs together', () => {
@@ -133,17 +133,58 @@ describe('filter tokens', () => {
 	});
 });
 
-describe('orgFilters', () => {
+describe('modeFilters', () => {
 	test('pulls category and country out, keeps the words', () => {
-		expect(orgFilters('robotics category:robotics_team country:"United States"')).toEqual({
+		expect(modeFilters('orgs', 'robotics category:robotics_team country:"United States"')).toEqual({
 			text: 'robotics',
 			filters: [
-				{ key: 'category', value: 'robotics_team' },
-				{ key: 'country', value: 'United States' }
-			]
+				{ key: 'category', value: 'robotics_team', neg: false },
+				{ key: 'country', value: 'United States', neg: false }
+			],
+			errors: []
 		});
 	});
-	test('plain words stay plain', () => {
-		expect(orgFilters('hack club')).toEqual({ text: 'hack club', filters: [] });
+	test('plain words stay plain, quotes and all', () => {
+		expect(modeFilters('orgs', '"hack club" foo:bar')).toEqual({ text: 'hack club foo:bar', filters: [], errors: [] });
+	});
+	test('negation and ranges', () => {
+		expect(modeFilters('orgs', '-is:frozen balance:>1000 transactions:10..')).toEqual({
+			text: '',
+			filters: [
+				{ key: 'is', value: 'frozen', neg: true },
+				{ key: 'balance', value: '>1000', neg: false, range: { min: 100001, max: null } },
+				{ key: 'transactions', value: '10..', neg: false, range: { min: 10, max: null } }
+			],
+			errors: []
+		});
+	});
+	test('bad values and other modes\' filters are errors', () => {
+		expect(modeFilters('orgs', 'is:sleepy').errors).toEqual(['is: takes frozen or unlisted']);
+		expect(modeFilters('orgs', 'status:active org:hq').errors).toEqual([
+			'status: only works when searching cards or card grants',
+			'org: only works when searching transactions'
+		]);
+		expect(modeFilters('cards', 'status:frozen type:virtual').errors).toEqual([]);
+		expect(modeFilters('cards', 'status:expired').errors).toEqual(['status: takes active, frozen, canceled or inactive']);
+		expect(modeFilters('grants', 'status:expired amount:<50').filters.length).toBe(2);
+		expect(modeFilters('users', 'is:frozen').errors).toEqual(['is: only works when searching transactions or organizations']);
+		expect(modeFilters('orgs', 'raised:lots').errors).toEqual(["raised:lots isn't a valid amount (try raised:>1000 or raised:10..100)"]);
+	});
+	test('transaction searches point at the right mode', () => {
+		expect(parseQuery('is:frozen').errors).toEqual(['is:frozen only works when searching organizations']);
+		expect(parseQuery('balance:>5').errors).toEqual(['balance: only works when searching organizations']);
+		expect(parseQuery('nope:thing').terms).toEqual([{ text: 'nope:thing', neg: false }]);
+	});
+});
+
+describe('ranges', () => {
+	test('balances can be negative', () => {
+		expect(parseBalance('<0')).toEqual({ min: null, max: -1 });
+		expect(parseBalance('-50..50')).toEqual({ min: -5000, max: 5000 });
+	});
+	test('counts are whole numbers', () => {
+		expect(parseCount('>100')).toEqual({ min: 101, max: null });
+		expect(parseCount('1,000')).toEqual({ min: 1000, max: 1000 });
+		expect(parseCount('1.5')).toBeNull();
 	});
 });
