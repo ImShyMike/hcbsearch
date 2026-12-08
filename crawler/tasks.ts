@@ -1,7 +1,8 @@
 // Every crawl operation, used by both the worker and the CLI.
 
 import { sql } from '../src/lib/server/db';
-import { EXPAND, HttpError, getHtml, getPage, getOne, getText, limiter } from './hcb';
+import { EXPAND, HttpError, ShapeError, checkColumns, getHtml, getPage, getOne, getText, limiter } from './hcb';
+import { CSV_COLUMNS, directoryOrgShape, objectShape, orgShape, transactionShape, transferShape } from './shapes';
 import { TemplateError, cardGrantRows, grantItemRows, paymentRows, type CardGrantRow, type GrantItemRow, type PaymentRow } from './html';
 import {
 	OBJECT_ENDPOINTS,
@@ -9,9 +10,6 @@ import {
 	exportRows,
 	objectKind,
 	subOrgLinks,
-	type ApiDirectoryOrg,
-	type ApiObject,
-	type ApiOrg,
 	type ApiTransaction
 } from './normalize';
 import {
@@ -52,7 +50,7 @@ export async function pool<T>(items: T[], size: number, fn: (item: T) => Promise
 
 /** The public org list. Listed orgs that vanish get re-checked one by one. */
 export async function crawlOrgList() {
-	const first = await getPage<ApiOrg>('/organizations', { page: 1, per_page: PER_PAGE });
+	const first = await getPage('/organizations', orgShape, { page: 1, per_page: PER_PAGE });
 	const seen = new Set(first.items.map((o) => o.id));
 	await upsertOrgs(first.items);
 	const pages = first.totalPages ?? 1;
@@ -60,7 +58,7 @@ export async function crawlOrgList() {
 		Array.from({ length: Math.max(0, pages - 1) }, (_, i) => i + 2),
 		6,
 		async (page) => {
-			const res = await getPage<ApiOrg>('/organizations', { page, per_page: PER_PAGE });
+			const res = await getPage('/organizations', orgShape, { page, per_page: PER_PAGE });
 			await upsertOrgs(res.items);
 			for (const o of res.items) seen.add(o.id);
 		}
@@ -81,7 +79,7 @@ export async function crawlOrgList() {
  */
 export async function refreshOrg(id: string): Promise<'public' | 'private'> {
 	try {
-		const org = await getOne<ApiOrg>(`/organizations/${id}`);
+		const org = await getOne(`/organizations/${id}`, orgShape);
 		// Anything fetched one by one isn't on the public list.
 		await upsertOrgs([org], false);
 		return 'public';
@@ -106,7 +104,7 @@ export async function refreshUnlistedOrgs() {
 // ---------------------------------------------------------------- transactions
 
 export async function txnCount(orgId: string): Promise<number> {
-	const res = await getPage(`/organizations/${orgId}/transactions`, { per_page: 1 });
+	const res = await getPage(`/organizations/${orgId}/transactions`, transactionShape, { per_page: 1 });
 	return res.total ?? 0;
 }
 
@@ -138,7 +136,7 @@ export async function crawlOrgFull(org: OrgRef) {
 	let pages = 0;
 	try {
 		const fetchPage = async (page: number) => {
-			const res = await getPage<ApiTransaction>(`/organizations/${org.id}/transactions`, {
+			const res = await getPage(`/organizations/${org.id}/transactions`, transactionShape, {
 				page,
 				per_page: PER_PAGE,
 				expand: EXPAND
@@ -195,7 +193,7 @@ export async function crawlOrgRecent(org: OrgRef, since: string, maxPages = 50) 
 	let txns = 0;
 	let total: number | null = null;
 	for (let page = 1; page <= maxPages; page++) {
-		const res = await getPage<ApiTransaction>(`/organizations/${org.id}/transactions`, {
+		const res = await getPage(`/organizations/${org.id}/transactions`, transactionShape, {
 			page,
 			per_page: PER_PAGE,
 			expand: EXPAND
@@ -246,7 +244,7 @@ export async function crawlOrgObjects(org: OrgRef) {
 	await pool(await objectEndpointsFor(org.id), 2, async (endpoint) => {
 		const ids = new Set<string>();
 		const fetchPage = async (page: number) => {
-			const res = await getPage<ApiObject>(`/organizations/${org.id}/${endpoint}`, { page, per_page: PER_PAGE });
+			const res = await getPage(`/organizations/${org.id}/${endpoint}`, objectShape(objectKind(endpoint)), { page, per_page: PER_PAGE });
 			requests++;
 			await upsertObjects(res.items, org.id, endpoint);
 			for (const o of res.items) ids.add(o.id);
@@ -303,10 +301,12 @@ export async function discover(limit = 60, lookupTransfers = true) {
 	let found = 0;
 	await pool(transfers, 4, async (t) => {
 		try {
-			const x = await getOne<{ organization?: { id?: string }; source_organization?: { id?: string } }>(
-				`/transfers/${t.linked_id}`
-			);
-			const others = [x.organization?.id, x.source_organization?.id].filter(
+			const x = await getOne(`/transfers/${t.linked_id}`, transferShape).catch((err) => {
+				// Recorded already; one odd transfer shouldn't hold up the rest.
+				if (err instanceof ShapeError) return null;
+				throw err;
+			});
+			const others = [x?.organization?.id, x?.source_organization?.id].filter(
 				(id): id is string => Boolean(id) && id !== t.org_id
 			);
 			for (const id of others) {
@@ -363,6 +363,7 @@ export async function crawlSubOrgs(limit = 25) {
 		let csv: string | null = null;
 		try {
 			csv = await getText(`https://hcb.hackclub.com/${o.slug}/sub_organizations.csv`, 'text/csv');
+			if (csv?.trim()) await checkColumns('/:slug/sub_organizations.csv', csv, CSV_COLUMNS.sub_organizations);
 		} catch (err) {
 			// 400 for orgs that can't have sub-orgs, 403/404 for ones that aren't public.
 			if (!(err instanceof HttpError && err.status < 500)) throw err;
@@ -395,7 +396,7 @@ export async function crawlDirectory() {
 	let updated = 0;
 	let refs = 0;
 	for (let page = 1; ; page++) {
-		const { items, totalPages } = await getPage<ApiDirectoryOrg>('/directory/organizations', { page, per_page: 100 });
+		const { items, totalPages } = await getPage('/directory/organizations', directoryOrgShape, { page, per_page: 100 });
 		const rows = items.filter((o) => o?.id?.startsWith('org_')).map(directoryRow);
 		for (const r of rows) {
 			const res = await sql`
@@ -441,6 +442,7 @@ export async function crawlExports(limit = 30) {
 		let csv: string | null = null;
 		try {
 			csv = await getText(`https://hcb.hackclub.com/exports/${o.slug}.csv`, 'text/csv');
+			if (csv?.trim()) await checkColumns('/exports/:slug.csv', csv, CSV_COLUMNS.export);
 		} catch (err) {
 			if (!(err instanceof HttpError && err.status < 500)) throw err;
 		}

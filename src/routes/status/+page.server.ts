@@ -3,7 +3,7 @@ import { MAX_REQUESTS } from '#lib/server/limits.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async () => {
-	const [[orgs], [txns], [extra], jobs, running, failing, schedules, runs, refs, htmlErrors, [requests]] = await Promise.all([
+	const [[orgs], [txns], [extra], jobs, running, failing, schedules, runs, refs, htmlErrors, apiErrors, [requests]] = await Promise.all([
 		sql<{ total: number; crawled: number; unlisted: number; stale: number }[]>`
 			select count(*) filter (where not stale)::int as total,
 				count(*) filter (where not stale and txn_crawled_at is not null)::int as crawled,
@@ -69,6 +69,12 @@ export const load: PageServerLoad = async () => {
 			from html_errors where at > now() - interval '1 day'
 			order by page, at desc
 		`,
+		// API responses and CSVs that didn't look the way they used to in the last day.
+		sql<{ endpoint: string; count: number; message: string; at: Date }[]>`
+			select distinct on (endpoint) endpoint, count(*) over (partition by endpoint)::int as count, message, at
+			from api_errors where at > now() - interval '1 day'
+			order by endpoint, at desc
+		`,
 		sql<{ recent: number; newest: Date | null }[]>`
 			select (select coalesce(sum(n), 0)::int from hcb_requests where minute > now() - interval '5 minutes') as recent,
 				(select max(created_at) from activities) as newest
@@ -85,6 +91,7 @@ export const load: PageServerLoad = async () => {
 		runs: [...runs],
 		refs: [...refs],
 		htmlErrors: [...htmlErrors],
+		apiErrors: [...apiErrors],
 		requests: { recent: requests.recent, max: MAX_REQUESTS },
 		newestActivity: requests.newest,
 		// The web app and the worker share this process.

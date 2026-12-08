@@ -125,6 +125,17 @@
 	</div>
 {/if}
 
+{#if data.apiErrors.length}
+	<div class="notice">
+		<p><strong>Some HCB API responses changed shape in the last day.</strong> Rows from them weren't stored.</p>
+		<ul>
+			{#each data.apiErrors as e}
+				<li>{e.endpoint}: {e.count} {e.count === 1 ? 'time' : 'times'}. Latest <Ago at={e.at} serverNow={data.now} />: {e.message}</li>
+			{/each}
+		</ul>
+	</div>
+{/if}
+
 <h2>Crawl</h2>
 <table class="meters">
 	<tbody>

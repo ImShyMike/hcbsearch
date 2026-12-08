@@ -3,6 +3,7 @@
 // HCB allows 1000 requests per 5 minutes per IP. We stay well under that
 // (the IP is usually shared with someone's browser) and pause everything
 // when a 429 comes back.
+import type { z } from 'zod';
 import { MAX_REQUESTS } from '../src/lib/server/limits';
 
 export const API = 'https://hcb.hackclub.com/api/v3';
@@ -162,26 +163,102 @@ export interface Page<T> {
 	totalPages: number | null;
 }
 
+/** An API response that doesn't look the way it used to: HCB changed something we read. */
+export class ShapeError extends Error {
+	constructor(
+		public where: string,
+		message: string
+	) {
+		super(`${where}: ${message}`);
+	}
+}
+
+/** /organizations/org_R2Hv/transactions → /organizations/:id/transactions (ids mix in capitals or digits, names don't). */
+export const endpointName = (path: string) => path.replace(/\/[a-z]+_(?=[a-z]*[A-Z0-9])[A-Za-z0-9]+/g, '/:id').replace(/\?.*/, '');
+
+const describe = (error: z.ZodError) =>
+	error.issues
+		.slice(0, 3)
+		.map((i) => `${i.path.join('.') || '(top)'}: ${i.message}`)
+		.join('; ');
+
+let recordError = async (where: string, message: string) => {
+	const { sql } = await import('../src/lib/server/db');
+	await sql`insert into api_errors (endpoint, message) values (${where}, ${message})`;
+};
+
+/** For tests: where shape errors go instead of the database. */
+export function onShapeError(fn: typeof recordError) {
+	recordError = fn;
+}
+
+/**
+ * Checks one response against what we expect. A list where most items are off means HCB changed it,
+ * so nothing from it is stored; a few odd items are left out and recorded.
+ */
+export async function checkShape<T>(where: string, body: unknown, schema: z.ZodType<T>, list: true): Promise<T[]>;
+export async function checkShape<T>(where: string, body: unknown, schema: z.ZodType<T>, list: false): Promise<T>;
+export async function checkShape<T>(where: string, body: unknown, schema: z.ZodType<T>, list: boolean) {
+	if (!list) {
+		const r = schema.safeParse(body);
+		if (r.success) return body as T;
+		const message = describe(r.error);
+		await recordError(where, message);
+		throw new ShapeError(where, message);
+	}
+	if (!Array.isArray(body)) {
+		await recordError(where, 'not a list');
+		throw new ShapeError(where, 'not a list');
+	}
+	const good: T[] = [];
+	const bad: string[] = [];
+	for (const item of body) {
+		const r = schema.safeParse(item);
+		if (r.success) good.push(item as T);
+		else bad.push(`${(item as { id?: unknown })?.id ?? '?'}: ${describe(r.error)}`);
+	}
+	if (!bad.length) return good;
+	if (bad.length * 2 > body.length) {
+		const message = `${bad.length} of ${body.length} items off, e.g. ${bad[0]}`;
+		await recordError(where, message);
+		throw new ShapeError(where, message);
+	}
+	for (const b of bad.slice(0, 3)) await recordError(where, `left out ${b}`);
+	console.warn(`${where}: left out ${bad.length} of ${body.length} items, e.g. ${bad[0]}`);
+	return good;
+}
+
 export async function getOne<T>(
 	path: string,
+	schema: z.ZodType<T>,
 	params: Record<string, string | number> = {},
 	headers: Record<string, string> = {}
 ): Promise<T> {
 	const res = await request(path, params, 'application/json', headers);
-	return (await res.json()) as T;
+	return checkShape(endpointName(path), await res.json(), schema, false);
 }
 
-export async function getPage<T>(path: string, params: Record<string, string | number> = {}): Promise<Page<T>> {
+export async function getPage<T>(path: string, schema: z.ZodType<T>, params: Record<string, string | number> = {}): Promise<Page<T>> {
 	const res = await request(path, params);
 	const header = (name: string) => {
 		const v = res.headers.get(name);
 		return v === null ? null : Number(v);
 	};
 	return {
-		items: (await res.json()) as T[],
+		items: await checkShape(endpointName(path), await res.json(), schema, true),
 		total: header('x-total'),
 		totalPages: header('x-total-pages')
 	};
+}
+
+/** Throws when a CSV is missing a column we read. */
+export async function checkColumns(where: string, csv: string, columns: readonly string[]) {
+	const header = csv.slice(0, csv.search(/\r?\n|$/)).split(',').map((h) => h.replace(/^"|"$/g, '').trim());
+	const missing = columns.filter((c) => !header.includes(c));
+	if (!missing.length) return;
+	const message = `missing columns ${missing.join(', ')}`;
+	await recordError(where, message);
+	throw new ShapeError(where, message);
 }
 
 /**

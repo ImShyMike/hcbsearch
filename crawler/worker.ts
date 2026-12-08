@@ -36,7 +36,8 @@
 // can't both crawl.
 
 import { sql } from '../src/lib/server/db';
-import { HttpError, MAX_REQUESTS, getOne, getPage, limiter, sleep, startRequestLog } from './hcb';
+import { HttpError, MAX_REQUESTS, ShapeError, getOne, getPage, limiter, sleep, startRequestLog } from './hcb';
+import { activityShape, cardChargeShape, transactionShape } from './shapes';
 import { chargeState, type ApiActivity } from './normalize';
 import { applyActivityTimes, markLedgerDups, markNeverSettled, pairGrantCards, refreshMerchantNames, promoteFeedTransactions, upsertActivities } from './store';
 import {
@@ -153,7 +154,7 @@ const schedules: Schedule[] = [
 			let refreshed = 0;
 			let page = 1;
 			for (; page <= HOT_MAX_PAGES; page++) {
-				const res = await getPage<ApiActivity>('/activities', { page, per_page: 50, expand: 'card_charge' });
+				const res = await getPage('/activities', activityShape, { page, per_page: 50, expand: 'card_charge' });
 				const stored = await upsertActivities(res.items);
 				txnIds.push(...stored.txnIds);
 				refreshed += stored.orgs;
@@ -219,7 +220,7 @@ const schedules: Schedule[] = [
 			`;
 			let mismatched = 0;
 			const check = async (o: (typeof orgs)[number]) => {
-				const res = await getPage(`/organizations/${o.id}/transactions`, { per_page: 1 });
+				const res = await getPage(`/organizations/${o.id}/transactions`, transactionShape, { per_page: 1 });
 				const total = res.total ?? 0;
 				if (total === o.stored + o.repeats) {
 					await sql`update orgs set count_checked_at = now(), txn_total = ${total}, count_mismatches = 0 where id = ${o.id}`;
@@ -392,6 +393,10 @@ const schedules: Schedule[] = [
 				limit ${early ? (all ? 260 : 40) : Number(process.env.FEED_CARD_LOOKUPS ?? 240)}
 			`;
 			let found = 0;
+			// One odd response counts as checked; most of a run being off means HCB changed the endpoint,
+			// so nothing is marked and the error stands.
+			const results: { id: string; card: string | null; state: string | null }[] = [];
+			let odd = 0;
 			await pool(rows, 6, async (r) => {
 				let card: string | null = null;
 				let state: string | null = null;
@@ -399,24 +404,30 @@ const schedules: Schedule[] = [
 					try {
 						// HCB's newer ledger engine shows a charge that never settled at $0, so the lookup
 						// also says whether it was declined.
-						const c = await getOne<{ amount_cents?: number; card?: { id?: string }; transaction?: { amount_cents?: number; pending?: boolean } }>(
+						const c = await getOne(
 							`/card_charges/${r.charge}`,
+							cardChargeShape,
 							{ expand: 'transaction' },
 							{ 'X-HCB-Transaction-Engine': 'ledger' }
 						);
 						card = c.card?.id ?? null;
 						state = chargeState(c);
 					} catch (err) {
-						if (!(err instanceof HttpError && (err.status === 404 || err.status === 403))) throw err;
+						if (err instanceof ShapeError) odd++;
+						else if (!(err instanceof HttpError && (err.status === 404 || err.status === 403))) throw err;
 					}
 				}
+				results.push({ id: r.id, card, state });
+			});
+			if (odd * 2 > rows.length) throw new ShapeError('/card_charges/:id', `${odd} of ${rows.length} lookups off`);
+			for (const { id, card, state } of results) {
 				if (card) found++;
 				await sql`
 					update transactions set card_id = coalesce(${card}, card_id), card_checked_at = now(),
 						charge_state = coalesce(${state}::text, charge_state), pending = pending and ${state}::text is distinct from 'settled'
-					where id = ${r.id}
+					where id = ${id}
 				`;
-			});
+			}
 			if (rows.length) await markLedgerDups();
 			if (rows.length) {
 				const g = await linkGrantCards();
@@ -509,7 +520,7 @@ async function activitiesPage(
 	perPage: number
 ): Promise<{ items: ApiActivity[]; total: number | null; totalPages: number | null; skipped: number }> {
 	try {
-		return { ...(await getPage<ApiActivity>('/activities', { page, per_page: perPage, expand: 'card_charge' })), skipped: 0 };
+		return { ...(await getPage('/activities', activityShape, { page, per_page: perPage, expand: 'card_charge' })), skipped: 0 };
 	} catch (err) {
 		const unrenderable = (err instanceof HttpError && err.status < 500) || err instanceof SyntaxError;
 		if (!unrenderable) throw err;
