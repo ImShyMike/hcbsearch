@@ -2,6 +2,7 @@
 	import Meta from '#lib/components/Meta.svelte';
 	import ChevronsLeft from '@lucide/svelte/icons/chevrons-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import { holdPlace } from '#lib/hold-place.ts';
 	import { ACTIVITY_GROUPS, type ActivityGroup } from '#lib/activity.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
@@ -37,7 +38,7 @@
 	<p class="empty">Nothing here yet.</p>
 {/if}
 
-<nav class="pager" aria-label="Pages">
-	{#if data.paged}<a class="step" href={href(data.kind)} data-sveltekit-reset="false"><ChevronsLeft />Newest</a>{/if}
-	{#if data.next}<a class="step" href={href(data.kind, data.next)} data-sveltekit-reset="false" rel="next">Older<ChevronRight /></a>{/if}
+<nav class="pager" aria-label="Pages" data-hold="pager">
+	{#if data.paged}<a class="step" href={href(data.kind)} data-sveltekit-reset="false" onclick={holdPlace}><ChevronsLeft />Newest</a>{/if}
+	{#if data.next}<a class="step" href={href(data.kind, data.next)} data-sveltekit-reset="false" rel="next" onclick={holdPlace}>Older<ChevronRight /></a>{/if}
 </nav>

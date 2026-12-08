@@ -15,6 +15,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import { THEMES, initTheme, setTheme, theme } from '#lib/theme.svelte.ts';
 	import { HOME_ICON, PAGE_ICONS } from '#lib/icons.ts';
+	import { restorePlace } from '#lib/hold-place.ts';
 	let { data, children } = $props();
 
 	setLucideProps({ size: 16, strokeWidth: 1.75, class: 'icon' });
@@ -25,7 +26,10 @@
 
 	// On phones the links fold into a menu, which closes once a page opens.
 	let menuOpen = $state(false);
-	afterNavigate(() => (menuOpen = false));
+	afterNavigate(() => {
+		menuOpen = false;
+		restorePlace();
+	});
 
 	// Home only shows in the phone menu; elsewhere the site name links there.
 	const links = [
