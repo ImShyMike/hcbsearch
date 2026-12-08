@@ -36,7 +36,7 @@
 import { sql } from '../src/lib/server/db';
 import { HttpError, MAX_REQUESTS, getOne, getPage, limiter, sleep, startRequestLog } from './hcb';
 import type { ApiActivity } from './normalize';
-import { applyActivityTimes, markLedgerDups, pairGrantCards, refreshMerchantNames, promoteFeedTransactions, upsertActivities } from './store';
+import { applyActivityTimes, markLedgerDups, markNeverSettled, pairGrantCards, refreshMerchantNames, promoteFeedTransactions, upsertActivities } from './store';
 import {
 	crawlOrgFull,
 	crawlOrgList,
@@ -340,7 +340,8 @@ const schedules: Schedule[] = [
 				if (n < 2000) break;
 			}
 			const dups = await markLedgerDups();
-			return `${added} feed transactions added, ${dups} duplicate flags changed`;
+			const unsettled = await markNeverSettled();
+			return `${added} feed transactions added, ${dups} duplicate flags changed, ${unsettled} never-settled flags changed`;
 		}
 	},
 	{

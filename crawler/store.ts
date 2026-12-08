@@ -249,6 +249,44 @@ export async function markLedgerDups() {
 	return res.count;
 }
 
+/**
+ * Flags feed card charges that never settled, mostly declined charges retried over and over, so
+ * they're left out like deleted rows. HCB's feed never shows them as declined, so the evidence is
+ * what's missing: a month on, the charge is still pending and either its card grant's own spending
+ * list (fetched since) doesn't have it, or its card has no transactions on the organization's
+ * ledger (crawled since). The flag is worked out again each run, so a late match clears it.
+ */
+export async function markNeverSettled() {
+	const res = await sql`
+		with flagged as (
+			select t.id from transactions t
+			join orgs o on o.id = t.org_id
+			left join card_grants g on g.id = t.card_grant_id
+			where t.source = 'feed' and t.type = 'card_charge' and t.pending and not t.ledger_dup and t.deleted_at is null
+				and coalesce(t.occurred_at, t.date::timestamptz) < now() - interval '30 days'
+				and (
+					(
+						g.spending_fetched_at > coalesce(t.occurred_at, t.date::timestamptz) + interval '7 days'
+						and not exists (select 1 from card_grant_items i where i.txn_id = t.id and i.amount_cents <> 0)
+						-- An item HCB lists that wasn't paired with any row could still be this one.
+						and not exists (
+							select 1 from card_grant_items i
+							where i.grant_id = g.id and i.txn_id is null and i.kind = 'Card charge' and i.amount_cents = t.amount_cents
+						)
+					)
+					or (
+						t.card_grant_id is null and t.card_id is not null
+						and o.txn_crawled_at > coalesce(t.occurred_at, t.date::timestamptz) + interval '7 days'
+						and not exists (select 1 from grant_cards gc where gc.card_id = t.card_id)
+					)
+				)
+		)
+		update transactions t set never_settled = not t.never_settled
+		where t.source = 'feed' and t.never_settled <> (t.id in (select id from flagged))
+	`;
+	return res.count;
+}
+
 /** Upserts one page of a per-org endpoint, plus the users it mentions. */
 export async function upsertObjects(items: ApiObject[], orgId: string, endpoint: string) {
 	const rows = dedupe(items.filter((o) => o?.id)).map((o) => objectRow(o, orgId, endpoint));
