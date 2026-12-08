@@ -420,6 +420,11 @@ td.date {
 	font-size: var(--fs-sm);
 	text-decoration: none;
 }
+/* Icons follow the button's text, so they change with it on hover. */
+.pager .step .icon {
+	margin: 0;
+	color: inherit;
+}
 .pager a.step:hover {
 	border-color: var(--accent-ink);
 	background: var(--accent);
