@@ -36,10 +36,10 @@
 		{ href: '/', label: 'Home', phone: true },
 		{ href: '/?mode=transactions', label: 'Browse' },
 		{ href: '/feed', label: 'Feed' },
+		{ href: '/rankings', label: 'Rankings' },
 		{ href: '/stats', label: 'Stats' },
 		{ href: '/merchants', label: 'Merchants' },
-		{ href: '/transfers', label: 'Transfers' },
-		{ href: '/rankings', label: 'Rankings' }
+		{ href: '/transfers', label: 'Transfers' }
 	];
 	function here(href: string) {
 		const path = page.url.pathname;
