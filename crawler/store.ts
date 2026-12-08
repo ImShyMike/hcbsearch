@@ -681,14 +681,15 @@ export async function matchGrantItems(grantId: string) {
  * the card decides: every swipe on it joins the grant, and swipes on other cards leave it.
  */
 export async function linkGrantCards() {
-	// A card that isn't the recipient's, swiped on the org's own ledger (a normal card), or that another
-	// grant has too was learned from a swipe paired by mistake. Shared ones are taken from every grant
-	// and handed out again below.
+	// A card that isn't the recipient's, was issued before the grant, swiped on the org's own ledger (a
+	// normal card), or that another grant has too was learned from a swipe paired by mistake. Shared ones
+	// are taken from every grant and handed out again below.
 	const wrong = await sql<{ id: string }[]>`
 		update card_grants g set card_id = null
 		where g.card_id is not null and (
 			(g.user_id is not null
 				and exists (select 1 from objects c where c.id = g.card_id and c.kind = 'card' and c.user_id <> g.user_id))
+			or exists (select 1 from objects c where c.id = g.card_id and c.kind = 'card' and c.happened_at::date < g.created_at::date)
 			or exists (select 1 from transactions l where l.card_id = g.card_id and l.source = 'ledger')
 			or exists (select 1 from card_grants o where o.card_id = g.card_id and o.id <> g.id)
 		)
@@ -706,7 +707,8 @@ export async function linkGrantCards() {
 					and not exists (select 1 from card_grants o where o.card_id = t.card_id)
 					and not exists (select 1 from transactions l where l.card_id = t.card_id and l.source = 'ledger')
 					and not exists (
-						select 1 from objects c where c.id = t.card_id and c.kind = 'card' and c.user_id is distinct from g.user_id
+						select 1 from objects c where c.id = t.card_id and c.kind = 'card'
+							and (c.user_id is distinct from g.user_id or c.happened_at::date < g.created_at::date)
 					)
 				group by i.grant_id, t.card_id
 				order by i.grant_id, count(*) desc
