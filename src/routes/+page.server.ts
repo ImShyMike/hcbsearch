@@ -1,14 +1,20 @@
+import { redirect } from '@sveltejs/kit';
 import { readParams, search } from '#lib/server/search.ts';
 import { preview, searchMode } from '#lib/server/modes.ts';
 import { feedRows } from '#lib/server/feed.ts';
 import { searchSubject } from '#lib/server/subject.ts';
-import { isSearchMode } from '#lib/search/modes.ts';
+import { isSearchMode, modeHref } from '#lib/search/modes.ts';
+import { inMode } from '#lib/search/syntax.ts';
 import { isPlainText } from '#lib/search/query.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ url }) => {
 	const mode = url.searchParams.get('mode');
 	const params = readParams(url);
+
+	// "robotics in:orgs" is the organization search for "robotics".
+	const picked = inMode(params.q);
+	if (picked) redirect(303, modeHref(picked.mode, picked.q));
 
 	// The front page: a search box and what just happened.
 	if (!mode && !params.q.trim() && url.searchParams.size === 0) {

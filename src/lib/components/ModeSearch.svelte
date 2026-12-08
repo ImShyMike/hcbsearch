@@ -6,6 +6,7 @@
 	import Avatar from './Avatar.svelte';
 	import LocalTime from './LocalTime.svelte';
 	import SyntaxHelp from './SyntaxHelp.svelte';
+	import SearchSuggest from './SearchSuggest.svelte';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 
 	let { result }: { result: ModeResult } = $props();
@@ -18,15 +19,7 @@
 
 <form method="GET" action="/" class="searchbar">
 	<input type="hidden" name="mode" value={result.mode} />
-	<input
-		type="search"
-		name="q"
-		value={result.q}
-		placeholder={SEARCH_MODES[result.mode].placeholder}
-		aria-label="Search"
-		autocomplete="off"
-		spellcheck="false"
-	/>
+	<SearchSuggest value={result.q} placeholder={SEARCH_MODES[result.mode].placeholder} mode={result.mode} />
 	<button type="submit" class="button">Search</button>
 </form>
 <SyntaxHelp mode={result.mode} />

@@ -12,6 +12,7 @@
 	import { addFilter, dateSpanDays, filterTokens, tokenize, withoutToken, type FilterKey } from '#lib/search/query.ts';
 	import { count, date, money, signedMoney, txnClass, typeLabel } from '#lib/format.ts';
 	import SyntaxHelp from './SyntaxHelp.svelte';
+	import SearchSuggest from './SearchSuggest.svelte';
 	import LocalTime from './LocalTime.svelte';
 
 	let {
@@ -94,13 +95,13 @@
 </script>
 
 <form method="GET" action={base} class="searchbar">
-	<input type="search" name="q" value={p.q} {placeholder} aria-label="Search" autocomplete="off" spellcheck="false" />
+	<SearchSuggest value={p.q} {placeholder} scoped={base !== '/'} />
 	{#if p.sort !== 'date'}<input type="hidden" name="sort" value={p.sort} />{/if}
 	{#if p.dir !== 'desc'}<input type="hidden" name="dir" value={p.dir} />{/if}
 	{#each Object.entries(keep) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
 	<button type="submit" class="button">Search</button>
 </form>
-<SyntaxHelp />
+<SyntaxHelp scoped={base !== '/'} />
 
 {#if result.errors.length}
 	<div class="notice">

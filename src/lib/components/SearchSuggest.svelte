@@ -5,48 +5,49 @@
 	import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
 	import User from '@lucide/svelte/icons/user';
 	import { MODE_ICONS, typeIcon } from '#lib/icons.ts';
-	import { GRANT_STATUSES, IS_VALUES, filterToken } from '#lib/search/query.ts';
+	import { filterToken } from '#lib/search/query.ts';
+	import { FILTERS, type FilterSpec } from '#lib/search/syntax.ts';
+	import type { SearchMode } from '#lib/search/modes.ts';
 	import { typeLabel } from '#lib/format.ts';
 
-	let { value = '', placeholder = '' }: { value?: string; placeholder?: string } = $props();
+	let {
+		value = '',
+		placeholder = '',
+		mode = 'transactions',
+		scoped = false
+	}: {
+		value?: string;
+		placeholder?: string;
+		mode?: SearchMode;
+		/** A search inside one page (an org, a card...): no in:, and no names to jump to. */
+		scoped?: boolean;
+	} = $props();
 
 	type Icon = Component<Record<string, unknown>>;
-	/** Either a page to open, or text that finishes the filter being typed. */
+	/** Either a page to open, or text that goes in the box. */
 	interface Suggestion {
 		label: string;
 		detail: string;
-		icon: Icon;
+		icon?: Icon;
 		href?: string;
 		fill?: string;
+		/** A filter or one of its values: a short label, then a longer hint. */
+		syntax?: boolean;
 	}
 
-	const TYPES = [
-		'card_charge',
-		'donation',
-		'transfer',
-		'invoice',
-		'reimbursed_expense',
-		'card_grant',
-		'ach_transfer',
-		'check',
-		'check_deposit',
-		'wire_transfer',
-		'wise_transfer',
-		'paypal_transfer',
-		'hcb_fee',
-		'bank_account_transaction'
-	];
-	const STATIC: Record<string, string[]> = {
-		type: TYPES,
-		is: IS_VALUES,
-		has: ['receipt', 'comments', 'tag'],
-		'grant-status': GRANT_STATUSES
-	};
 	const GROUP_ICONS: Record<string, Icon> = { 'Go to': CornerDownRight, Organizations: MODE_ICONS.orgs, Users: User };
 	const PER_GROUP = 4;
 
+	const specs = $derived(FILTERS[mode].filter((f) => !(scoped && f.key === 'in')));
+	// Names that finish an org: or user: filter come from the quick search.
+	const NAMED: Record<string, string> = { org: 'Organizations', user: 'Users' };
+
 	// svelte-ignore state_referenced_locally
 	let q = $state(value);
+	// A new search from a link (a facet, a page) puts its text in the box.
+	$effect(() => {
+		q = value;
+	});
 	let groups = $state<{ title: string; items: Suggestion[] }[]>([]);
 	let active = $state(-1);
 	let open = $state(false);
@@ -56,11 +57,29 @@
 
 	/** The filter being typed at the end of the box, like "type:don" or "-org:mac". */
 	function filterAtEnd(text: string) {
-		const m = /(^|\s)(-?)(type|is|has|grant-status|org|user):("?[^\s"]*)$/i.exec(text);
-		return m ? { neg: m[2], key: m[3].toLowerCase(), partial: m[4].replace(/^"/, ''), at: m.index + m[1].length } : null;
+		const m = /(^|\s)(-?)([a-z][a-z-]*):("?[^\s"]*)$/i.exec(text);
+		const spec = m && specs.find((f) => f.key === m[3].toLowerCase());
+		return m && spec ? { neg: m[2], spec, partial: m[4].replace(/^"/, ''), at: m.index + m[1].length } : null;
 	}
 
+	/** A word at the end of the box that could be the start of a filter's name, like "ty" or "-gr". */
+	function keyAtEnd(text: string) {
+		const m = /(^|\s)(-?)([a-z][a-z-]*)$/i.exec(text);
+		return m ? { neg: m[2], partial: m[3].toLowerCase(), at: m.index + m[1].length } : null;
+	}
+
+	const quote = (v: string) => (/[\s"]/.test(v) ? `"${v.replace(/"/g, '')}"` : v);
 	const replaceEnd = (at: number, token: string) => `${q.slice(0, at)}${token} `;
+
+	const keyItem = (f: FilterSpec, neg: string, at: number): Suggestion => ({
+		label: `${neg}${f.key}:`,
+		detail: f.hint,
+		fill: `${q.slice(0, at)}${neg}${f.key}:`,
+		syntax: true
+	});
+
+	/** Every filter, for an empty box or one that just finished a word. */
+	const allFilters = () => [{ title: 'Filters', items: specs.map((f) => keyItem(f, '', q.length)) }];
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let controller: AbortController | undefined;
@@ -72,59 +91,84 @@
 		return (await res.json()).groups;
 	}
 
-	function update() {
+	function show(next: { title: string; items: Suggestion[] }[]) {
+		groups = next.filter((g) => g.items.length);
 		active = -1;
+		open = groups.length > 0 && document.activeElement === input;
+	}
+
+	function update() {
 		clearTimeout(timer);
 		controller?.abort();
-		const f = filterAtEnd(q);
+		if (!q.trim() || /\s$/.test(q)) return show(allFilters());
 
-		if (f && STATIC[f.key]) {
+		const f = filterAtEnd(q);
+		if (f) {
 			const p = f.partial.toLowerCase();
-			const values = STATIC[f.key].filter((v) => v.startsWith(p) && v !== p);
-			groups = values.length
-				? [
+			const { key } = f.spec;
+			const fixed = f.spec.values ?? (f.spec.examples ?? []).map((value) => ({ value, hint: 'example' }));
+			if (fixed.length) {
+				const isType = key === 'type' && mode === 'transactions';
+				return show([
+					{
+						title: `${key}:`,
+						items: fixed
+							.filter((v) => v.value.toLowerCase().startsWith(p) && v.value.toLowerCase() !== p)
+							.map((v) => ({
+								label: `${f.neg}${key}:${quote(v.value)}`,
+								detail: isType && typeLabel(v.value) !== v.value.replace(/_/g, ' ') ? typeLabel(v.value) : (v.hint ?? ''),
+								icon: isType ? typeIcon(v.value) : undefined,
+								fill: replaceEnd(f.at, `${f.neg}${key}:${quote(v.value)}`),
+								syntax: true
+							}))
+					}
+				]);
+			}
+			if (!NAMED[key] || p.length < 2) return show([]);
+			timer = setTimeout(async () => {
+				try {
+					const found = await quick(f.partial);
+					const g = found.find((g) => g.title === NAMED[key]);
+					// Private orgs only have pages here, not HCB slugs an org: filter could use.
+					const usable = (g?.items ?? []).filter((i) => key !== 'org' || i.href.startsWith('/org/'));
+					show([
 						{
-							title: `${f.key}:`,
-							items: values.map((v) => ({
-								label: `${f.neg}${f.key}:${v}`,
-								detail: f.key === 'type' && typeLabel(v) !== v.replace(/_/g, ' ') ? typeLabel(v) : '',
-								icon: f.key === 'type' ? typeIcon(v) : CornerDownRight,
-								fill: replaceEnd(f.at, `${f.neg}${f.key}:${v}`)
+							title: `${key}:`,
+							items: usable.slice(0, PER_GROUP).map((i) => ({
+								label: i.label,
+								detail: i.detail,
+								icon: GROUP_ICONS[NAMED[key]],
+								fill: replaceEnd(f.at, `${f.neg}${filterToken(key as 'org' | 'user', key === 'org' ? i.href.replace('/org/', '') : i.label)}`)
 							}))
 						}
-					]
-				: [];
-			open = groups.length > 0;
+					]);
+				} catch (e) {
+					if ((e as Error).name !== 'AbortError') show([]);
+				}
+			}, 150);
 			return;
 		}
 
-		// Names to finish an org: or user: filter, or pages to jump to for plain words.
-		const text = f ? f.partial : /[:"]/.test(q) ? '' : q.trim();
-		if (text.length < 2) {
-			groups = [];
-			open = false;
-			return;
-		}
+		// A word that starts a filter's name, plus (on the main search) pages for plain words.
+		const k = keyAtEnd(q);
+		const keys = k ? [{ title: 'Filters', items: specs.filter((s) => s.key.startsWith(k.partial)).map((s) => keyItem(s, k.neg, k.at)) }] : [];
+		const text = /[:"]/.test(q) ? '' : q.trim();
+		if (scoped || text.length < 2) return show(keys);
+		show(keys);
 		timer = setTimeout(async () => {
 			try {
 				const found = await quick(text);
-				groups = found
-					.filter((g) => (f ? g.title === (f.key === 'org' ? 'Organizations' : 'Users') : g.title in GROUP_ICONS))
-					.map((g) => ({
-						title: f ? `${f.key}:` : g.title,
-						items: g.items.slice(0, PER_GROUP).map((i) => ({
-							label: i.label,
-							detail: i.detail,
-							icon: GROUP_ICONS[g.title],
-							...(f
-								? { fill: replaceEnd(f.at, `${f.neg}${filterToken(f.key as 'org' | 'user', f.key === 'org' ? i.href.replace('/org/', '') : i.label)}`) }
-								: { href: i.href })
-						}))
-					}));
-				active = -1;
-				open = groups.length > 0 && document.activeElement === input;
+				show([
+					...found
+						.filter((g) => g.title in GROUP_ICONS)
+						.map((g) => ({
+							title: g.title,
+							items: g.items.slice(0, PER_GROUP).map((i) => ({ label: i.label, detail: i.detail, icon: GROUP_ICONS[g.title], href: i.href }))
+						})),
+					...keys
+				]);
 			} catch (e) {
-				if ((e as Error).name !== 'AbortError') groups = [];
+				if ((e as Error).name !== 'AbortError') show(keys);
 			}
 		}, 150);
 	}
@@ -176,7 +220,7 @@
 		aria-autocomplete="list"
 		aria-activedescendant={open && active >= 0 ? `sg-${active}` : undefined}
 		oninput={update}
-		onfocus={() => (open = groups.length > 0)}
+		onfocus={update}
 		onblur={() => (open = false)}
 		{onkeydown}
 	/>
@@ -192,6 +236,7 @@
 							id="sg-{i}"
 							class="item"
 							class:active={i === active}
+							class:syntax={s.syntax}
 							role="option"
 							tabindex="-1"
 							aria-selected={i === active}
@@ -199,7 +244,7 @@
 							onclick={() => choose(s)}
 							onmousemove={() => (active = i)}
 						>
-							<span class="label"><s.icon />{s.label}</span>
+							<span class="label">{#if s.icon}<s.icon />{/if}{s.label}</span>
 							{#if s.detail}<span class="detail">{s.detail}</span>{/if}
 						</div>
 					{/each}
@@ -268,5 +313,19 @@
 	.item.active .detail,
 	.item.active :global(.icon) {
 		color: var(--on-accent);
+	}
+	.syntax .label {
+		flex: 0 0 13rem;
+		font-family: ui-monospace, monospace;
+		font-size: var(--fs-sm);
+	}
+	.syntax .detail {
+		flex: 1;
+		max-width: none;
+	}
+	@media (max-width: 600px) {
+		.syntax .label {
+			flex-basis: 45%;
+		}
 	}
 </style>
