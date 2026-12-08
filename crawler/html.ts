@@ -155,8 +155,8 @@ export interface GrantItemRow {
 	/** HCB shows the receipt badge in warning colors when one is required and missing. */
 	receipts_missing: boolean;
 	comment_count: number;
-	/** A card charge HCB turned down, listed at $0. */
-	declined: boolean;
+	/** The badge HCB shows on rows that haven't settled (pending, declined, reversed, ...), null when settled. */
+	status: string | null;
 }
 
 /**
@@ -173,6 +173,10 @@ function badges(html: string) {
 	};
 }
 
+// HCB's ledger statuses, shown as a badge on every row that hasn't settled. Receipt and comment
+// counts are list-badges, so they don't match.
+const STATUS = /<span class="badge [^"]*">\s*(Pending|Intended|Reversed|Released|Rejected|Failed|Canceled|Declined)\s*<\/span>/;
+
 /** One page of /grants/:id/spending: the grant's own ledger. */
 export function grantItemRows(html: string): GrantItemRow[] {
 	return tableRows(html, ['', 'Date', 'Memo', 'Amount']).map(({ cells }) => {
@@ -186,7 +190,7 @@ export function grantItemRows(html: string): GrantItemRow[] {
 			memo: memo !== undefined ? decodeEntities(memo) || null : cellText(cells[2]) || null,
 			amount_cents: amount,
 			...badges(cells[2]),
-			declined: /<span class="badge\b[^"]*\bbg-error\b[^"]*">\s*Declined\s*<\/span>/.test(cells[2])
+			status: STATUS.exec(cells[2])?.[1].toLowerCase() ?? null
 		};
 	});
 }

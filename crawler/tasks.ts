@@ -656,8 +656,13 @@ export async function crawlGrantSpending(limit = 60) {
 	const grants = await sql<{ id: string; org_id: string; balance_cents: number }[]>`
 		select g.id, g.org_id, g.balance_cents::float8 as balance_cents from card_grants g
 		where g.balance_cents < g.amount_cents
-			and (g.spending_fetched_at is null or g.spending_balance_cents is distinct from g.balance_cents)
-		order by g.spending_fetched_at nulls first, g.created_at desc
+			and (
+				g.spending_fetched_at is null or g.spending_balance_cents is distinct from g.balance_cents
+				-- A pending charge can settle without the balance moving.
+				or (g.spending_fetched_at < now() - interval '12 hours'
+					and g.id in (select grant_id from card_grant_items where status = 'pending'))
+			)
+		order by g.spending_balance_cents is not distinct from g.balance_cents, g.spending_fetched_at nulls first, g.created_at desc
 		limit ${limit}
 	`;
 	const totals = { paused: false, grants: grants.length, charges: 0, matched: 0, denied: 0, failed: 0 };

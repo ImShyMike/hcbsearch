@@ -64,7 +64,7 @@ const spendingPage = `
 >
   <td class="transaction__icon"><div class="tooltipped" aria-label="Card charge"></div></td>
   <td class="hidden sm:table-cell"><time datetime="2026-11-30T10:00:00Z">Nov 30, 2026</time></td>
-  <td class="transaction__memo"><span title="BOOKSHOP"><span data-custom-memo="false">BOOKSHOP</span></span>
+  <td class="transaction__memo"><span class="badge bg-transparent border border-dashed border-muted m0 hidden sm:inline-flex bg-muted">Pending</span><span title="BOOKSHOP"><span data-custom-memo="false">BOOKSHOP</span></span>
     <div id="badges_ledger_item_2" class="contents">
   <span aria-label="2 comments" class="list-badge tooltipped tooltipped--w  ">2</span>
   <span aria-label="1 receipt" class="list-badge tooltipped tooltipped--w  ">1</span>
@@ -160,12 +160,12 @@ test('cardGrantRows', () => {
 });
 
 test('grantItemRows', () => {
-	const base = { receipt_count: 0, receipts_missing: false, comment_count: 0, declined: false };
+	const base = { receipt_count: 0, receipts_missing: false, comment_count: 0, status: null };
 	expect(grantItemRows(spendingPage)).toEqual([
 		{ at: '2026-11-29T06:25:06Z', kind: 'Card charge', memo: 'CORNER CAFÉ', amount_cents: -494, ...base, receipts_missing: true },
-		{ at: '2026-11-30T10:00:00Z', kind: 'Card charge', memo: 'BOOKSHOP', amount_cents: -1200, ...base, receipt_count: 1, comment_count: 2 },
+		{ at: '2026-11-30T10:00:00Z', kind: 'Card charge', memo: 'BOOKSHOP', amount_cents: -1200, ...base, receipt_count: 1, comment_count: 2, status: 'pending' },
 		// No receipt badge: receipts are optional here.
 		{ at: '2026-11-28T00:00:00Z', kind: 'Card grant', memo: 'Grant to Ada', amount_cents: 2000, ...base },
-		{ at: '2026-12-02T19:27:08Z', kind: 'Card charge', memo: 'Anthropic', amount_cents: 0, ...base, declined: true }
+		{ at: '2026-12-02T19:27:08Z', kind: 'Card charge', memo: 'Anthropic', amount_cents: 0, ...base, status: 'declined' }
 	]);
 });
