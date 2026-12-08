@@ -5,7 +5,7 @@
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import { onMount } from 'svelte';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { afterNavigate } from '$app/navigation';
 	import { count } from '#lib/format.ts';
 	import Moon from '@lucide/svelte/icons/moon';
@@ -44,9 +44,21 @@
 		return path === href || path.startsWith(href + '/') || (href === '/merchants' && path.startsWith('/merchant/'));
 	}
 	onMount(initTheme);
+
+	// A bar along the top once a page takes a moment to load, so a slow tap doesn't look ignored.
+	let slow = $state(false);
+	$effect(() => {
+		if (!navigating.to) {
+			slow = false;
+			return;
+		}
+		const timer = setTimeout(() => (slow = true), 150);
+		return () => clearTimeout(timer);
+	});
 </script>
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && (menuOpen = false)} />
+{#if slow}<div class="loading" aria-hidden="true"></div>{/if}
 <a class="skip" href="#content">Skip to content</a>
 <header class="site">
 	<div class="bar">
@@ -219,6 +231,30 @@
 		display: flex;
 		align-items: center;
 		gap: 1.5rem;
+	}
+	.loading {
+		position: fixed;
+		inset: 0 0 auto;
+		z-index: 50;
+		height: 2px;
+		background: var(--accent-ink);
+		transform-origin: left;
+		animation: load 8s cubic-bezier(0.1, 0.7, 0.2, 1) forwards;
+	}
+	@keyframes load {
+		from {
+			transform: scaleX(0.05);
+		}
+		to {
+			transform: scaleX(0.92);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.loading {
+			animation: none;
+			transform: none;
+			opacity: 0.6;
+		}
 	}
 	@media (max-width: 720px) {
 		.bar {
