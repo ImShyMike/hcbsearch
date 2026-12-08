@@ -79,7 +79,7 @@ export function registerOrg(k: Kit) {
 				payments: counts.payments,
 				part_of: family.parent && orgRef(k, family.parent),
 				sub_orgs_total: family.children.length,
-				sub_orgs: family.children.slice(0, 50).map((c) => orgRef(k, c))
+				sub_orgs: family.children.slice(0, 50).map((c) => compact({ ...orgRef(k, c), tags: c.tags }))
 			});
 		}
 	);

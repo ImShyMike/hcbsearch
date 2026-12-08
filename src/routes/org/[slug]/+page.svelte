@@ -277,6 +277,7 @@
 				<a href="/org/{c.slug}">
 					{#if c.logo}<img class="logo" src={img(c.logo)} alt="" width="24" height="24" loading="lazy" />{:else}<span class="logo" aria-hidden="true">{c.name.charAt(0)}</span>{/if}{c.name}
 				</a>
+				{#if c.tags.length}<span class="tags">{c.tags.join(', ')}</span>{/if}
 			</li>
 		{/each}
 	</ul>
@@ -430,11 +431,17 @@
 		break-inside: avoid;
 		border-bottom: 1px solid var(--border);
 	}
-	.names li:has(.badge) {
+	.names li:has(.badge),
+	.names li:has(.tags) {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem;
+	}
+	.names .tags {
+		flex-shrink: 0;
+		color: var(--muted);
+		font-size: var(--fs-sm);
 	}
 	.names a {
 		display: flex;

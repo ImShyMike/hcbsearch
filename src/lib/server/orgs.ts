@@ -64,8 +64,9 @@ export async function orgFamily(orgId: string) {
 		sql<{ slug: string; name: string }[]>`
 			select o.slug, o.name from org_parents p join orgs o on o.id = p.parent_id where p.id = ${orgId}
 		`,
-		sql<{ slug: string; name: string; logo: string | null }[]>`
-			select o.slug, o.name, o.logo from org_parents p join orgs o on o.id = p.id
+		// Tags are the parent's own labels for its sub-organizations.
+		sql<{ slug: string; name: string; logo: string | null; tags: string[] }[]>`
+			select o.slug, o.name, o.logo, p.tags from org_parents p join orgs o on o.id = p.id
 			where p.parent_id = ${orgId} and not o.stale order by o.name
 		`
 	]);
