@@ -652,7 +652,7 @@ const SPENDING_PER = 200;
  */
 export async function crawlGrantSpending(limit = 60) {
 	if (await htmlPaused('grant-spending'))
-		return { paused: true, grants: 0, charges: 0, matched: 0, denied: 0, failed: 0, cards: 0, swipes: 0 };
+		return { paused: true, grants: 0, charges: 0, matched: 0, denied: 0, failed: 0, cards: 0, swipes: 0, left: 0 };
 	const grants = await sql<{ id: string; org_id: string; balance_cents: number }[]>`
 		select g.id, g.org_id, g.balance_cents::float8 as balance_cents from card_grants g
 		where g.balance_cents < g.amount_cents

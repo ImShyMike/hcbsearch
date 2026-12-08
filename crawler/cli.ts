@@ -7,10 +7,11 @@
 //   bun crawler/cli.ts link                 pair both sides of transfers
 //   bun crawler/cli.ts check                gate 1: stored rows vs each org's x-total
 //   bun crawler/cli.ts merchants            redo card swipes' merchant names
+//   bun crawler/cli.ts grants               pair every grant's spending rows with swipes again
 
 import { sql } from '../src/lib/server/db';
 import { limiter, startRequestLog } from './hcb';
-import { refreshMerchantNames } from './store';
+import { linkGrantCards, markLedgerDups, markNeverSettled, matchGrantItems, pairGrantCards, refreshMerchantNames } from './store';
 import { crawlOrgFull, crawlOrgList, crawlOrgObjects, discover, gateReport, linkGrantReturns, linkTransfers, pool } from './tasks';
 
 async function findOrgs(refs: string[]) {
@@ -42,6 +43,21 @@ async function crawlTxns(refs: string[]) {
 	console.log(`linked ${await linkTransfers()} transfer sides`);
 }
 
+// Drops grant cards that can't be right, pairs every grant's stored rows again, then learns cards anew.
+async function rematchGrants() {
+	console.log('cards:', await linkGrantCards());
+	const grants = await sql<{ id: string }[]>`select distinct grant_id as id from card_grant_items`;
+	let matched = 0;
+	for (const [i, g] of grants.entries()) {
+		matched += (await matchGrantItems(g.id)).matched;
+		if (i % 2000 === 0) console.log(`${i}/${grants.length} grants`);
+	}
+	console.log(`${matched} charges paired across ${grants.length} grants`);
+	console.log('cards:', await linkGrantCards());
+	console.log(`${await markLedgerDups()} duplicate flags, ${await markNeverSettled()} never-settled flags changed`);
+	console.log('grant cards:', await pairGrantCards());
+}
+
 const [cmd, ...args] = process.argv.slice(2);
 const requestLog = await startRequestLog();
 try {
@@ -51,11 +67,12 @@ try {
 	else if (cmd === 'discover') console.log(await discover(Number(args[0] ?? 60)));
 	else if (cmd === 'link') console.log(`linked ${await linkTransfers()} transfer sides, ${await linkGrantReturns()} canceled grant returns`);
 	else if (cmd === 'merchants') console.log(`${await refreshMerchantNames()} card swipes got new merchant names`);
+	else if (cmd === 'grants') await rematchGrants();
 	else if (cmd === 'check') {
 		const r = await gateReport();
 		for (const p of r.problems) console.log(p);
 		console.log(`gate 1: ${r.ok}/${r.attempted} crawled orgs match exactly`);
-	} else console.log('usage: bun crawler/cli.ts orgs | txns <slug...> | objects <slug...> | discover [N] | link | check | merchants');
+	} else console.log('usage: bun crawler/cli.ts orgs | txns <slug...> | objects <slug...> | discover [N] | link | check | merchants | grants');
 } finally {
 	await requestLog.flush();
 	await sql.end();

@@ -412,7 +412,7 @@ const schedules: Schedule[] = [
 			if (rows.length) await markLedgerDups();
 			if (rows.length) {
 				const g = await linkGrantCards();
-				return `${rows.length} card charges looked up, ${found} cards found, ${g.swipes} swipes joined their grant`;
+				return `${rows.length} card charges looked up, ${found} cards found, ${g.swipes} swipes joined their grant, ${g.left} left one`;
 			}
 			return all ? 'all looked up for now (swipes in orgs with grant pages left to fetch wait for those)' : 'unclear ones done, the rest wait for a quiet queue';
 		}
@@ -467,7 +467,7 @@ const schedules: Schedule[] = [
 			const r = await crawlGrantSpending((await queuedJobs()) < 50 ? 300 : 40);
 			if (r.paused) return 'paused: too many pages failed to parse, see /status';
 			if (!r.grants) return 'nothing to fetch';
-			return `${r.grants} grants, ${r.matched} of ${r.charges} charges matched, ${r.cards} grant cards found, ${r.swipes} swipes joined their grant${r.failed ? `, ${r.failed} failed to parse` : ''}`;
+			return `${r.grants} grants, ${r.matched} of ${r.charges} charges matched, ${r.cards} grant cards found, ${r.swipes} swipes joined their grant, ${r.left} left one${r.failed ? `, ${r.failed} failed to parse` : ''}`;
 		}
 	},
 	{

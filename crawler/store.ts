@@ -590,56 +590,154 @@ export async function linkGrantReturns(grantIds: string[] | null = null) {
 	return linked;
 }
 
-/**
- * Replaces a grant's spending rows and pairs its card charges with the feed
- * swipes we already have (same amount and merchant, within 5 days: the feed
- * shows when a charge was authorized, the grant page when it settled).
- */
+/** Replaces a grant's spending rows, then pairs its card charges with swipes (see matchGrantItems). */
 export async function storeGrantItems(grant: { id: string; org_id: string; balance_cents: number }, items: GrantItemRow[]) {
 	const rows = items.map((it, n) => ({ grant_id: grant.id, n, ...it, txn_id: null as string | null }));
-	// $0 rows are declined, reversed or released charges, which never show up as swipes.
-	const charges = rows.filter((r) => r.kind !== 'Card grant' && r.amount_cents !== 0);
-	const txns = charges.length
-		? await sql<{ id: string; at: Date; amount_cents: string; memo: string | null }[]>`
-				select id, coalesce(occurred_at, date) as at, amount_cents, memo from transactions
-				where org_id = ${grant.org_id} and source = 'feed' and not ledger_dup and deleted_at is null
-					and (card_grant_id is null or card_grant_id = ${grant.id})
-					and coalesce(occurred_at, date) between ${new Date(Math.min(...charges.map((c) => Date.parse(c.at))) - 6 * DAY)}
-						and ${new Date(Math.max(...charges.map((c) => Date.parse(c.at))) + 2 * DAY)}
-			`
-		: [];
-	const pairs = pairByTime(
-		charges.map((c) => ({ at: Date.parse(c.at), amount: c.amount_cents, name: c.memo })),
-		txns.map((t) => ({ id: t.id, at: t.at.getTime(), amount: Number(t.amount_cents), text: t.memo ?? '' })),
-		{ before: 5 * DAY, after: DAY, requireName: true }
-	);
-	for (const [i, id] of pairs) charges[i].txn_id = id;
-	const result = await sql.begin(async (tx) => {
+	await sql.begin(async (tx) => {
 		await tx`delete from card_grant_items where grant_id = ${grant.id}`;
 		for (let i = 0; i < rows.length; i += 1000) await tx`insert into card_grant_items ${tx(rows.slice(i, i + 1000))}`;
-		// The page's receipt and comment counts are current; the feed's are from the moment of the swipe.
-		for (const c of charges) {
-			if (!c.txn_id) continue;
-			await tx`
-				update transactions set card_grant_id = ${grant.id}, receipt_count = ${c.receipt_count},
-					receipts_missing = ${c.receipts_missing}, comment_count = ${c.comment_count}
-				where id = ${c.txn_id}
-			`;
-		}
 		await tx`
 			update card_grants set spending_fetched_at = now(), spending_balance_cents = ${grant.balance_cents}
 			where id = ${grant.id}
 		`;
-		return { items: rows.length, charges: charges.length, matched: pairs.size };
 	});
+	const r = await matchGrantItems(grant.id);
 	await linkGrantReturns([grant.id]);
-	return result;
+	return { items: rows.length, ...r };
+}
+
+// A swipe's own counts from the feed, for when a grant lets go of it.
+const feedCounts = sql`
+	receipt_count = coalesce((t.raw -> 'receipts' ->> 'count')::int, 0),
+	receipts_missing = coalesce((t.raw -> 'receipts' ->> 'missing')::boolean, false),
+	comment_count = coalesce((t.raw -> 'comments' ->> 'count')::int, 0)
+`;
+
+/**
+ * Pairs a grant's stored card charges with the feed swipes we have (same amount and merchant, within
+ * 5 days: the feed shows when a charge was authorized, the grant page when it settled). Only swipes by
+ * the grant's recipient count, since people on the same trip make identical swipes, and once the
+ * grant's card is known only swipes on it (or not looked up yet). Swipes it paired before and doesn't
+ * now go back to their own counts. Local only, no HCB requests.
+ */
+export async function matchGrantItems(grantId: string) {
+	const [grant] = await sql<{ id: string; org_id: string; user_id: string | null; card_id: string | null }[]>`
+		select id, org_id, user_id, card_id from card_grants where id = ${grantId}
+	`;
+	if (!grant) return { charges: 0, matched: 0 };
+	// $0 rows are declined, reversed or released charges, which never show up as swipes.
+	const charges = await sql<{ n: number; at: Date; memo: string | null; amount_cents: number; receipt_count: number; receipts_missing: boolean; comment_count: number }[]>`
+		select n, at, memo, amount_cents::float8 as amount_cents, receipt_count, receipts_missing, comment_count
+		from card_grant_items where grant_id = ${grant.id} and kind is distinct from 'Card grant' and amount_cents <> 0
+	`;
+	const times = charges.map((c) => c.at.getTime());
+	const txns = charges.length
+		? await sql<{ id: string; at: Date; amount_cents: string; memo: string | null }[]>`
+				select t.id, coalesce(t.occurred_at, t.date) as at, t.amount_cents, t.memo from transactions t
+				where t.org_id = ${grant.org_id} and t.source = 'feed' and not t.ledger_dup and t.deleted_at is null
+					and (t.card_grant_id is null or t.card_grant_id = ${grant.id})
+					${grant.user_id ? sql`and t.user_id = ${grant.user_id}` : sql``}
+					${grant.card_id ? sql`and (t.card_id is null or t.card_id = ${grant.card_id})` : sql``}
+					and (t.card_id is null or not exists (select 1 from card_grants o where o.card_id = t.card_id and o.id <> ${grant.id}))
+					and coalesce(t.occurred_at, t.date) between ${new Date(Math.min(...times) - 6 * DAY)} and ${new Date(Math.max(...times) + 2 * DAY)}
+			`
+		: [];
+	const pairs = pairByTime(
+		charges.map((c) => ({ at: c.at.getTime(), amount: c.amount_cents, name: c.memo })),
+		txns.map((t) => ({ id: t.id, at: t.at.getTime(), amount: Number(t.amount_cents), text: t.memo ?? '' })),
+		{ before: 5 * DAY, after: DAY, requireName: true }
+	);
+	const matched = [...pairs].map(([i, id]) => ({ ...charges[i], txn_id: id }));
+	const ids = matched.map((m) => m.txn_id);
+	await sql.begin(async (tx) => {
+		await tx`update card_grant_items set txn_id = null where grant_id = ${grant.id} and txn_id is not null`;
+		await tx`
+			update transactions t set card_grant_id = null, ${feedCounts}
+			where t.card_grant_id = ${grant.id} and not (t.id = any(${ids}::text[]))
+				${grant.card_id ? tx`and t.card_id is distinct from ${grant.card_id}` : tx``}
+		`;
+		if (!matched.length) return;
+		await tx`
+			update card_grant_items i set txn_id = v.txn_id
+			from (select unnest(${matched.map((m) => m.n)}::int[]) as n, unnest(${ids}::text[]) as txn_id) v
+			where i.grant_id = ${grant.id} and i.n = v.n
+		`;
+		// The page's receipt and comment counts are current; the feed's are from the moment of the swipe.
+		await tx`
+			update transactions t set card_grant_id = ${grant.id}, receipt_count = v.rc, receipts_missing = v.rm, comment_count = v.cc
+			from (
+				select unnest(${ids}::text[]) as id, unnest(${matched.map((m) => m.receipt_count)}::int[]) as rc,
+					unnest(${matched.map((m) => m.receipts_missing)}::boolean[]) as rm, unnest(${matched.map((m) => m.comment_count)}::int[]) as cc
+			) v
+			where t.id = v.id
+		`;
+	});
+	return { charges: charges.length, matched: matched.length };
 }
 
 /**
- * Each grant has its own card. Once one of a grant's swipes has its card looked
- * up, the grant gets that card, and every other swipe on it joins the grant.
+ * Each grant has its own card, and each card at most one grant (HCB keeps both unique). A grant's card
+ * is the one most of its paired swipes were on, if it's the recipient's and no other grant has it. Then
+ * the card decides: every swipe on it joins the grant, and swipes on other cards leave it.
  */
+export async function linkGrantCards() {
+	// A card that isn't the recipient's, swiped on the org's own ledger (a normal card), or that another
+	// grant has too was learned from a swipe paired by mistake. Shared ones are taken from every grant
+	// and handed out again below.
+	const wrong = await sql<{ id: string }[]>`
+		update card_grants g set card_id = null
+		where g.card_id is not null and (
+			(g.user_id is not null
+				and exists (select 1 from objects c where c.id = g.card_id and c.kind = 'card' and c.user_id <> g.user_id))
+			or exists (select 1 from transactions l where l.card_id = g.card_id and l.source = 'ledger')
+			or exists (select 1 from card_grants o where o.card_id = g.card_id and o.id <> g.id)
+		)
+		returning g.id
+	`;
+	const cards = await sql`
+		update card_grants g set card_id = v.card_id
+		from (
+			select distinct on (card_id) grant_id, card_id from (
+				select distinct on (i.grant_id) i.grant_id, t.card_id, count(*) as n
+				from card_grant_items i
+				join transactions t on t.id = i.txn_id
+				join card_grants g on g.id = i.grant_id
+				where t.card_id is not null and g.card_id is null
+					and not exists (select 1 from card_grants o where o.card_id = t.card_id)
+					and not exists (select 1 from transactions l where l.card_id = t.card_id and l.source = 'ledger')
+					and not exists (
+						select 1 from objects c where c.id = t.card_id and c.kind = 'card' and c.user_id is distinct from g.user_id
+					)
+				group by i.grant_id, t.card_id
+				order by i.grant_id, count(*) desc
+			) best
+			order by card_id, n desc
+		) v
+		where v.grant_id = g.id
+		returning g.id
+	`;
+	const left = await sql<{ id: string }[]>`
+		update transactions t set card_grant_id = null, ${feedCounts}
+		from card_grants g
+		where g.id = t.card_grant_id and g.card_id is not null and t.card_id is not null and t.card_id <> g.card_id
+		returning g.id
+	`;
+	await sql`
+		update card_grant_items i set txn_id = null
+		from transactions t
+		where t.id = i.txn_id and t.card_grant_id is distinct from i.grant_id
+	`;
+	const swipes = await sql`
+		update transactions t set card_grant_id = g.id
+		from card_grants g
+		where t.card_id = g.card_id and t.org_id = g.org_id and t.source = 'feed' and t.card_grant_id is distinct from g.id
+	`;
+	// Grants whose card changed or that lost swipes pair their rows again.
+	const changed = new Set([...wrong, ...cards, ...left].map((g) => g.id));
+	for (const id of changed) await matchGrantItems(id);
+	return { cards: cards.count, wrongCards: wrong.count, swipes: swipes.count, left: left.count, rematched: changed.size };
+}
+
 /**
  * Which cards are grant cards (see pairGrantsToCards). Grants whose card is
  * already known from card lookups are anchors: kept as they are, and their
@@ -682,22 +780,4 @@ export async function pairGrantCards() {
 		for (let i = 0; i < list.length; i += 1000) await tx`insert into grant_cards ${tx(list.slice(i, i + 1000))}`;
 	});
 	return { paired: pairs.size + known.size, unclear: ambiguous.size };
-}
-
-export async function linkGrantCards() {
-	const cards = await sql`
-		update card_grants g set card_id = s.card_id, user_id = coalesce(g.user_id, s.user_id)
-		from (
-			select distinct on (card_grant_id) card_grant_id, card_id, user_id from transactions
-			where card_grant_id is not null and card_id is not null
-			order by card_grant_id, date desc
-		) s
-		where s.card_grant_id = g.id and g.card_id is null
-	`;
-	const swipes = await sql`
-		update transactions t set card_grant_id = g.id
-		from card_grants g
-		where t.card_id = g.card_id and t.org_id = g.org_id and t.source = 'feed' and t.card_grant_id is null
-	`;
-	return { cards: cards.count, swipes: swipes.count };
 }
