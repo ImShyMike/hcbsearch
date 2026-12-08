@@ -22,7 +22,7 @@
 	<table>
 		<tbody>
 			<tr><td><code>jane</code></td><td>Card name or owner</td></tr>
-			<tr><td><code>status:active</code></td><td>active, canceled or inactive</td></tr>
+			<tr><td><code>status:active</code></td><td>active, frozen, canceled or inactive</td></tr>
 			<tr><td><code>type:physical</code></td><td>virtual or physical</td></tr>
 			<tr><td><code>-status:canceled</code></td><td>Leaves out matches</td></tr>
 		</tbody>
@@ -32,7 +32,7 @@
 	<table>
 		<tbody>
 			<tr><td><code>stickers</code></td><td>Recipient or purpose</td></tr>
-			<tr><td><code>status:active</code></td><td>active, invited, returned, expired or converted</td></tr>
+			<tr><td><code>status:active</code></td><td>active, invited, returned, expired, converted, frozen or fraudulent</td></tr>
 			<tr><td><code>amount:&gt;100</code> <code>amount:10..50</code></td><td>Amount given, in dollars</td></tr>
 			<tr><td><code>-status:expired</code></td><td>Leaves out matches</td></tr>
 		</tbody>

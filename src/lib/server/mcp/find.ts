@@ -248,7 +248,7 @@ export function registerFind(k: Kit) {
 	k.tool(
 		'search_card_grants',
 		'Search card grants',
-		'Finds card grants (money an organization gives someone to spend on a card) by recipient or purpose, newest first. The query also takes status:active (or invited, returned, expired, converted) and amount:>100 or amount:10..50 in dollars; -status:expired leaves out matches.',
+		'Finds card grants (money an organization gives someone to spend on a card) by recipient or purpose, newest first. The query also takes status:active (or invited, returned, expired, converted, frozen, fraudulent) and amount:>100 or amount:10..50 in dollars; -status:expired leaves out matches.',
 		z.object({ query: z.string().trim().max(200).default(''), page: z.number().int().min(1).max(1000).default(1) }),
 		async ({ query, page }) => {
 			const r = await searchMode('grants', query, page, 25);
