@@ -11,14 +11,14 @@
 {#if src}
 	<img class="avatar {kind}" src={img(src)} alt="" width={size} height={size} loading="lazy" style:vertical-align={align} />
 {:else if kind === 'org' && letter}
-	<!-- The letter's smaller size sits on an inner span, so the outer one's em spacing matches the images'. -->
+	<!-- The letter's smaller size sits on an inner block, so the outer one's em spacing matches the images',
+	     and the letter centers in a line of its own size instead of sitting on the row's baseline. -->
 	<span
 		class="avatar org letter"
 		style:width="{size}px"
 		style:height="{size}px"
-		style:line-height="{size - 2}px"
 		style:vertical-align={align}
-		aria-hidden="true"><span style:font-size="{Math.round(size * 0.55)}px">{letter}</span></span
+		aria-hidden="true"><span style:font-size="{Math.round(size * 0.55)}px" style:line-height="{size - 2}px">{letter}</span></span
 	>
 {/if}
 
@@ -43,5 +43,8 @@
 		color: var(--muted);
 		font-weight: 600;
 		text-align: center;
+	}
+	.letter span {
+		display: block;
 	}
 </style>
