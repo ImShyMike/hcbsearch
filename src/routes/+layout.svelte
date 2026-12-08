@@ -46,7 +46,8 @@
 		// Searches are on / too, so only the bare front page counts as Home, and any search or list is Browse.
 		if (href === '/') return path === '/' && !page.url.search;
 		if (href.startsWith('/?')) return path === '/' && !!page.url.search;
-		// A merchant's own page sits under /merchant/, next to the list at /merchants.
+		// A merchant's own page sits under /merchant/, next to the list at /merchants. The other charts sit with Transfers.
+		if (href === '/transfers' && path.startsWith('/charts/')) return true;
 		return path === href || path.startsWith(href + '/') || (href === '/merchants' && path.startsWith('/merchant/'));
 	}
 	onMount(initTheme);
@@ -91,7 +92,7 @@
 {#if data.stale.length}
 	<p class="stale"><TriangleAlert />{data.stale.join(' and ')} may be out of date. <a href="/status">Status</a></p>
 {/if}
-<main id="content" class:wide={page.url.pathname === '/transfers'}>
+<main id="content" class:wide={page.url.pathname === '/transfers' || page.url.pathname.startsWith('/charts/')}>
 	{@render children()}
 </main>
 <footer class="site">

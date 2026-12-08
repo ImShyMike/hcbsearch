@@ -1,0 +1,163 @@
+// Data for the big site-wide charts under /charts. Each one scans a whole table, and none of them
+// needs to be up to the second, so each is worked out at most every ten minutes.
+import { sql } from './db.ts';
+
+function every<T>(ms: number, compute: () => Promise<T>) {
+	let cached: { at: number; data: Promise<T> } | null = null;
+	return () => {
+		if (!cached || Date.now() - cached.at > ms) {
+			const data = compute();
+			cached = { at: Date.now(), data };
+			data.catch(() => (cached = null));
+		}
+		return cached.data;
+	};
+}
+
+const LIVE = sql`not o.stale and not coalesce(o.demo_mode, false)`;
+
+export interface TeamOrg {
+	slug: string;
+	name: string;
+	/** People on its team. */
+	team: number;
+}
+
+/**
+ * People on more than one organization's team: for each, the indexes in `orgs` of their teams.
+ * The page links organizations that share people, and leaves out people on too many teams.
+ */
+export const peopleNetwork = every(10 * 60_000, async () => {
+	const rows = await sql<{ teams: string[] }[]>`
+		with m as (
+			select m.user_id, m.org_id from org_members m join orgs o on o.id = m.org_id where ${LIVE}
+		)
+		select array_agg(org_id order by org_id) as teams from m group by user_id having count(*) > 1
+	`;
+	const ids = [...new Set(rows.flatMap((r) => r.teams))];
+	const orgs = await sql<(TeamOrg & { id: string })[]>`
+		select o.id, o.slug, o.name, (select count(*)::int from org_members m where m.org_id = o.id) as team
+		from orgs o where o.id = any(${ids})
+	`;
+	const at = new Map(orgs.map((o, i) => [o.id, i]));
+	return {
+		orgs: orgs.map(({ slug, name, team }) => ({ slug, name, team })),
+		people: rows.map((r) => r.teams.map((id) => at.get(id)!))
+	};
+});
+
+export interface GrantOrg {
+	slug: string | null;
+	name: string;
+	grants: number;
+	given: number;
+	back: number;
+	left: number;
+	spent: number;
+	/** Spent at each merchant in `merchants`, by index; the last is everywhere else. */
+	at: number[];
+}
+
+/**
+ * Card grant money from the biggest granting orgs, what happened to it (spent, came back, still on the
+ * cards), and where the spent part went. Merchants come from the grants' itemized spending, scaled to
+ * each org's spending so the flows add up (itemized rows and balances disagree by about a percent).
+ */
+export const grantMoney = every(10 * 60_000, async (topOrgs = 14, topMerchants = 16) => {
+	const [orgs, merchants, pairs] = await Promise.all([
+		sql<{ id: string; slug: string | null; name: string | null; grants: number; given: number; back: number; left: number }[]>`
+			with back as (
+				select grant_id, -sum(amount_cents) as cents from card_grant_items
+				where kind = 'Card grant' and amount_cents < 0 group by 1
+			)
+			select g.org_id as id, o.slug, o.name, count(*)::int as grants, sum(g.amount_cents)::float8 as given,
+				coalesce(sum(b.cents), 0)::float8 as back, coalesce(sum(g.balance_cents), 0)::float8 as left
+			from card_grants g left join back b on b.grant_id = g.id left join orgs o on o.id = g.org_id
+			group by 1, 2, 3 order by given desc
+		`,
+		sql<{ key: string; name: string; spent: number; swipes: number }[]>`
+			select lower(i.memo) as key, mode() within group (order by i.memo) as name,
+				(-sum(i.amount_cents))::float8 as spent, count(*)::int as swipes
+			from card_grant_items i
+			where i.kind = 'Card charge' and i.amount_cents <> 0 and i.memo is not null
+			group by 1 having sum(i.amount_cents) < 0 order by spent desc limit ${topMerchants}
+		`,
+		sql<{ org: string; key: string; spent: number }[]>`
+			select g.org_id as org, lower(i.memo) as key, (-sum(i.amount_cents))::float8 as spent
+			from card_grant_items i join card_grants g on g.id = i.grant_id
+			where i.kind = 'Card charge' and i.amount_cents <> 0
+			group by 1, 2
+		`
+	]);
+	const mIndex = new Map(merchants.map((m, i) => [m.key, i]));
+	const itemized = new Map<string, number[]>();
+	for (const p of pairs) {
+		const row = itemized.get(p.org) ?? Array(merchants.length + 1).fill(0);
+		row[mIndex.get(p.key) ?? merchants.length] += p.spent;
+		itemized.set(p.org, row);
+	}
+	const shaped = (o: (typeof orgs)[number]): GrantOrg & { id: string } => {
+		const spent = Math.max(0, o.given - o.back - o.left);
+		const row = (itemized.get(o.id) ?? Array(merchants.length + 1).fill(0)).map((v) => Math.max(0, v));
+		const sum = row.reduce((a, b) => a + b, 0);
+		// No itemized rows at all: the spending can't be placed, so it counts as everywhere else.
+		const at = sum > 0 ? row.map((v) => (v * spent) / sum) : [...row.slice(0, -1), spent];
+		return { id: o.id, slug: o.slug, name: o.name ?? 'An organization no longer public', grants: o.grants, given: o.given, back: o.back, left: o.left, spent, at };
+	};
+	const all = orgs.map(shaped);
+	const top = all.slice(0, topOrgs);
+	const tail = all.slice(topOrgs);
+	const rest: GrantOrg = {
+		slug: null,
+		name: `${tail.length} other orgs`,
+		grants: tail.reduce((n, o) => n + o.grants, 0),
+		given: tail.reduce((n, o) => n + o.given, 0),
+		back: tail.reduce((n, o) => n + o.back, 0),
+		left: tail.reduce((n, o) => n + o.left, 0),
+		spent: tail.reduce((n, o) => n + o.spent, 0),
+		at: tail.reduce((acc, o) => acc.map((v, i) => v + o.at[i]), Array(merchants.length + 1).fill(0))
+	};
+	return {
+		orgs: [...top.map(({ id: _, ...o }) => o), ...(tail.length ? [rest] : [])],
+		merchants: merchants.map(({ name, spent, swipes }) => ({ name, spent, swipes }))
+	};
+});
+
+export interface FamilyOrg {
+	id: string;
+	parent: string | null;
+	slug: string | null;
+	name: string;
+	txns: number;
+	raised: number;
+	balance: number;
+}
+
+/** Every org that has sub-organizations or is one, with its parent. Parents that aren't public get a placeholder. */
+export const families = every(10 * 60_000, async () => {
+	const rows = await sql<FamilyOrg[]>`
+		with ids as (select id from org_parents union select parent_id from org_parents)
+		select i.id, (select p.parent_id from org_parents p where p.id = i.id order by p.seen_at desc limit 1) as parent,
+			o.slug, coalesce(o.name, 'An organization that isn''t public') as name,
+			coalesce(o.txn_total, 0)::int as txns, greatest(coalesce(o.total_raised_cents, 0), 0)::float8 as raised,
+			greatest(coalesce(o.balance_cents, 0), 0)::float8 as balance
+		from ids i left join orgs o on o.id = i.id and ${LIVE}
+	`;
+	return [...rows];
+});
+
+/** Transactions by weekday and hour in HCB's time zone, for a few kinds. HCB's fees go out in one evening batch, so they're left out. */
+export const moneyClock = every(10 * 60_000, async () => {
+	const rows = await sql<{ kind: string; dow: number; hour: number; n: number; amount: number }[]>`
+		select case when t.type = 'card_charge' then 'card' when t.type in ('donation', 'invoice') then 'in'
+				when t.type = 'transfer' then 'transfer' else 'other' end as kind,
+			extract(isodow from t.occurred_at at time zone 'America/New_York')::int - 1 as dow,
+			extract(hour from t.occurred_at at time zone 'America/New_York')::int as hour,
+			count(*)::int as n, sum(abs(t.amount_cents))::float8 as amount
+		from transactions t
+		where t.time_source is not null and t.occurred_at is not null and t.type is distinct from 'hcb_fee'
+			and t.deleted_at is null and not t.ledger_dup and not t.never_settled
+		group by 1, 2, 3
+	`;
+	return [...rows];
+});

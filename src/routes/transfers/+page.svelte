@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChartTabs from '#lib/components/ChartTabs.svelte';
 	import Meta from '#lib/components/Meta.svelte';
 	import { onMount, untrack } from 'svelte';
 	import {
@@ -296,6 +297,7 @@
 
 <Meta title="Transfers between orgs" description="Money that moved between organizations on HCB." />
 
+<ChartTabs />
 <div class="layout">
 	<aside>
 		<h1>Transfers between orgs</h1>
@@ -381,7 +383,7 @@
 		display: grid;
 		grid-template-columns: 300px 1fr;
 		gap: 1rem;
-		height: calc(100dvh - 8rem);
+		height: calc(100dvh - 11rem);
 		min-height: 480px;
 	}
 	aside {
