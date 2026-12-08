@@ -344,7 +344,7 @@ td .meta {
 td {
 	border-bottom: 1px solid var(--border);
 	padding: 0.5rem 0.6rem;
-	vertical-align: top;
+	vertical-align: middle;
 }
 
 tbody tr:hover td {
