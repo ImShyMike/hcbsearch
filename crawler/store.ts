@@ -152,6 +152,33 @@ export async function applyActivityTimes(ids?: string[]) {
 }
 
 /**
+ * Each activity carries its org as HCB has it right now, balances included, so the feed keeps balances
+ * current between org list refreshes. Only orgs we already have, and not whether they're listed.
+ * Returns how many changed.
+ */
+async function refreshOrgsFromFeed(items: ApiActivity[]) {
+	const latest = new Map<string, ApiOrg>();
+	for (const a of items) {
+		const o = a.organization as ApiOrg | null | undefined;
+		if (o?.id && o.slug && o.balances) latest.set(o.id, o);
+	}
+	let changed = 0;
+	for (const o of latest.values()) {
+		const r = orgRow(o);
+		const res = await retryDeadlock(() => sql`
+			update orgs set slug = ${r.slug}, name = ${r.name}, category = ${r.category}, website = ${r.website}, logo = ${r.logo},
+				transparent = ${r.transparent}, demo_mode = ${r.demo_mode}, frozen = ${r.frozen},
+				balance_cents = ${r.balance_cents}, fee_balance_cents = ${r.fee_balance_cents},
+				incoming_balance_cents = ${r.incoming_balance_cents}, total_raised_cents = ${r.total_raised_cents},
+				raw = ${sql.json(r.raw as never)}
+			where id = ${r.id} and raw is distinct from ${sql.json(r.raw as never)}::jsonb
+		`);
+		changed += res.count;
+	}
+	return changed;
+}
+
+/**
  * Stores activity feed events and their users. Returns the transaction ids
  * they mention and the org ids, for the caller to follow up on.
  */
@@ -160,8 +187,10 @@ export async function upsertActivities(items: ApiActivity[]) {
 	// Only full user objects: a bare id would blank the stored name.
 	await upsertUsers(items.map((a) => a.user).filter((u): u is ApiUser => Boolean(u?.id && u.full_name !== undefined)));
 	if (rows.length) await retryDeadlock(() => sql`insert into activities ${sql(rows)} on conflict (id) do nothing`);
+	const orgs = await refreshOrgsFromFeed(items);
 	return {
 		stored: rows.length,
+		orgs,
 		txnIds: [...new Set(rows.map((r) => r.txn_id).filter((id): id is string => Boolean(id)))],
 		orgIds: [...new Set(rows.map((r) => r.org_id).filter((id): id is string => Boolean(id)))]
 	};

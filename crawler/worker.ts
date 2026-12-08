@@ -4,7 +4,8 @@
 //   org list      hourly     refresh every listed org, queue a full crawl for new ones
 //   unlisted      daily      refresh orgs found outside the list
 //   hot           every 60s  read /activities back to the last event seen (up to 60 pages, so
-//                            a few days offline), queue a recent crawl for orgs that changed
+//                            a few days offline), queue a recent crawl for orgs that changed;
+//                            the orgs each event carries keep balances current
 //   count check   every 5m   100 orgs per round (~6h cycle), compare x-total to what we store;
 //                            paused while the queue is busy (e.g. during the backfill) and
 //                            until the history walk and first records pass finish
@@ -149,10 +150,13 @@ const schedules: Schedule[] = [
 			const orgs = new Map<string, { newest: string; oldest: string }>();
 			const txnIds: string[] = [];
 			let reached = !cursor;
+			let refreshed = 0;
 			let page = 1;
 			for (; page <= HOT_MAX_PAGES; page++) {
 				const res = await getPage<ApiActivity>('/activities', { page, per_page: 50, expand: 'card_charge' });
-				txnIds.push(...(await upsertActivities(res.items)).txnIds);
+				const stored = await upsertActivities(res.items);
+				txnIds.push(...stored.txnIds);
+				refreshed += stored.orgs;
 				if (page === 1 && res.total !== null) {
 					await sql`update scheduler_state set total = ${res.total} where name = 'activity-history'`;
 				}
@@ -192,7 +196,7 @@ const schedules: Schedule[] = [
 			}
 			const caughtUp = page > 1 ? `, caught up over ${Math.min(page, HOT_MAX_PAGES)} pages` : '';
 			const gap = reached ? '' : `, gave up after ${HOT_MAX_PAGES} pages: older new events were skipped`;
-			return `${orgs.size} orgs active, ${queued} queued${caughtUp}${gap}`;
+			return `${orgs.size} orgs active, ${queued} queued, ${refreshed} org balances updated${caughtUp}${gap}`;
 		}
 	},
 	{
