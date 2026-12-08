@@ -89,7 +89,6 @@
 			</tbody>
 		</table>
 	</div>
-	{#if data.rows.length === 50}<p class="muted more">The top 50.</p>{/if}
 {:else}
 	<p class="empty">No organizations match.</p>
 {/if}
@@ -126,9 +125,6 @@
 	}
 	.name {
 		font-weight: 600;
-	}
-	.more {
-		font-size: var(--fs-sm);
 	}
 	.phone {
 		display: none;

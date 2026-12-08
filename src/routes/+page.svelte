@@ -202,7 +202,6 @@
 	@media (max-width: 720px) {
 		.hero {
 			margin: 1.5rem auto 2rem;
-			text-align: left;
 		}
 	}
 </style>

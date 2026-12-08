@@ -11,6 +11,8 @@
 	import Moon from '@lucide/svelte/icons/moon';
 	import Sun from '@lucide/svelte/icons/sun';
 	import Monitor from '@lucide/svelte/icons/monitor';
+	import MenuIcon from '@lucide/svelte/icons/menu';
+	import X from '@lucide/svelte/icons/x';
 	import { THEMES, initTheme, setTheme, theme } from '#lib/theme.svelte.ts';
 	let { data, children } = $props();
 
@@ -20,11 +22,9 @@
 	const current = $derived(THEMES[at]);
 	const next = $derived(THEMES[(at + 1) % THEMES.length]);
 
-	// On phones the links scroll sideways, so bring the current page's into view.
-	let nav: HTMLElement | undefined = $state();
-	afterNavigate(() => {
-		if (nav && nav.scrollWidth > nav.clientWidth) nav.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-	});
+	// On phones the links fold into a menu, which closes once a page opens.
+	let menuOpen = $state(false);
+	afterNavigate(() => (menuOpen = false));
 
 	const links = [
 		{ href: '/feed', label: 'Feed' },
@@ -41,12 +41,13 @@
 	onMount(initTheme);
 </script>
 
+<svelte:window onkeydown={(e) => e.key === 'Escape' && (menuOpen = false)} />
 <a class="skip" href="#content">Skip to content</a>
 <header class="site">
 	<div class="bar">
 		<a href="/" class="brand">HCB Search</a>
 		<span class="tagline">{count(data.totals.orgs)} organizations · {count(data.totals.txns)} transactions</span>
-		<nav aria-label="Site" bind:this={nav}>
+		<nav aria-label="Site" id="site-nav" class:open={menuOpen}>
 			{#each links as l (l.href)}
 				<a href={l.href} aria-current={here(l.href) ? 'page' : undefined}><span class="steady" data-label={l.label}>{l.label}</span></a>
 			{/each}
@@ -55,6 +56,9 @@
 		<button type="button" class="flip" aria-label="{current.label} theme, switch to {next.label}" title="{current.label} theme" onclick={() => setTheme(next.value)}>
 			<!-- All three are in the HTML; CSS shows the saved theme's from the first paint (see app.html). -->
 			<Monitor size={16} class="theme-system" /><Sun size={16} class="theme-light" /><Moon size={16} class="theme-dark" />
+		</button>
+		<button type="button" class="menu" aria-label="Menu" aria-expanded={menuOpen} aria-controls="site-nav" onclick={() => (menuOpen = !menuOpen)}>
+			{#if menuOpen}<X size={18} />{:else}<MenuIcon size={18} />{/if}
 		</button>
 	</div>
 </header>
@@ -89,6 +93,7 @@
 		top: 0.5rem;
 	}
 	header.site {
+		position: relative;
 		background: var(--surface);
 		border-bottom: 1px solid var(--border);
 	}
@@ -132,7 +137,8 @@
 	nav a:hover {
 		color: var(--text);
 	}
-	.flip {
+	.flip,
+	.menu {
 		display: grid;
 		place-items: center;
 		flex-shrink: 0;
@@ -146,17 +152,24 @@
 		color: var(--muted);
 		cursor: pointer;
 	}
-	/* Icons carry a right margin for sitting before text; alone, it would pull this one off center. */
+	/* Icons carry a right margin for sitting before text; alone, it would pull these off center. */
+	.flip :global(.icon),
+	.menu :global(.icon) {
+		margin: 0;
+	}
 	.flip :global(.icon) {
 		display: none;
-		margin: 0;
+	}
+	.menu {
+		display: none;
 	}
 	:global(html:not([data-theme])) .flip :global(.theme-system),
 	:global(html[data-theme='light']) .flip :global(.theme-light),
 	:global(html[data-theme='dark']) .flip :global(.theme-dark) {
 		display: block;
 	}
-	.flip:hover {
+	.flip:hover,
+	.menu:hover {
 		color: var(--text);
 		background: var(--hover);
 	}
@@ -179,7 +192,9 @@
 		font-size: var(--fs-sm);
 	}
 	footer .bar {
+		flex-wrap: wrap;
 		justify-content: space-between;
+		row-gap: 0.4rem;
 		padding-block: 1rem;
 	}
 	footer .bar > span a {
@@ -198,22 +213,44 @@
 		.tagline {
 			display: none;
 		}
-		footer .bar {
-			flex-direction: column;
-			align-items: flex-start;
-			gap: 0.4rem;
-		}
 	}
-	/* Small phones: the links scroll before the page does. */
-	@media (max-width: 480px) {
-		.bar {
-			gap: 0.75rem;
+	/* Phones: the links move into a menu under the header. */
+	@media (max-width: 600px) {
+		.brand {
+			margin-right: auto;
+		}
+		.menu {
+			display: grid;
 		}
 		nav {
-			gap: 0.8rem;
-			min-width: 0;
-			overflow-x: auto;
-			scrollbar-width: none;
+			display: none;
+			position: absolute;
+			top: 100%;
+			left: 0;
+			right: 0;
+			z-index: 20;
+			flex-direction: column;
+			gap: 0;
+			margin: 0;
+			padding: 0.25rem 1rem 0.5rem;
+			background: var(--surface);
+			border-bottom: 1px solid var(--border);
+			box-shadow: 0 6px 12px rgb(0 0 0 / 0.08);
+		}
+		nav.open {
+			display: flex;
+		}
+		nav a {
+			padding: 0.7rem 0.75rem;
+			font-size: var(--fs-md);
+			border-bottom: 1px solid var(--border);
+		}
+		nav a:last-child {
+			border-bottom: 0;
+		}
+		nav a[aria-current='page'] {
+			border-bottom-color: var(--border);
+			box-shadow: inset 3px 0 var(--accent-ink);
 		}
 	}
 </style>
