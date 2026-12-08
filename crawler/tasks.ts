@@ -371,7 +371,7 @@ export async function crawlSubOrgs(limit = 25) {
 		if (rows.length) {
 			await sql`
 				insert into org_parents ${sql(rows)}
-				on conflict (id) do update set parent_id = excluded.parent_id, seen_at = now()
+				on conflict (id) do update set parent_id = excluded.parent_id, tags = excluded.tags, seen_at = now()
 			`;
 			const ids = rows.map((r) => r.id).sort();
 			const res = await retryDeadlock(

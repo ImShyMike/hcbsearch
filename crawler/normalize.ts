@@ -326,11 +326,18 @@ export function parseCsv(text: string): Record<string, string>[] {
 		.map((r) => Object.fromEntries(header.map((h, i) => [h.trim(), r[i] ?? ''])));
 }
 
-/** Child → parent links from an org's sub_organizations.csv. */
-export function subOrgLinks(csv: string): { id: string; parent_id: string }[] {
+/** Child → parent links from an org's sub_organizations.csv, with the tags the parent gave the child. */
+export function subOrgLinks(csv: string): { id: string; parent_id: string; tags: string[] }[] {
 	return parseCsv(csv)
 		.filter((r) => r['ID']?.startsWith('org_') && r['Parent ID']?.startsWith('org_'))
-		.map((r) => ({ id: r['ID'], parent_id: r['Parent ID'] }));
+		.map((r) => ({
+			id: r['ID'],
+			parent_id: r['Parent ID'],
+			tags: (r['Tags'] ?? '')
+				.split(', ')
+				.map((t) => t.trim())
+				.filter(Boolean)
+		}));
 }
 
 export interface ApiDirectoryOrg {

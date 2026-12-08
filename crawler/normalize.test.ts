@@ -71,8 +71,9 @@ describe('csv', () => {
 
 	test('subOrgLinks skips header-only and junk rows', () => {
 		expect(subOrgLinks('ID,Name,Slug,Balance,Tags,Parent ID\n')).toEqual([]);
-		expect(subOrgLinks('ID,Name,Slug,Balance,Tags,Parent ID\norg_a,A,a,1.00,"",org_hq\n,,,,,\n')).toEqual([
-			{ id: 'org_a', parent_id: 'org_hq' }
+		expect(subOrgLinks('ID,Name,Slug,Balance,Tags,Parent ID\norg_a,A,a,1.00,"",org_hq\n,,,,,\norg_b,B,b,0.0,"Program, Budget",org_hq\n')).toEqual([
+			{ id: 'org_a', parent_id: 'org_hq', tags: [] },
+			{ id: 'org_b', parent_id: 'org_hq', tags: ['Program', 'Budget'] }
 		]);
 	});
 });
