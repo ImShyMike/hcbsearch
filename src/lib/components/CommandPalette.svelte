@@ -238,6 +238,25 @@
 			margin: 0;
 		}
 	}
+	/* Phones keep the site links in a menu, so the header has room for the full box again. */
+	@media (max-width: 600px) {
+		.open {
+			flex: 1 1 auto;
+			min-width: 0;
+			padding: 0.35rem 0.6rem;
+			cursor: text;
+		}
+		.open .text {
+			position: static;
+			width: auto;
+			height: auto;
+			overflow: visible;
+			clip-path: none;
+		}
+		.open :global(.icon) {
+			margin-right: 0.3em;
+		}
+	}
 	kbd {
 		font: inherit;
 		font-size: 0.75rem;
