@@ -159,8 +159,11 @@ export function transactionRow(input: ApiTransaction, ledgerOrgId?: string): Tra
 	}
 
 	// The linked object's date is a full timestamp for most types (it's when that
-	// transfer, donation... was created); for others it's a day only.
-	const linkedAt = typeof linked?.date === 'string' && linked.date.includes('T') ? linked.date : null;
+	// transfer, donation... was created); for others it's a day only. An invoice is
+	// created when it's sent, often days before it's paid, so its time comes from the
+	// invoice.paid activity instead.
+	const linkedAt =
+		t.type !== 'invoice' && typeof linked?.date === 'string' && linked.date.includes('T') ? linked.date : null;
 
 	const local = t.type === 'wise_transfer' || t.type === 'wire_transfer' ? linked : null;
 

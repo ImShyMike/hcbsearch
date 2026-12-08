@@ -142,7 +142,8 @@ export async function applyActivityTimes(ids?: string[]) {
 		update transactions t set occurred_at = a.at, time_source = 'activity'
 		from (
 			select txn_id, min(created_at) as at from activities
-			where txn_id is not null ${ids ? sql`and txn_id = any(${ids})` : sql``}
+			-- An invoice's money moves when it's paid, not when it's sent.
+			where txn_id is not null and key <> 'invoice.create' ${ids ? sql`and txn_id = any(${ids})` : sql``}
 			group by txn_id
 		) a
 		where a.txn_id = t.id and t.occurred_at is null
