@@ -10,7 +10,7 @@
 	let { data } = $props();
 
 	const KINDS: Record<MoveKind, { label: string; tone: Tone }> = {
-		card: { label: 'Card swipes', tone: 'accent' },
+		card: { label: 'Card transactions', tone: 'accent' },
 		grant: { label: 'Grants given', tone: 'accent' },
 		payment: { label: 'Payments sent', tone: 'ink' },
 		reimbursed: { label: 'Paid back', tone: 'green' },
@@ -92,10 +92,10 @@
 		if (!f || !u) return [];
 		const q = (s: string) => `/?q=${encodeURIComponent(`user:${u} ${s}`)}`;
 		return [
-			{ label: 'Card swipes missing a receipt', n: f.missing, amount: f.missing_amount, href: q('is:missing-receipt') },
+			{ label: 'Card transactions missing a receipt', n: f.missing, amount: f.missing_amount, href: q('is:missing-receipt') },
 			{ label: 'Card grants they gave to themselves', n: f.self_grants, amount: f.self_grant_amount },
 			{ label: 'Payments to a payee with their name', n: f.self_pay, amount: f.self_pay_amount },
-			{ label: 'Declined card swipes', n: f.declined, amount: f.declined_amount, href: q('is:never-settled') },
+			{ label: 'Declined card transactions', n: f.declined, amount: f.declined_amount, href: q('is:never-settled') },
 			{ label: 'Card refunds', n: f.refunds, amount: f.refund_amount, href: q('type:card_charge is:income') }
 		];
 	});
@@ -155,7 +155,7 @@
 		</tbody>
 	</table>
 	<p class="muted">
-		These cover all their orgs. A swipe is the cardholder's, a reimbursement is the person paid back, and a payment is whoever sent it.
+		These cover all their orgs. A card transaction is the cardholder's, a reimbursement is the person paid back, and a payment is whoever sent it.
 		<a href="/user/{data.user.id}">All their transactions</a>
 	</p>
 {:else if !data.people}

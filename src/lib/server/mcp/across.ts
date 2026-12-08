@@ -164,7 +164,7 @@ export function registerAcross(k: Kit) {
 	k.tool(
 		'merchant',
 		'A merchant',
-		'Card spending at one merchant (every spelling of its name, or exact=true for one spelling): totals, the organizations spending most there, the biggest card transactions, spending per month and the spellings seen. For each swipe, use search_transactions with merchant:.',
+		'Card spending at one merchant (every spelling of its name, or exact=true for one spelling): totals, the organizations spending most there, the biggest card transactions, spending per month and the spellings seen. For each transaction, use search_transactions with merchant:.',
 		z.object({ name: z.string().trim().min(1).max(200), exact: z.boolean().default(false), periods: z.number().int().min(1).max(120).default(24) }),
 		async ({ name, exact, periods }) => {
 			const m = await merchant(name, exact);
