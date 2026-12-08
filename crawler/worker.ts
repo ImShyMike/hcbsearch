@@ -104,7 +104,10 @@ async function noteOrgRefs(ids: string[], source: string) {
 }
 
 let stopping = false;
+let running = false;
 let needsLink = false;
+/** Jobs this process has claimed and not finished, so a stop can hand back exactly these. */
+const runningJobs = new Set<number>();
 
 function log(msg: string) {
 	console.log(`[worker ${new Date().toISOString().slice(11, 19)}] ${msg}`);
@@ -574,6 +577,8 @@ async function tickSchedules() {
 				if (s.name !== 'hot' || !result.startsWith('0 orgs')) log(`${s.name}: ${result}`);
 			})
 			.catch(async (err) => {
+				// Cut off by a stop: stopWorker hands it back.
+				if (stopping) return;
 				log(`${s.name} failed: ${err}`);
 				// Retry in a few minutes rather than waiting a whole interval.
 				await sql`update scheduler_state set last_result = ${'failed: ' + String(err)}, started_at = null,
@@ -611,6 +616,7 @@ async function claimJob(): Promise<Job | null> {
 
 async function runJob(job: Job) {
 	const org = { id: job.org_id, slug: job.slug };
+	runningJobs.add(job.id);
 	try {
 		if (job.kind === 'full') {
 			const r = await crawlOrgFull(org);
@@ -625,6 +631,8 @@ async function runJob(job: Job) {
 		await sql`delete from jobs where id = ${job.id}`;
 		needsLink = true;
 	} catch (err) {
+		// Cut off by a stop: stopWorker already handed the job back.
+		if (stopping) return;
 		const backoff = Math.min(60, 2 ** job.attempts);
 		log(`${job.kind} ${org.slug} failed (attempt ${job.attempts}), retrying in ${backoff}m: ${err}`);
 		await sql`
@@ -632,6 +640,8 @@ async function runJob(job: Job) {
 				run_after = now() + ${backoff}::int * interval '1 minute'
 			where id = ${job.id}
 		`;
+	} finally {
+		runningJobs.delete(job.id);
 	}
 }
 
@@ -651,14 +661,26 @@ async function jobSlot() {
 
 // ---------------------------------------------------------------- main
 
-export async function startWorker() {
+/**
+ * Runs the worker until stopWorker. Only one worker runs at a time, through a Postgres lock. With waitForLock,
+ * a second one waits for the lock instead of staying idle: during a restart, the new process takes over once the
+ * old one lets go. Dev doesn't wait, so a dev server never takes over from the real one.
+ */
+export async function startWorker({ waitForLock = false } = {}) {
 	const lock = await sql.reserve();
-	const [{ ok }] = await lock<{ ok: boolean }[]>`select pg_try_advisory_lock(${LOCK_ID}) as ok`;
-	if (!ok) {
+	const tryLock = async () => (await lock<{ ok: boolean }[]>`select pg_try_advisory_lock(${LOCK_ID}) as ok`)[0].ok;
+	let ok = await tryLock();
+	if (!ok && !waitForLock) {
 		lock.release();
 		log('another worker is already running, this one stays idle');
 		return;
 	}
+	if (!ok) log('another worker is running, waiting for it to stop');
+	while (!ok && !stopping) {
+		await sleep(2000);
+		ok = await tryLock();
+	}
+	if (!ok) return lock.release();
 	// We hold the lock, so any job marked started belongs to a worker that died.
 	const reset = await sql`update jobs set started_at = null where started_at is not null`;
 	if (reset.count) log(`requeued ${reset.count} interrupted jobs`);
@@ -673,15 +695,7 @@ export async function startWorker() {
 		`started: ${JOB_SLOTS} job slots, ${MAX_REQUESTS} requests per 5 minutes` +
 			(seeded ? `, ${seeded} recent requests carried over` : '')
 	);
-
-	const stop = () => {
-		if (stopping) process.exit(0);
-		stopping = true;
-		log('stopping (in-flight jobs get requeued on next start; press again to quit now)');
-		setTimeout(() => process.exit(0), 2000);
-	};
-	process.on('SIGINT', stop);
-	process.on('SIGTERM', stop);
+	running = true;
 
 	for (let i = 0; i < JOB_SLOTS; i++) void jobSlot();
 	// The cleanup rules may have changed since the last start.
@@ -695,8 +709,30 @@ export async function startWorker() {
 	}
 }
 
+/**
+ * Stops claiming work and hands back what this process was running: its jobs go back in the queue without
+ * counting as a failed attempt, and its schedules run again on the next start. Crawls aren't waited for, since
+ * they can take minutes. Whatever they wrote so far stays, and the next run picks up from there.
+ */
+export async function stopWorker() {
+	if (stopping) return;
+	stopping = true;
+	const jobs = [...runningJobs];
+	const names = [...runningSchedules];
+	if (jobs.length) {
+		await sql`update jobs set started_at = null, attempts = greatest(attempts - 1, 0) where id in ${sql(jobs)} and started_at is not null`;
+	}
+	if (names.length) await sql`update scheduler_state set started_at = null where name in ${sql(names)}`;
+	if (running) log(`stopped${jobs.length || names.length ? `, handed back ${jobs.length} jobs and ${names.length} schedules` : ''}`);
+}
+
 if (import.meta.main) {
 	const { migrate } = await import('./migrate');
+	const { onStop } = await import('../scripts/stop');
+	onStop(async () => {
+		await stopWorker();
+		await sql.end({ timeout: 5 });
+	});
 	await migrate();
 	await startWorker();
 }

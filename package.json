@@ -15,6 +15,7 @@
     "migrate": "bun crawler/migrate.ts",
     "crawl": "bun crawler/cli.ts",
     "start": "vite build && bun scripts/start.ts",
+    "serve": "bun scripts/start.ts",
     "worker": "bun crawler/worker.ts"
   },
   "dependencies": {
