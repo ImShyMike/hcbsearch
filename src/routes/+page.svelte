@@ -103,10 +103,10 @@
 							<section>
 								<h2>Organizations</h2>
 								<ul>
-									{#each names.orgs as o (o.slug)}
+									{#each names.orgs as o ((o.private ? 'p:' : '') + o.slug)}
 										<li>
-											<a href="/org/{o.slug}">{o.name}</a>
-											<span class="meta">{[o.category && categoryLabel(o.category), o.balance !== null && `${money(o.balance)} balance`].filter(Boolean).join(' · ')}</span>
+											<a href={o.private ? `/private/${o.slug}` : `/org/${o.slug}`}>{o.name}</a>
+											<span class="meta">{o.private ? 'Not public on HCB' : [o.category && categoryLabel(o.category), o.balance !== null && `${money(o.balance)} balance`].filter(Boolean).join(' · ')}</span>
 										</li>
 									{/each}
 								</ul>

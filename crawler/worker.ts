@@ -39,7 +39,7 @@ import { sql } from '../src/lib/server/db';
 import { HttpError, MAX_REQUESTS, ShapeError, getOne, getPage, limiter, sleep, startRequestLog } from './hcb';
 import { activityShape, cardChargeShape, transactionShape } from './shapes';
 import { chargeState, type ApiActivity } from './normalize';
-import { applyActivityTimes, markLedgerDups, markNeverSettled, pairGrantCards, refreshMerchantNames, promoteFeedTransactions, upsertActivities } from './store';
+import { applyActivityTimes, markLedgerDups, markNeverSettled, namePrivateOrgs, pairGrantCards, refreshMerchantNames, promoteFeedTransactions, upsertActivities } from './store';
 import {
 	crawlOrgFull,
 	crawlOrgList,
@@ -261,7 +261,8 @@ const schedules: Schedule[] = [
 			const n = await queuedJobs();
 			const lookups = n <= BUSY_QUEUE && !(await firstPassesRunning());
 			const r = await discover(Number(process.env.DISCOVER_TRANSFERS ?? 60), lookups);
-			return `${r.transfersChecked} transfers looked up, ${r.newRefs} new org ids, ${r.orgsAdded} unlisted orgs added`;
+			const p = await namePrivateOrgs();
+			return `${r.transfersChecked} transfers looked up, ${r.newRefs} new org ids, ${r.orgsAdded} unlisted orgs added, ${p.orgs} private orgs known by name`;
 		}
 	},
 	{

@@ -17,6 +17,8 @@ export interface OrgHit {
 	txns: number | null;
 	frozen: boolean;
 	listed: boolean;
+	/** Not public on HCB, so only known by name from its transfers: its page is /private/<slug>. */
+	private: boolean;
 }
 
 export interface UserHit {
@@ -113,19 +115,28 @@ async function orgs(q: string, filters: ModeFilter[], offset: number, limit = PA
 		? sql`(o.name ilike ${like(q)} or o.slug ilike ${like(q)} or o.description ilike ${like(q)})`
 		: sql`true`;
 	const where = sql`not o.stale and not coalesce(o.demo_mode, false) and ${match} and ${orgFilters(filters)}`;
+	// Private orgs only turn up by name, so they can't be listed or filtered.
+	const named = q && !filters.length ? sql`p.name ilike ${like(q)}` : sql`false`;
 	// Exact names first, then name matches over description-only ones, then the biggest.
 	const rank = q
-		? sql`(o.slug = ${q.toLowerCase()} or lower(o.name) = ${q.toLowerCase()}) desc, (o.name ilike ${like(q)}) desc,`
+		? sql`(h.slug = ${q.toLowerCase()} or lower(h.name) = ${q.toLowerCase()}) desc, (h.name ilike ${like(q)}) desc,`
 		: sql``;
 	const [rows, [{ total }]] = await Promise.all([
 		sql<OrgHit[]>`
-			select o.slug, o.name, o.category, o.country, o.balance_cents::float8 as balance, o.txn_total as txns,
-				coalesce(o.frozen, false) as frozen, o.listed
-			from orgs o where ${where}
-			order by ${rank} o.balance_cents desc nulls last, o.name
+			select h.slug, h.name, h.category, h.country, h.balance, h.txns, h.frozen, h.listed, h.private from (
+				select o.slug, o.name, o.category, o.country, o.balance_cents::float8 as balance, o.txn_total as txns,
+					coalesce(o.frozen, false) as frozen, o.listed, false as private
+				from orgs o where ${where}
+				union all
+				select p.slug, p.name, null, null, null, p.transfers, false, true, true
+				from private_orgs p where ${named}
+			) h
+			order by ${rank} h.balance desc nulls last, h.name
 			limit ${limit} offset ${offset}
 		`,
-		sql<{ total: number }[]>`select count(*)::int as total from orgs o where ${where}`
+		sql<{ total: number }[]>`
+			select ((select count(*) from orgs o where ${where}) + (select count(*) from private_orgs p where ${named}))::int as total
+		`
 	]);
 	return { mode: 'orgs' as const, rows: [...rows], total };
 }

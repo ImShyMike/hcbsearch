@@ -165,7 +165,7 @@ export function registerFind(k: Kit) {
 			]);
 			return compact({
 				match: target && { kind: kindOf(target), url: k.link(target) },
-				organizations: { total: names.counts.orgs, top: names.orgs.map((o) => ({ slug: o.slug, name: o.name, balance_usd: usd(o.balance), url: k.link(`/org/${o.slug}`) })) },
+				organizations: { total: names.counts.orgs, top: names.orgs.map((o) => ({ slug: o.slug, name: o.name, balance_usd: usd(o.balance), url: k.link(o.private ? `/private/${o.slug}` : `/org/${o.slug}`) })) },
 				people: { total: names.counts.users, top: names.users.map((u) => userHit(k, u)) },
 				merchants: shops.map((m) => merchantRow(k, m)),
 				card_grants: names.counts.grants,

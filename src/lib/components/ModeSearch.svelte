@@ -44,11 +44,12 @@
 		{#if result.mode === 'orgs'}
 			<thead><tr><th>Name</th><th>Category</th><th>Country</th><th class="num">Transactions</th><th class="num">Balance</th></tr></thead>
 			<tbody>
-				{#each result.rows as o (o.slug)}
+				{#each result.rows as o ((o.private ? 'p:' : '') + o.slug)}
 					<tr>
 						<td>
-							<a href="/org/{o.slug}">{o.name}</a>
-							{#if o.frozen || !o.listed}<div class="meta">{[o.frozen && 'Frozen', !o.listed && 'Not in HCB\'s directory'].filter(Boolean).join(', ')}</div>{/if}
+							<a href={o.private ? `/private/${o.slug}` : `/org/${o.slug}`}>{o.name}</a>
+							{#if o.private}<div class="meta">Not public on HCB</div>
+							{:else if o.frozen || !o.listed}<div class="meta">{[o.frozen && 'Frozen', !o.listed && 'Not in HCB\'s directory'].filter(Boolean).join(', ')}</div>{/if}
 						</td>
 						<td class="muted">{o.category ? categoryLabel(o.category) : ''}</td>
 						<td class="muted">{o.country ?? ''}</td>

@@ -32,10 +32,14 @@ export const GET: RequestHandler = async ({ url }) => {
 
 	const [target, orgs, users, cards, grants, txns] = await Promise.all([
 		/^[A-Za-z0-9_-]+$/.test(q) ? resolveId(q) : null,
-		sql<{ slug: string; name: string; balance: number | null }[]>`
-			select slug, name, balance_cents::float8 as balance from orgs
-			where not stale and (name ilike ${p} or slug ilike ${p})
-			order by (slug = ${lower} or lower(name) = ${lower}) desc, balance_cents desc nulls last limit ${PER}
+		sql<{ slug: string; name: string; balance: number | null; private: boolean }[]>`
+			select * from (
+				select slug, name, balance_cents::float8 as balance, false as private from orgs
+				where not stale and (name ilike ${p} or slug ilike ${p})
+				union all
+				select slug, name, null, true from private_orgs where name ilike ${p}
+			) h
+			order by (slug = ${lower} or lower(name) = ${lower}) desc, balance desc nulls last limit ${PER}
 		`,
 		sql<{ id: string; name: string | null; orgs: number }[]>`
 			select u.id, u.full_name as name, (select count(*)::int from org_members m where m.user_id = u.id) as orgs
@@ -75,7 +79,11 @@ export const GET: RequestHandler = async ({ url }) => {
 		groups.push({
 			title: 'Organizations',
 			all: all('orgs'),
-			items: orgs.map((o) => ({ label: o.name, detail: o.balance !== null ? money(o.balance) : '', href: `/org/${o.slug}` }))
+			items: orgs.map((o) => ({
+				label: o.name,
+				detail: o.private ? 'Not public' : o.balance !== null ? money(o.balance) : '',
+				href: o.private ? `/private/${o.slug}` : `/org/${o.slug}`
+			}))
 		});
 	if (users.length)
 		groups.push({

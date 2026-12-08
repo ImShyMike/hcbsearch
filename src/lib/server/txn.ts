@@ -42,6 +42,8 @@ export async function loadTxn(id: string) {
 			org_listed: boolean;
 			counterparty_slug: string | null;
 			counterparty_name: string | null;
+			private_slug: string | null;
+			private_name: string | null;
 		}[]
 	>`
 		select t.id, t.date::text, t.amount_cents::float8 as amount_cents, t.memo, t.type, t.pending, t.status,
@@ -49,10 +51,11 @@ export async function loadTxn(id: string) {
 			t.receipt_count, t.receipts_missing, t.comment_count, t.local_currency,
 			t.local_amount_cents::float8 as local_amount_cents, t.linked_id, t.first_seen_at, t.last_seen_at, t.deleted_at, t.occurred_at, t.time_source, t.source, t.ledger_dup, t.never_settled,
 			o.slug as org_slug, o.name as org_name, o.listed as org_listed,
-			c.slug as counterparty_slug, c.name as counterparty_name
+			c.slug as counterparty_slug, c.name as counterparty_name, p.slug as private_slug, t.other_name as private_name
 		from transactions t
 		join orgs o on o.id = t.org_id
 		left join orgs c on c.id = t.counterparty_org_id
+		left join private_orgs p on p.slug = t.other_slug
 		where t.id = ${id}
 	`;
 	if (!txn) return null;

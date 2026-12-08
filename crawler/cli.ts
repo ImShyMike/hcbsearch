@@ -11,7 +11,7 @@
 
 import { sql } from '../src/lib/server/db';
 import { limiter, startRequestLog } from './hcb';
-import { linkGrantCards, markLedgerDups, markNeverSettled, matchGrantItems, pairGrantCards, refreshMerchantNames } from './store';
+import { linkGrantCards, markLedgerDups, markNeverSettled, matchGrantItems, namePrivateOrgs, pairGrantCards, refreshMerchantNames } from './store';
 import { crawlOrgFull, crawlOrgList, crawlOrgObjects, discover, gateReport, linkGrantReturns, linkTransfers, pool } from './tasks';
 
 async function findOrgs(refs: string[]) {
@@ -65,7 +65,10 @@ try {
 	else if (cmd === 'txns') await crawlTxns(args);
 	else if (cmd === 'objects') await crawlObjects(args);
 	else if (cmd === 'discover') console.log(await discover(Number(args[0] ?? 60)));
-	else if (cmd === 'link') console.log(`linked ${await linkTransfers()} transfer sides, ${await linkGrantReturns()} canceled grant returns`);
+	else if (cmd === 'link') {
+		console.log(`linked ${await linkTransfers()} transfer sides, ${await linkGrantReturns()} canceled grant returns`);
+		console.log(await namePrivateOrgs());
+	}
 	else if (cmd === 'merchants') console.log(`${await refreshMerchantNames()} card swipes got new merchant names`);
 	else if (cmd === 'grants') await rematchGrants();
 	else if (cmd === 'check') {

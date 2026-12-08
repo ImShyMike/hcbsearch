@@ -1,4 +1,4 @@
-import type { TransactionSql } from 'postgres';
+import type { Fragment, TransactionSql } from 'postgres';
 import { sql } from '../src/lib/server/db';
 import type { CardGrantRow, GrantItemRow, PaymentRow } from './html';
 import { pairByTime, pairGrantsToCards } from './match';
@@ -384,6 +384,69 @@ export async function linkTransfers() {
 				or (t.amount_cents < 0 and t.beneficiary is distinct from o.name))
 	`;
 	return res.count;
+}
+
+/** A URL slug for a name: lowercase words joined by dashes, or a hash when there are none. */
+const nameSlug = (name: Fragment) => sql`coalesce(
+	nullif(btrim(regexp_replace(regexp_replace(lower(${name}), '[''’]', '', 'g'), '[^a-z0-9]+', '-', 'g'), '-'), ''),
+	'x' || left(md5(lower(${name})), 10)
+)`;
+
+/**
+ * Names the other org of transfers whose other side we don't have, from HCB's memos: "Transfer from A to B"
+ * on the sending side, "Transfer from A" on the receiving side. Then rebuilds private_orgs from the names
+ * HCB said are private for at least one transfer. A name stops counting once its org turns up.
+ */
+export async function namePrivateOrgs() {
+	const cleared = await sql`
+		update transactions t set other_name = null, other_slug = null
+		where t.other_name is not null and (t.counterparty_org_id is not null or t.deleted_at is not null
+			or lower(t.other_name) in (select lower(name) from orgs))
+	`;
+	const named = await sql`
+		with own as (
+			select t.id, t.memo, t.amount_cents, lower(t.memo) as lm, lower(o.name) as lown
+			from transactions t join orgs o on o.id = t.org_id
+			where t.type = 'transfer' and t.source = 'ledger' and t.linked_id like 'xfr\_%'
+				and t.counterparty_org_id is null and t.deleted_at is null and t.memo is not null
+		),
+		parsed as (
+			select id, lown, nullif(btrim(case
+				when amount_cents < 0 and starts_with(lm, 'transfer from ' || lown || ' to ')
+					then substr(memo, length('transfer from ' || lown || ' to ') + 1)
+				when amount_cents > 0 and starts_with(lm, 'transfer from ') and right(lm, length(' to ' || lown)) = ' to ' || lown
+					then substr(memo, 15, length(memo) - 14 - length(' to ' || lown))
+				when amount_cents > 0 and starts_with(lm, 'transfer from ')
+					then substr(memo, 15)
+			end), '') as name
+			from own
+		),
+		known as (select distinct lower(name) as ln from orgs),
+		n as (
+			select p.id, p.name, ${nameSlug(sql`p.name`)} as slug
+			from parsed p left join known k on k.ln = lower(p.name)
+			where p.name is not null and lower(p.name) <> p.lown and k.ln is null
+		)
+		update transactions t set other_name = n.name, other_slug = n.slug
+		from n where n.id = t.id and (t.other_name is distinct from n.name or t.other_slug is distinct from n.slug)
+	`;
+	const orgs = await sql.begin(async (tx) => {
+		await tx`delete from private_orgs`;
+		// Amounts are from the public org's side, so what it sent is what the private one received.
+		const res = await tx`
+			insert into private_orgs (slug, name, transfers, received_cents, sent_cents, first_date, last_date)
+			select other_slug, mode() within group (order by other_name), count(*),
+				coalesce(-sum(amount_cents) filter (where amount_cents < 0), 0),
+				coalesce(sum(amount_cents) filter (where amount_cents > 0), 0),
+				min(date), max(date)
+			from transactions
+			where other_slug is not null
+			group by other_slug
+			having bool_or(transfer_lookup = 'private')
+		`;
+		return res.count;
+	});
+	return { named: named.count, cleared: cleared.count, orgs };
 }
 
 /**

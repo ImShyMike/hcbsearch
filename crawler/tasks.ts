@@ -291,32 +291,44 @@ export async function discover(limit = 60, lookupTransfers = true) {
 		on conflict do nothing
 	`;
 
+	// Transfers whose memo names an org we don't have go first (and more of them), since their answer
+	// decides whether that name gets a page.
 	const transfers = await sql<{ id: string; linked_id: string; org_id: string }[]>`
-		select id, linked_id, org_id from transactions
+		(select id, linked_id, org_id from transactions
+		where type = 'transfer' and counterparty_org_id is null and other_slug is not null and transfer_lookup is null
+		order by date desc nulls last
+		limit ${lookupTransfers ? limit * 4 : 0})
+		union
+		(select id, linked_id, org_id from transactions
 		where type = 'transfer' and counterparty_org_id is null and transfer_checked_at is null
 			and linked_id is not null
 		order by date desc nulls last
-		limit ${lookupTransfers ? limit : 0}
+		limit ${lookupTransfers ? limit : 0})
 	`;
 	let found = 0;
 	await pool(transfers, 4, async (t) => {
+		let answer = 'public';
 		try {
 			const x = await getOne(`/transfers/${t.linked_id}`, transferShape).catch((err) => {
 				// Recorded already; one odd transfer shouldn't hold up the rest.
 				if (err instanceof ShapeError) return null;
 				throw err;
 			});
+			if (!x) answer = 'odd';
 			const others = [x?.organization?.id, x?.source_organization?.id].filter(
 				(id): id is string => Boolean(id) && id !== t.org_id
 			);
+			// HCB leaves the sending org out when it isn't public.
+			if (x && !x.source_organization) answer = 'private';
 			for (const id of others) {
 				const res = await sql`insert into org_refs (id, source) values (${id}, 'transfer') on conflict do nothing`;
 				found += res.count;
 			}
 		} catch (err) {
 			if (!notPublic(err)) throw err;
+			answer = (err as HttpError).status === 403 ? 'private' : 'missing';
 		}
-		await sql`update transactions set transfer_checked_at = now() where id = ${t.id}`;
+		await sql`update transactions set transfer_checked_at = now(), transfer_lookup = ${answer} where id = ${t.id}`;
 	});
 
 	const pending = await sql<{ id: string }[]>`
