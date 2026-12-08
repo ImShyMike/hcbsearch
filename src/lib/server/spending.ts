@@ -64,18 +64,24 @@ async function spending(rows: Rows, merchantNames: boolean) {
 	};
 }
 
+/**
+ * Card charges from the activity feed still pending a month later never settled: mostly declined
+ * charges retried over and over. They aren't money that left.
+ */
+export const NEVER_SETTLED = sql`(t.source = 'feed' and t.pending and coalesce(t.occurred_at, t.date::timestamptz) < now() - interval '30 days')`;
+
 /** A card's spending, from its transactions. */
 export const cardSpending = (id: string) =>
 	spending(
 		sql`(
 			select t.date as d, t.amount_cents, t.merchant as name, case when t.type = 'card_charge' then t.merchant_key end as key
-			from transactions t where t.card_id = ${id} and t.deleted_at is null and not t.ledger_dup
+			from transactions t where t.card_id = ${id} and t.deleted_at is null and not t.ledger_dup and not ${NEVER_SETTLED}
 		)`,
 		true
 	);
 
-// A card grant's spending comes from the grant's own spending page on HCB rather than from swipes
-// joined to it, since a swipe can be joined to the wrong grant. $0 rows are card verification holds.
+// A card grant's spending comes from the grant's own spending page on HCB rather than from the swipes
+// joined to it, which can include charges that never settled. $0 rows are card verification holds.
 const grantRows = (id: string) => sql`(
 	select i.at::date as d, i.amount_cents, i.memo as name, case when i.kind = 'Card charge' then lower(i.memo) end as key
 	from card_grant_items i where i.grant_id = ${id} and i.kind is distinct from 'Card grant' and i.amount_cents <> 0

@@ -1,6 +1,7 @@
 // Searches for the non-transaction modes: plain text on names plus each mode's filters, 50 a page.
 import type { Fragment } from 'postgres';
 import { sql } from './db';
+import { NEVER_SETTLED } from './spending';
 import type { SearchMode } from '../search/modes';
 import { modeFilters, type AmountRange, type ModeFilter, type OtherMode } from '../search/query';
 
@@ -192,7 +193,7 @@ async function cards(q: string, filters: ModeFilter[], offset: number, limit = P
 			from objects c join orgs o on o.id = c.org_id
 			left join lateral (
 				select -sum(t.amount_cents) as spent from transactions t
-				where t.card_id = c.id and t.deleted_at is null and not t.ledger_dup
+				where t.card_id = c.id and t.deleted_at is null and not t.ledger_dup and not ${NEVER_SETTLED}
 			) s on true
 			where ${where}
 			order by c.happened_at desc nulls last, c.id
