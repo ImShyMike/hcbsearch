@@ -85,6 +85,7 @@
 	const tabs = $derived(
 		[
 			{ key: 'transactions', label: 'Transactions', count: data.txns, show: true },
+			{ key: 'charts', label: 'Charts', count: null, show: data.txns > 0 },
 			{ key: 'grants', label: 'Card grants', count: data.grantTotal, show: data.grantTotal > 0 },
 			{ key: 'cards', label: 'Cards', count: data.cards.length, show: data.cards.length > 0 },
 			{ key: 'payments', label: 'Payments', count: data.paymentTotal, show: data.paymentTotal > 0 },
@@ -133,22 +134,12 @@
 	{#if !org.txn_crawled_at}<p class="notice"><TriangleAlert />This organization's transactions aren't here yet.</p>{/if}
 </PageHeader>
 
-{#if data.flows && (data.flows.in.length || data.flows.out.length)}
-	<section class="charts">
-		<h2>Where the money comes from and goes</h2>
-		<FlowChart
-			inflows={data.flows.in}
-			outflows={data.flows.out}
-			center={org.name}
-			href={(type, side) => `/org/${org.slug}?q=${encodeURIComponent(`type:${type} is:${side === 'in' ? 'income' : 'expense'}`)}`}
-		/>
-		{#if data.spend?.merchants.length}
-			<h2>Where card money goes</h2>
-			<SpendTreemap {...data.spend} href={(name) => `/org/${org.slug}?q=${encodeURIComponent(filterToken('merchant', name))}`} />
-		{/if}
-		{#if data.days?.days.length}
-			<h2>Transactions per day</h2>
-			<ActivityCalendar days={data.days.days} end={data.days.end} href={(d) => `/org/${org.slug}?q=${encodeURIComponent(`on:${d}`)}`} />
+{#if data.months.length >= 3}
+	<section class="money">
+		<MonthChart months={data.months} unit={data.unit} href={(m) => `/org/${org.slug}?q=${encodeURIComponent(periodFilter(m, data.unit))}`} />
+		<!-- Only when it's off by enough to see: money still on its way in leaves small gaps. -->
+		{#if Math.abs(chartGap) >= Math.max(10_000, (org.total_raised_cents ?? 0) / 100)}
+			<p class="muted gap">Money in on the chart adds up to {money(Math.abs(chartGap))} {chartGap < 0 ? 'less' : 'more'} than Raised.</p>
 		{/if}
 	</section>
 {/if}
@@ -156,16 +147,23 @@
 <Tabs {tabs} label="{org.name} sections" />
 
 {#if data.tab === 'transactions' && data.result}
-	{#if data.months.length >= 3}
-		<section class="money">
-			<MonthChart months={data.months} unit={data.unit} href={(m) => `/org/${org.slug}?q=${encodeURIComponent(periodFilter(m, data.unit))}`} />
-			<!-- Only when it's off by enough to see: money still on its way in leaves small gaps. -->
-			{#if Math.abs(chartGap) >= Math.max(10_000, (org.total_raised_cents ?? 0) / 100)}
-				<p class="muted gap">Money in on the chart adds up to {money(Math.abs(chartGap))} {chartGap < 0 ? 'less' : 'more'} than Raised.</p>
-			{/if}
-		</section>
-	{/if}
 	<SearchView result={data.result} base="/org/{org.slug}" placeholder="Search {org.name}" hide={['org']} highlight={data.at} />
+{:else if data.tab === 'charts' && data.flows}
+	<h2>Where the money comes from and goes</h2>
+	<FlowChart
+		inflows={data.flows.in}
+		outflows={data.flows.out}
+		center={org.name}
+		href={(type, side) => `/org/${org.slug}?q=${encodeURIComponent(`type:${type} is:${side === 'in' ? 'income' : 'expense'}`)}`}
+	/>
+	{#if data.spend?.merchants.length}
+		<h2>Where card money goes</h2>
+		<SpendTreemap {...data.spend} href={(name) => `/org/${org.slug}?q=${encodeURIComponent(filterToken('merchant', name))}`} />
+	{/if}
+	{#if data.days?.days.length}
+		<h2>Transactions per day</h2>
+		<ActivityCalendar days={data.days.days} end={data.days.end} href={(d) => `/org/${org.slug}?q=${encodeURIComponent(`on:${d}`)}`} />
+	{/if}
 {:else if data.tab === 'grants'}
 	{#if data.grantTotal > data.grants.length}<p class="muted">The {count(data.grants.length)} newest of {count(data.grantTotal)}.</p>{/if}
 	<GrantTable rows={data.grants} />
@@ -309,7 +307,7 @@
 	<RecordTable rows={data.offLedger} />
 {/if}
 
-{#if data.tab !== 'transactions' && !tabs.find((t) => t.current)?.count && data.tab !== 'activity'}
+{#if data.tab !== 'transactions' && !tabs.find((t) => t.current)?.count && data.tab !== 'activity' && data.tab !== 'charts'}
 	<p class="empty">Nothing here.</p>
 {/if}
 

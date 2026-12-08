@@ -33,7 +33,7 @@
 
 <nav class="tabs" class:more-left={more.left} class:more-right={more.right} aria-label={label} bind:this={nav} onscroll={edges}>
 	{#each tabs as t (t.href)}
-		<a href={t.href} aria-current={t.current ? 'page' : undefined} data-sveltekit-noscroll>
+		<a href={t.href} aria-current={t.current ? 'page' : undefined} data-sveltekit-reset="false">
 			{#if t.icon}<t.icon class={t.current ? 'ink' : ''} />{/if}<span class="steady" data-label={t.label}>{t.label}</span>{#if t.count != null}<span class="count">{fmt(t.count)}</span>{/if}
 		</a>
 	{/each}
