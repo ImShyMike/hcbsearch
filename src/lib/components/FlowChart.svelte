@@ -1,6 +1,8 @@
 <script lang="ts">
 	// Where the money came from (left) and where it went (right), each kind of transaction a band as thick as its money.
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { saveChartWidth, type View } from '#lib/view.ts';
 	import { count, money, typeLabel } from '#lib/format.ts';
 	import type { Flow } from '#lib/server/viz.ts';
 
@@ -70,7 +72,11 @@
 	const totalIn = $derived(left.reduce((n, f) => n + f.cents, 0));
 	const totalOut = $derived(right.reduce((n, f) => n + f.cents, 0));
 
-	let room = $state(0);
+	// The server draws at the width charts had last time, so nothing resizes on load.
+	let room = $state((page.data.view as View | undefined)?.chartWidth ?? 0);
+	$effect(() => {
+		if (room > 0) saveChartWidth(room);
+	});
 	const width = $derived(room || 800);
 	const LABEL = $derived(width < 560 ? 110 : 190);
 	const NODE = 10;

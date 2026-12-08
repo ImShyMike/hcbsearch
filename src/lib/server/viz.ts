@@ -35,14 +35,17 @@ export interface Flow {
 	count: number;
 }
 
-/** Money in and out by transaction type, biggest first. */
+/**
+ * Money in and out by transaction type, biggest first. Ledger rows only, like the monthly chart: swipes only in
+ * HCB's activity feed are mostly card grant spending, which the ledger already counts as the grant.
+ */
 export async function flows(scope: Fragment): Promise<{ in: Flow[]; out: Flow[] }> {
 	const rows = await sql<(Flow & { side: 'in' | 'out' })[]>`
 		select case when t.amount_cents > 0 then 'in' else 'out' end as side,
 			case when t.type = 'card_force_capture' then 'card_charge' else coalesce(t.type, 'other') end as type,
 			sum(abs(t.amount_cents))::float8 as cents, count(*)::int as count
 		from transactions t
-		where ${scope} and ${COUNTED} and t.amount_cents <> 0
+		where ${scope} and ${COUNTED} and t.source = 'ledger' and t.amount_cents <> 0
 		group by 1, 2 order by cents desc
 	`;
 	const pick = (side: 'in' | 'out') => rows.filter((r) => r.side === side).map(({ type, cents, count }) => ({ type, cents, count }));
@@ -55,7 +58,7 @@ export interface MerchantSpend {
 	swipes: number;
 }
 
-/** Card spending by merchant, biggest first, and what the rest add up to. */
+/** Card spending by merchant, card grant swipes included, biggest first, and what the rest add up to. */
 export async function merchantSpend(scope: Fragment, limit = 24): Promise<{ merchants: MerchantSpend[]; rest: number; others: number }> {
 	const rows = await sql<(MerchantSpend & { n: number })[]>`
 		select mode() within group (order by t.merchant) as name, (-sum(t.amount_cents))::float8 as spent, count(*)::int as swipes,

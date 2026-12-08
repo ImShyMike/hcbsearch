@@ -1,6 +1,8 @@
 <script lang="ts">
 	// Card spending by merchant: each merchant a box as big as its money, biggest top left.
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { saveChartWidth, type View } from '#lib/view.ts';
 	import { count, money } from '#lib/format.ts';
 	import type { MerchantSpend } from '#lib/server/viz.ts';
 
@@ -27,7 +29,11 @@
 	const items = $derived<Item[]>(merchants);
 	const total = $derived(items.reduce((n, i) => n + i.spent, 0) + rest);
 
-	let room = $state(0);
+	// The server draws at the width charts had last time, so nothing resizes on load.
+	let room = $state((page.data.view as View | undefined)?.chartWidth ?? 0);
+	$effect(() => {
+		if (room > 0) saveChartWidth(room);
+	});
 	const width = $derived(room || 800);
 	const height = $derived(width < 560 ? 260 : 340);
 

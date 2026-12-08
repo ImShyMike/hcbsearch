@@ -1,6 +1,8 @@
 <script lang="ts">
 	// A year of days, one square each, darker the more transactions it had. Weeks run left to right, Sunday on top.
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { saveChartWidth, type View } from '#lib/view.ts';
 	import { count, money } from '#lib/format.ts';
 	import type { Day } from '#lib/server/viz.ts';
 
@@ -10,8 +12,12 @@
 	const LEFT = 30;
 	const TOP = 16;
 	// The squares grow to fill the page, and past their smallest the year scrolls sideways.
-	let room = $state(0);
-	const STEP = $derived(room ? Math.max(12, Math.min(20, Math.floor((room - LEFT) / WEEKS))) : 14);
+	// The server draws at the width charts had last time, so nothing resizes on load.
+	let room = $state((page.data.view as View | undefined)?.chartWidth ?? 0);
+	$effect(() => {
+		if (room > 0) saveChartWidth(room);
+	});
+	const STEP = $derived(room ? Math.max(12, Math.min(20, Math.floor((room - LEFT) / WEEKS))) : 20);
 	const CELL = $derived(STEP - 3);
 	const width = $derived(LEFT + WEEKS * STEP);
 	const height = $derived(TOP + 7 * STEP);
@@ -22,7 +28,9 @@
 	// The Sunday that starts the first column.
 	const startAt = $derived(endAt - ((WEEKS - 1) * 7 + new Date(endAt).getUTCDay()) * DAY);
 
-	const byDate = $derived(new Map(days.map((d) => [d.date, d])));
+	// Only the days drawn: the grid starts on a Sunday, so the oldest few days the server sent may be left off.
+	const shown = $derived(days.filter((d) => d.date >= iso(startAt)));
+	const byDate = $derived(new Map(shown.map((d) => [d.date, d])));
 	const cells = $derived(
 		Array.from({ length: WEEKS * 7 }, (_, i) => {
 			const at = startAt + i * DAY;
@@ -33,14 +41,14 @@
 	// Four shades, split where a quarter, half and three quarters of the busy days fall, so a few huge days
 	// don't leave the rest of the year pale.
 	const cuts = $derived.by(() => {
-		const counts = days.map((d) => d.count).sort((a, b) => a - b);
+		const counts = shown.map((d) => d.count).sort((a, b) => a - b);
 		const at = (q: number) => counts[Math.min(counts.length - 1, Math.floor(q * counts.length))] ?? 0;
 		return [at(0.25), at(0.5), at(0.75)];
 	});
 	const level = (n: number) => (n === 0 ? 0 : n <= cuts[0] ? 1 : n <= cuts[1] ? 2 : n <= cuts[2] ? 3 : 4);
 
-	const total = $derived(days.reduce((n, d) => n + d.count, 0));
-	const busiest = $derived(days.reduce<Day | null>((b, d) => (!b || d.count > b.count ? d : b), null));
+	const total = $derived(shown.reduce((n, d) => n + d.count, 0));
+	const busiest = $derived(shown.reduce<Day | null>((b, d) => (!b || d.count > b.count ? d : b), null));
 
 	const monthShort = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
 	const dayLong = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });

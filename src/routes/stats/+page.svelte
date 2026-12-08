@@ -77,6 +77,7 @@
 	center="Public organizations"
 	href={(type) => search(filterToken('type', type))}
 />
+<p class="muted small note">Bank deposits and transfers between organizations are left out, so less comes in than goes out.</p>
 
 <div class="cols">
 	<section>
