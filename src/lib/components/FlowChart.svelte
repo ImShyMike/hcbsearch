@@ -55,10 +55,10 @@
 		count: number;
 	}
 
-	// Up to six kinds a side; ones under 2% of the side's money go into Other, so every label has room.
+	// Up to six kinds a side; ones under 1.5% of the side's money go into Other, so every label has room.
 	function fold(flows: Flow[], side: Side): Node[] {
 		const total = flows.reduce((n, f) => n + f.cents, 0);
-		const shown = flows.filter((f, i) => i < 6 && f.cents >= total * 0.02 && !(side === 'out' && f.type === 'other'));
+		const shown = flows.filter((f, i) => i < 6 && f.cents >= total * 0.015 && !(side === 'out' && f.type === 'other'));
 		const rest = flows.filter((f) => !shown.includes(f));
 		const nodes: Node[] = shown.map((f) => ({ side, type: f.type, label: name(f.type, side), cents: f.cents, count: f.count }));
 		if (rest.length) {
@@ -194,15 +194,17 @@
 			</div>
 		{/if}
 	</div>
-	<table class="sr-only">
-		<caption>Money in and out of {center}, by kind</caption>
-		<thead><tr><th>Direction</th><th>Kind</th><th>Amount</th><th>Transactions</th></tr></thead>
-		<tbody>
-			{#each [...left, ...right] as n (n.side + n.type)}
-				<tr><td>{n.side === 'in' ? 'In' : 'Out'}</td><td>{n.label}</td><td>{money(n.cents)}</td><td>{count(n.count)}</td></tr>
-			{/each}
-		</tbody>
-	</table>
+	<div class="visually-hidden">
+		<table>
+			<caption>Money in and out of {center}, by kind</caption>
+			<thead><tr><th>Direction</th><th>Kind</th><th>Amount</th><th>Transactions</th></tr></thead>
+			<tbody>
+				{#each [...left, ...right] as n (n.side + n.type)}
+					<tr><td>{n.side === 'in' ? 'In' : 'Out'}</td><td>{n.label}</td><td>{money(n.cents)}</td><td>{count(n.count)}</td></tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
 {/if}
 
 <style>
@@ -268,13 +270,5 @@
 		white-space: nowrap;
 		pointer-events: none;
 		z-index: 2;
-	}
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
 	}
 </style>

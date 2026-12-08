@@ -9,7 +9,7 @@
 	import { filterToken } from '#lib/search/query.ts';
 	import { periodFilter } from '#lib/months.ts';
 	import { img } from '#lib/image.ts';
-	import Rss from '@lucide/svelte/icons/rss';
+	import FeedLink from '#lib/components/FeedLink.svelte';
 	let { data } = $props();
 	const s = $derived(data.summary);
 	const base = $derived(merchantHref(s.name));
@@ -37,7 +37,7 @@
 		{:else}
 			Card transactions {names > 1 ? `under ${count(names)} names` : 'with this name'}{#if s.first}, since {date(s.first)}{/if}
 		{/if}
-		· <a href={feedHref} title="New card transactions here in a feed reader or Slack's /feed"><Rss size={13} />Feed</a>
+		· <FeedLink href={feedHref} title="New card transactions here in a feed reader or Slack's /feed" />
 	{/snippet}
 </PageHeader>
 

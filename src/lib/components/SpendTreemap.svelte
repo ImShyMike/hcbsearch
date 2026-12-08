@@ -127,15 +127,17 @@
 	{#if others > 0}
 		<p class="muted rest-note">{count(others)} other merchant{others === 1 ? '' : 's'} add up to {money(rest)}.</p>
 	{/if}
-	<table class="sr-only">
-		<caption>Card spending by merchant</caption>
-		<thead><tr><th>Merchant</th><th>Spent</th><th>Transactions</th></tr></thead>
-		<tbody>
-			{#each items as i (i.name)}
-				<tr><td>{i.name}</td><td>{money(i.spent)}</td><td>{count(i.swipes)}</td></tr>
-			{/each}
-		</tbody>
-	</table>
+	<div class="visually-hidden">
+		<table>
+			<caption>Card spending by merchant</caption>
+			<thead><tr><th>Merchant</th><th>Spent</th><th>Transactions</th></tr></thead>
+			<tbody>
+				{#each items as i (i.name)}
+					<tr><td>{i.name}</td><td>{money(i.spent)}</td><td>{count(i.swipes)}</td></tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
 {/if}
 
 <style>
@@ -189,13 +191,5 @@
 		white-space: nowrap;
 		pointer-events: none;
 		z-index: 2;
-	}
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
 	}
 </style>

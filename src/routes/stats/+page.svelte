@@ -72,12 +72,15 @@
 
 <h2>Where the money comes from and goes</h2>
 <FlowChart
-	inflows={data.incoming.map((t) => ({ type: t.type, cents: t.total, count: t.n }))}
-	outflows={data.outgoing.map((t) => ({ type: t.type, cents: t.total, count: t.n }))}
+	inflows={data.flows.in}
+	outflows={data.flows.out}
 	center="Public organizations"
 	href={(type) => search(filterToken('type', type))}
 />
-<p class="muted small note">Bank deposits and transfers between organizations are left out, so less comes in than goes out.</p>
+<p class="muted small note">
+	Leaves out transfers between public organizations and moves between HCB's own bank accounts. What comes in minus what goes
+	out is about what organizations hold now.
+</p>
 
 <div class="cols">
 	<section>

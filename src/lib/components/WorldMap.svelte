@@ -75,15 +75,17 @@
 		</div>
 	{/if}
 </div>
-<table class="sr-only">
-	<caption>Organizations per country</caption>
-	<thead><tr><th>Country</th><th>Organizations</th><th>Raised</th></tr></thead>
-	<tbody>
-		{#each rows as r (r.code)}
-			<tr><td>{r.name}</td><td>{count(r.orgs)}</td><td>{money(r.raised)}</td></tr>
-		{/each}
-	</tbody>
-</table>
+<div class="visually-hidden">
+	<table>
+		<caption>Organizations per country</caption>
+		<thead><tr><th>Country</th><th>Organizations</th><th>Raised</th></tr></thead>
+		<tbody>
+			{#each rows as r (r.code)}
+				<tr><td>{r.name}</td><td>{count(r.orgs)}</td><td>{money(r.raised)}</td></tr>
+			{/each}
+		</tbody>
+	</table>
+</div>
 
 <style>
 	.map {
@@ -166,13 +168,5 @@
 		white-space: nowrap;
 		pointer-events: none;
 		z-index: 2;
-	}
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
 	}
 </style>

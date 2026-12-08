@@ -52,6 +52,16 @@ export async function flows(scope: Fragment): Promise<{ in: Flow[]; out: Flow[] 
 	return { in: pick('in'), out: pick('out') };
 }
 
+/**
+ * Every public organization at once, without the money that only moves around: transfers between two public
+ * organizations (each one is in and out once) and HCB Sweeps, HCB moving money between its own bank accounts.
+ * What's left in minus out comes close to what the organizations hold.
+ */
+export const SITE_FLOWS = sql`
+	t.org_id in (select id from orgs where not stale and not coalesce(demo_mode, false) and slug <> 'hcb-sweeps')
+	and not (t.type = 'transfer' and t.counterparty_org_id is not null)
+`;
+
 export interface MerchantSpend {
 	name: string;
 	spent: number;
