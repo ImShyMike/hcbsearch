@@ -1,6 +1,7 @@
 <script lang="ts">
 	import UserLink from './UserLink.svelte';
 	import Avatar from './Avatar.svelte';
+	import Pager from './Pager.svelte';
 	import type { Snippet } from 'svelte';
 	import X from '@lucide/svelte/icons/x';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
@@ -220,11 +221,7 @@
 			</div>
 
 			{#if result.pages > 1}
-				<nav class="pager" aria-label="Pages">
-					{#if p.page > 1}<a href={href({ page: p.page - 1 })}>Previous</a>{/if}
-					<span>Page {p.page} of {count(result.pages)}</span>
-					{#if p.page < result.pages}<a href={href({ page: p.page + 1 })}>Next</a>{/if}
-				</nav>
+				<Pager page={p.page} pages={result.pages} href={(page) => href({ page })} />
 			{/if}
 		{:else}
 			<div class="empty">

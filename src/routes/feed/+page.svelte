@@ -1,5 +1,7 @@
 <script lang="ts">
 	import Meta from '#lib/components/Meta.svelte';
+	import ChevronsLeft from '@lucide/svelte/icons/chevrons-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import { ACTIVITY_GROUPS, type ActivityGroup } from '#lib/activity.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
@@ -36,6 +38,6 @@
 {/if}
 
 <nav class="pager" aria-label="Pages">
-	{#if data.paged}<a href={href(data.kind)}>Newest</a>{/if}
-	{#if data.next}<a href={href(data.kind, data.next)}>Older</a>{/if}
+	{#if data.paged}<a class="step" href={href(data.kind)} data-sveltekit-reset="false"><ChevronsLeft />Newest</a>{/if}
+	{#if data.next}<a class="step" href={href(data.kind, data.next)} data-sveltekit-reset="false" rel="next">Older<ChevronRight /></a>{/if}
 </nav>

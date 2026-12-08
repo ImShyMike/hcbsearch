@@ -402,10 +402,55 @@ td.date {
 
 .pager {
 	display: flex;
-	gap: 1.25rem;
+	align-items: center;
+	gap: 0.4rem;
 	justify-content: center;
 	margin: 1.5rem 0;
 	color: var(--muted);
+}
+.pager .step {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	padding: 0.35rem 0.7rem;
+	border: 1px solid var(--border-strong);
+	border-radius: 6px;
+	background: var(--surface);
+	color: var(--text);
+	font-size: var(--fs-sm);
+	text-decoration: none;
+}
+.pager a.step:hover {
+	border-color: var(--accent-ink);
+	background: var(--accent);
+	color: var(--on-accent);
+}
+.pager .off {
+	color: var(--muted);
+	opacity: 0.5;
+}
+.pager .at {
+	margin: 0 0.6rem;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+/* Phones: the arrows alone, so all four fit beside the page number. */
+@media (max-width: 600px) {
+	.pager .word {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.pager .step {
+		padding: 0.45rem 0.55rem;
+	}
+	.pager .at {
+		margin: 0 0.2rem;
+	}
 }
 
 .empty {

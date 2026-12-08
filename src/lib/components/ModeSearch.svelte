@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { ModeResult } from '#lib/server/modes.ts';
+	import Pager from './Pager.svelte';
 	import { SEARCH_MODES, modeHref } from '#lib/search/modes.ts';
 	import { categoryLabel, count, money, toneClass } from '#lib/format.ts';
 	import { isPlainText } from '#lib/search/query.ts';
@@ -101,11 +102,7 @@
 	</div>
 
 	{#if result.pages > 1}
-		<nav class="pager" aria-label="Pages">
-			{#if result.page > 1}<a href={modeHref(result.mode, result.q, result.page - 1)}>Previous</a>{/if}
-			<span>Page {result.page} of {count(result.pages)}</span>
-			{#if result.page < result.pages}<a href={modeHref(result.mode, result.q, result.page + 1)}>Next</a>{/if}
-		</nav>
+		<Pager page={result.page} pages={result.pages} href={(page) => modeHref(result.mode, result.q, page)} />
 	{/if}
 {:else}
 	<div class="empty">
