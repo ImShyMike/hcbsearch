@@ -383,13 +383,20 @@ const schedules: Schedule[] = [
 			const needed = sql`f.org_id not in ${pending}`;
 			const rows = await sql<{ id: string; charge: string | null }[]>`
 				select f.id, f.raw -> 'card_charge' ->> 'id' as charge from transactions f
-				-- Swipes from the feed since it was read with expand=card_charge already name their card.
-				where f.source = 'feed' and f.type = 'card_charge' and f.card_checked_at is null and f.card_id is null
-					and ${needed} and (${all} or ${unclear})
-				-- A grant's first looked-up swipe gives every other swipe on its card the grant.
-				order by (f.card_grant_id is not null and not exists (
+				where f.source = 'feed' and f.type = 'card_charge' and (
+					-- Swipes from the feed since it was read with expand=card_charge already name their card.
+					(f.card_checked_at is null and f.card_id is null and ${needed} and (${all} or ${unclear}))
+					-- Shown swipes still pending after a week: asked whether they settled, then every 3 days while
+					-- HCB says pending. Declined ones get hidden.
+					or (f.pending and not f.never_settled and not f.ledger_dup and f.date < now() - interval '7 days'
+						and f.raw -> 'card_charge' ->> 'id' is not null
+						and (f.charge_state is null or (f.charge_state = 'pending' and f.card_checked_at < now() - interval '3 days')))
+				)
+				-- Stuck pending swipes show up wrong, so they go first. A grant's first looked-up swipe gives
+				-- every other swipe on its card the grant.
+				order by (f.pending and f.date < now() - interval '7 days') desc, (f.card_grant_id is not null and not exists (
 					select 1 from card_grants g where g.id = f.card_grant_id and g.card_id is not null
-				)) desc, case when f.card_grant_id is null then ${unclear} end desc nulls last, f.date desc nulls last
+				)) desc, case when f.card_grant_id is null and f.card_id is null then ${unclear} end desc nulls last, f.date desc nulls last
 				limit ${early ? (all ? 260 : 40) : Number(process.env.FEED_CARD_LOOKUPS ?? 240)}
 			`;
 			let found = 0;
