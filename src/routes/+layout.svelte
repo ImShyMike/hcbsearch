@@ -32,7 +32,7 @@
 		{ href: '/', label: 'Home', phone: true },
 		{ href: '/feed', label: 'Feed' },
 		{ href: '/merchants', label: 'Merchants' },
-		{ href: '/graph', label: 'Graph' },
+		{ href: '/transfers', label: 'Transfers' },
 		{ href: '/rankings', label: 'Rankings' },
 		{ href: '/stats', label: 'Stats' }
 	];
@@ -85,7 +85,7 @@
 {#if data.stale.length}
 	<p class="stale"><TriangleAlert />{data.stale.join(' and ')} may be out of date. <a href="/status">Status</a></p>
 {/if}
-<main id="content" class:wide={page.url.pathname === '/graph'}>
+<main id="content" class:wide={page.url.pathname === '/transfers'}>
 	{@render children()}
 </main>
 <footer class="site">

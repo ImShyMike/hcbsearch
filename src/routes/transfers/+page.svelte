@@ -294,11 +294,11 @@
 	});
 </script>
 
-<Meta title="Money between orgs" description="Money that moved between organizations on HCB." />
+<Meta title="Transfers between orgs" description="Money that moved between organizations on HCB." />
 
 <div class="layout">
 	<aside>
-		<h1>Money between orgs</h1>
+		<h1>Transfers between orgs</h1>
 		<p class="muted">
 			{count(nodes.length)} orgs that sent or got money from another org, over {count(transfers)} transfers. Bigger dots are orgs that
 			moved more money.

@@ -117,7 +117,7 @@ export const PAGE_ICONS: Record<string, Icon> = {
 	'/': Search,
 	'/feed': Activity,
 	'/merchants': Store,
-	'/graph': Network,
+	'/transfers': Network,
 	'/rankings': ListOrdered,
 	'/stats': ChartColumn,
 	'/status': HeartPulse
