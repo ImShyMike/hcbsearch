@@ -145,7 +145,11 @@ export async function startRequestLog() {
 	};
 	const timer = setInterval(() => flush().catch((err) => console.warn(`request log: ${err}`)), 5000);
 	timer.unref();
-	return { seeded: stamps.length, flush };
+	const stop = async () => {
+		clearInterval(timer);
+		await flush();
+	};
+	return { seeded: stamps.length, flush, stop };
 }
 
 export class HttpError extends Error {

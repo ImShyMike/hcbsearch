@@ -105,6 +105,8 @@ async function noteOrgRefs(ids: string[], source: string) {
 
 let stopping = false;
 let running = false;
+/** Set while the worker runs: let go of the lock's connection, and write out the last request counts. */
+let release: (() => Promise<void>) | null = null;
 let needsLink = false;
 /** Jobs this process has claimed and not finished, so a stop can hand back exactly these. */
 const runningJobs = new Set<number>();
@@ -690,7 +692,13 @@ export async function startWorker({ waitForLock = false } = {}) {
 		insert into scheduler_state ${sql(schedules.map((s) => ({ name: s.name, every_ms: s.every })))}
 		on conflict (name) do update set every_ms = excluded.every_ms
 	`;
-	const { seeded } = await startRequestLog();
+	const requestLog = await startRequestLog();
+	const { seeded } = requestLog;
+	// The lock stays on its connection until the pool closes it, so a new worker can't start while this one runs.
+	release = async () => {
+		await requestLog.stop().catch((err) => log(`request log: ${err}`));
+		lock.release();
+	};
 	log(
 		`started: ${JOB_SLOTS} job slots, ${MAX_REQUESTS} requests per 5 minutes` +
 			(seeded ? `, ${seeded} recent requests carried over` : '')
@@ -723,6 +731,7 @@ export async function stopWorker() {
 		await sql`update jobs set started_at = null, attempts = greatest(attempts - 1, 0) where id in ${sql(jobs)} and started_at is not null`;
 	}
 	if (names.length) await sql`update scheduler_state set started_at = null where name in ${sql(names)}`;
+	await release?.();
 	if (running) log(`stopped${jobs.length || names.length ? `, handed back ${jobs.length} jobs and ${names.length} schedules` : ''}`);
 }
 
