@@ -19,8 +19,9 @@
 //                            never fetched; these jobs run last, when nothing else is queued
 //   feed txns     every 2m   turn transactions that only the activity feed shows (card grant
 //                            spending) into searchable rows; no requests
-//   feed cards    every 2m   look up which card each of those card charges used; waits for the
-//                            first passes, then fills in about 120 a minute
+//   feed cards    every 2m   look up which card each of those card charges used, for swipes read
+//                            before the feed was expanded (newer ones carry their card); waits
+//                            for the first passes, then fills in about 120 a minute
 //   link          every 2m   pair both sides of transfers, when something changed
 //   payments      every 5m   20 orgs' payments pages (HTML): check and PayPal recipients, "For"
 //                            text and statuses; refetched when the ledger shows a new payment
@@ -150,7 +151,7 @@ const schedules: Schedule[] = [
 			let reached = !cursor;
 			let page = 1;
 			for (; page <= HOT_MAX_PAGES; page++) {
-				const res = await getPage<ApiActivity>('/activities', { page, per_page: 50 });
+				const res = await getPage<ApiActivity>('/activities', { page, per_page: 50, expand: 'card_charge' });
 				txnIds.push(...(await upsertActivities(res.items)).txnIds);
 				if (page === 1 && res.total !== null) {
 					await sql`update scheduler_state set total = ${res.total} where name = 'activity-history'`;
@@ -380,12 +381,13 @@ const schedules: Schedule[] = [
 					and not exists (select 1 from card_grants where spending_fetched_at is null and balance_cents < amount_cents)
 					and not exists (select 1 from card_grants g where g.id = f.card_grant_id and g.card_id is not null)
 					and f.id = (
-						select min(x.id) from transactions x where x.card_grant_id = f.card_grant_id and x.card_checked_at is null
+						select min(x.id) from transactions x where x.card_grant_id = f.card_grant_id and x.card_checked_at is null and x.card_id is null
 					))
 			)`;
 			const rows = await sql<{ id: string; charge: string | null }[]>`
 				select f.id, f.raw -> 'card_charge' ->> 'id' as charge from transactions f
-				where f.source = 'feed' and f.type = 'card_charge' and f.card_checked_at is null
+				-- Swipes from the feed since it was read with expand=card_charge already name their card.
+				where f.source = 'feed' and f.type = 'card_charge' and f.card_checked_at is null and f.card_id is null
 					and ${needed} and (${all} or ${unclear})
 				-- A grant's first looked-up swipe gives every other swipe on its card the grant.
 				order by (f.card_grant_id is not null and not exists (
@@ -499,7 +501,7 @@ async function activitiesPage(
 	perPage: number
 ): Promise<{ items: ApiActivity[]; total: number | null; totalPages: number | null; skipped: number }> {
 	try {
-		return { ...(await getPage<ApiActivity>('/activities', { page, per_page: perPage })), skipped: 0 };
+		return { ...(await getPage<ApiActivity>('/activities', { page, per_page: perPage, expand: 'card_charge' })), skipped: 0 };
 	} catch (err) {
 		const unrenderable = (err instanceof HttpError && err.status < 500) || err instanceof SyntaxError;
 		if (!unrenderable) throw err;
