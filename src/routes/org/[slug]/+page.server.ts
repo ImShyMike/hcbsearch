@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.ts';
 import { activityFor, orgGrants, orgPayments, orgDonorCount, orgDonors, orgInvoices, orgRecords, orgSponsors } from '#lib/server/records.ts';
-import { readParams, search } from '#lib/server/search.ts';
+import { pageOf, readParams, search } from '#lib/server/search.ts';
 import { findOrg, orgCashflow, orgFamily, orgMembers, orgMonthlyDonors, orgTxnCount } from '#lib/server/orgs.ts';
 import type { PageServerLoad } from './$types';
 
@@ -12,10 +12,15 @@ export const load: PageServerLoad = async ({ params, url }) => {
 	if (!org) error(404, 'Organization not found');
 
 	const tab = ORG_TABS.find((t) => t === url.searchParams.get('tab')) ?? 'transactions';
+	// ?at=<txn> opens the page of the list that transaction is on, to highlight it there.
+	const query = readParams(url);
+	const at = tab === 'transactions' ? url.searchParams.get('at') : null;
+	const atPage = at && !url.searchParams.has('page') ? await pageOf(query, [sql`t.org_id = ${org.id}`], at) : null;
+	if (atPage) query.page = atPage;
 
 	const [members, result, records, grants, payments, activity, family, txns, periods, monthly, sponsors, invoices, donorCount, donors] = await Promise.all([
 		orgMembers(org.id),
-		tab === 'transactions' ? search(readParams(url), [sql`t.org_id = ${org.id}`]) : null,
+		tab === 'transactions' ? search(query, [sql`t.org_id = ${org.id}`]) : null,
 		orgRecords(org.id),
 		orgGrants(org.id),
 		orgPayments(org.id),
@@ -33,6 +38,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 	return {
 		org,
 		tab,
+		at,
 		txns,
 		monthly,
 		sponsors,

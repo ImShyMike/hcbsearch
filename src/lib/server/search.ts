@@ -221,17 +221,32 @@ export interface Facet {
 	cents: number;
 }
 
+function orderBy(params: SearchParams) {
+	const dir = params.dir === 'asc' ? sql`asc` : sql`desc`;
+	// HCB's date first, then the best time we have to break ties within a day.
+	return params.sort === 'date'
+		? sql`t.date ${dir} nulls last, t.occurred_at ${dir} nulls last, t.id`
+		: sql`${SORTS[params.sort]} ${dir} nulls last, t.date desc nulls last, t.occurred_at desc nulls last, t.id`;
+}
+
+/** The page of a search that a transaction is on, or null when the search leaves it out. */
+export async function pageOf(params: SearchParams, scope: Fragment[], id: string) {
+	const where = buildWhere(parseQuery(params.q), scope);
+	const [row] = await sql<{ n: number }[]>`
+		select n::int from (
+			select t.id, row_number() over (order by ${orderBy(params)}) as n
+			from transactions t join orgs o on o.id = t.org_id where ${where}
+		) x where x.id = ${id}
+	`;
+	return row ? Math.ceil(row.n / (params.size ?? PAGE_SIZE)) : null;
+}
+
 export async function search(params: SearchParams, scope: Fragment[] = []) {
 	const parsed = parseQuery(params.q);
 	const size = params.size ?? PAGE_SIZE;
 	const where = buildWhere(parsed, scope);
 	const from = sql`transactions t join orgs o on o.id = t.org_id`;
-	const dir = params.dir === 'asc' ? sql`asc` : sql`desc`;
-	// HCB's date first, then the best time we have to break ties within a day.
-	const order =
-		params.sort === 'date'
-			? sql`t.date ${dir} nulls last, t.occurred_at ${dir} nulls last, t.id`
-			: sql`${SORTS[params.sort]} ${dir} nulls last, t.date desc nulls last, t.occurred_at desc nulls last, t.id`;
+	const order = orderBy(params);
 
 	const [rows, [totals], byOrg, byType, byUser, byMonth] = await Promise.all([
 		sql<ResultRow[]>`

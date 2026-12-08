@@ -21,6 +21,7 @@
 		hide = [],
 		keep = {},
 		flip = false,
+		highlight = null,
 		before
 	}: {
 		result: SearchResult;
@@ -31,11 +32,17 @@
 		hide?: ('org' | 'user')[];
 		/** Totals from the other side of each transaction, for a page about the org at the other end. */
 		flip?: boolean;
+		/** A transaction to mark and scroll to, by id. */
+		highlight?: string | null;
 		/** Shown between the search box and the transactions. */
 		before?: Snippet;
 	} = $props();
 
 	const p = $derived(result.params);
+	// The #t- link scrolls there on load, but charts above can still change height after that.
+	$effect(() => {
+		if (highlight) document.getElementById(`t-${highlight}`)?.scrollIntoView({ block: 'center' });
+	});
 	const net = $derived(flip ? -result.totals.net : result.totals.net);
 	const moneyIn = $derived(flip ? Math.abs(result.totals.expense) : result.totals.income);
 	const moneyOut = $derived(flip ? result.totals.income : Math.abs(result.totals.expense));
@@ -185,7 +192,7 @@
 					<tbody>
 						{#each result.rows as r (r.id)}
 							{@const I = typeIcon(r.type)}
-							<tr class={txnClass(r)}>
+							<tr class={[txnClass(r), r.id === highlight && 'at']} id={r.id === highlight ? `t-${r.id}` : undefined}>
 								<td class="date">
 									{date(r.date)}
 									{#if sameDay(r)}<span class="time"><LocalTime at={r.occurred_at!} /></span>{/if}
@@ -431,5 +438,11 @@
 		.txns .user:empty {
 			display: none;
 		}
+	}
+	/* The transaction a link pointed at. The outline leaves its money-in or money-out tint alone. */
+	.txns tbody tr.at {
+		outline: 2px solid var(--accent-ink);
+		outline-offset: -2px;
+		scroll-margin-block: 30vh;
 	}
 </style>

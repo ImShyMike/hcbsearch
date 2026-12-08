@@ -142,7 +142,7 @@
 			{/if}
 		</section>
 	{/if}
-	<SearchView result={data.result} base="/org/{org.slug}" placeholder="Search {org.name}" hide={['org']} />
+	<SearchView result={data.result} base="/org/{org.slug}" placeholder="Search {org.name}" hide={['org']} highlight={data.at} />
 {:else if data.tab === 'grants'}
 	{#if data.grantTotal > data.grants.length}<p class="muted">The {count(data.grants.length)} newest of {count(data.grantTotal)}.</p>{/if}
 	<GrantTable rows={data.grants} />

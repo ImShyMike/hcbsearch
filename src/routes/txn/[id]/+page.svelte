@@ -93,6 +93,10 @@
 	<dd>
 		<a href="/org/{t.org_slug}">{t.org_name}</a>
 		{#if !t.org_listed}<span class="muted">(not listed publicly)</span>{/if}
+		<!-- Hidden rows aren't in the org's list, so there's nothing to show them among. -->
+		{#if !t.deleted_at && !t.ledger_dup && !t.never_settled}
+			<span class="muted">·</span> <a href="/org/{t.org_slug}?at={t.id}#t-{t.id}">Show in its transactions</a>
+		{/if}
 	</dd>
 
 	{#if t.user_id}
