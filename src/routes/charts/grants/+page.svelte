@@ -2,123 +2,56 @@
 	// Card grant money: which orgs gave it, what happened to it, and where the spent part went.
 	import ChartTabs from '#lib/components/ChartTabs.svelte';
 	import Meta from '#lib/components/Meta.svelte';
+	import Sankey, { type SankeyLink, type SankeyNode } from '#lib/components/Sankey.svelte';
 	import { count, merchantHref, money } from '#lib/format.ts';
-	import { shortMoney, tipAt } from '#lib/charts.ts';
 	import type { GrantOrg } from '#lib/server/charts.ts';
 
 	let { data } = $props();
 
-	type Side = 'org' | 'outcome' | 'merchant';
-	interface SNode {
-		id: string;
-		side: Side;
-		label: string;
-		value: number;
-		href?: string;
-		org?: GrantOrg;
-		y: number;
-		h: number;
-		/** Where the next link leaves from and arrives at. */
-		out: number;
-		in: number;
-	}
-	interface SLink {
-		from: SNode;
-		to: SNode;
-		value: number;
-		tone: 'spent' | 'back' | 'left';
-		y0: number;
-		y1: number;
-		h: number;
-	}
-
-	const W = 1100;
-	const H = 620;
-	const NODE = 12;
-	// Shops get more room between them, so every one has space for its name.
-	const GAP = { org: 6, outcome: 10, merchant: 14 };
-	const X = { org: 230, outcome: 540, merchant: 860 };
-
 	let only = $state<GrantOrg | null>(null);
-	let hover = $state<{ text: string; style: string } | null>(null);
-	let hot = $state<SNode | SLink | null>(null);
-
 	const shown = $derived(only ? [only] : data.orgs);
+	const pct = (v: number, of: number) => (of > 0 ? `${Math.round((v / of) * 100)}%` : '');
 
 	const chart = $derived.by(() => {
 		const orgs = shown;
-		const merchants = data.merchants;
 		const total = orgs.reduce((n, o) => n + o.given, 0);
-		const outcomes = [
-			{ id: 'spent', label: 'Spent', value: orgs.reduce((n, o) => n + o.spent, 0) },
-			{ id: 'back', label: 'Came back', value: orgs.reduce((n, o) => n + o.back, 0) },
-			{ id: 'left', label: 'Still on cards', value: orgs.reduce((n, o) => n + o.left, 0) }
-		];
-		const atTotals = merchants.map((_, i) => orgs.reduce((n, o) => n + o.at[i], 0));
-		const elsewhere = orgs.reduce((n, o) => n + o.at[merchants.length], 0);
-		const shops = [
-			...merchants.map((m, i) => ({ id: `m${i}`, label: m.name, value: atTotals[i], href: merchantHref(m.name) })).sort((a, b) => b.value - a.value),
-			{ id: 'elsewhere', label: 'Everywhere else', value: elsewhere }
+		const sum = (f: (o: GrantOrg) => number) => orgs.reduce((n, o) => n + f(o), 0);
+		const outcomes = (
+			[
+				{ id: 'spent', label: 'Spent', value: sum((o) => o.spent), tone: 'accent', strong: true },
+				{ id: 'back', label: 'Came back', value: sum((o) => o.back), tone: 'green', strong: true },
+				{ id: 'left', label: 'Still on cards', value: sum((o) => o.left), tone: 'gray', strong: true }
+			] satisfies SankeyNode[]
+		).filter((o) => o.value > 0) as SankeyNode[];
+		for (const o of outcomes) o.tip = `${o.label}: ${money(o.value)} (${pct(o.value, total)})`;
+		const shops: SankeyNode[] = [
+			...data.merchants
+				.map((m, i) => ({ id: `m${i}`, label: m.name, value: sum((o) => o.at[i]), href: merchantHref(m.name) }))
+				.sort((a, b) => b.value - a.value),
+			{ id: 'elsewhere', label: 'Everywhere else', value: sum((o) => o.at[data.merchants.length]) }
 		].filter((m) => m.value > 0);
-
-		const columns: [Side, { id: string; label: string; value: number; href?: string; org?: GrantOrg }[]][] = [
-			['org', orgs.map((o, i) => ({ id: `o${i}`, label: o.name, value: o.given, href: o.slug ? `/org/${o.slug}` : undefined, org: o }))],
-			['outcome', outcomes.filter((o) => o.value > 0)],
-			['merchant', shops]
-		];
-		// One scale for every column, from the one that needs the most room.
-		const scale = Math.min(...columns.map(([side, list]) => (H - GAP[side] * (list.length - 1)) / Math.max(1, list.reduce((n, i) => n + i.value, 0))));
-		const nodes = new Map<string, SNode>();
-		for (const [side, list] of columns) {
-			const height = list.reduce((n, i) => n + i.value * scale, 0) + GAP[side] * (list.length - 1);
-			let y = side === 'merchant' ? 0 : (H - height) / 2;
-			for (const i of list) {
-				const h = Math.max(1, i.value * scale);
-				nodes.set(i.id, { ...i, side, y, h, out: y, in: y });
-				y += h + GAP[side];
-			}
-		}
-		const links: SLink[] = [];
-		const link = (from: SNode | undefined, to: SNode | undefined, value: number, tone: SLink['tone']) => {
-			if (!from || !to || value <= 0) return;
-			const h = value * scale;
-			links.push({ from, to, value, tone, y0: from.out, y1: to.in, h });
-			from.out += h;
-			to.in += h;
-		};
+		const givers: SankeyNode[] = orgs.map((o, i) => ({
+			id: `o${i}`,
+			label: o.name,
+			value: o.given,
+			href: o.slug ? `/org/${o.slug}` : undefined,
+			pick: !!o.slug,
+			tip: `${o.name}: ${money(o.given)} over ${count(o.grants)} grants${o.slug ? '. Click to see only its money' : ''}`
+		}));
+		const links: SankeyLink[] = [];
 		orgs.forEach((o, i) => {
-			const node = nodes.get(`o${i}`);
-			link(node, nodes.get('spent'), o.spent, 'spent');
-			link(node, nodes.get('back'), o.back, 'back');
-			link(node, nodes.get('left'), o.left, 'left');
+			links.push({ from: `o${i}`, to: 'spent', value: o.spent, tone: 'accent', tip: `${o.name}: ${money(o.spent)} spent (${pct(o.spent, o.given)})` });
+			links.push({ from: `o${i}`, to: 'back', value: o.back, tone: 'green', tip: `${o.name}: ${money(o.back)} came back (${pct(o.back, o.given)})` });
+			links.push({ from: `o${i}`, to: 'left', value: o.left, tone: 'gray', tip: `${o.name}: ${money(o.left)} still on cards (${pct(o.left, o.given)})` });
 		});
-		for (const s of shops) link(nodes.get('spent'), nodes.get(s.id), s.value, 'spent');
-		return { nodes: [...nodes.values()], links, total, outcomes };
+		for (const s of shops) links.push({ from: 'spent', to: s.id, value: s.value, tone: 'accent', tip: `${money(s.value)} spent at ${s.label}` });
+		return { columns: [givers, outcomes, shops], links, total };
 	});
 
-	function band(l: SLink) {
-		const x0 = X[l.from.side] + NODE;
-		const x1 = X[l.to.side];
-		const m = (x0 + x1) / 2;
-		return `M${x0},${l.y0} C${m},${l.y0} ${m},${l.y1} ${x1},${l.y1} L${x1},${l.y1 + l.h} C${m},${l.y1 + l.h} ${m},${l.y0 + l.h} ${x0},${l.y0 + l.h} Z`;
+	function pick(id: string) {
+		const o = shown[Number(id.slice(1))];
+		only = only ? null : o;
 	}
-
-	const touches = (l: SLink, n: SNode) => l.from === n || l.to === n;
-	function dim(l: SLink) {
-		if (!hot) return false;
-		return 'side' in hot ? !touches(l, hot) : hot !== l;
-	}
-
-	function show(e: PointerEvent, text: string, target: SNode | SLink) {
-		const box = (e.currentTarget as SVGElement).ownerSVGElement!.parentElement!.getBoundingClientRect();
-		hover = { text, style: tipAt(e.clientX - box.left, e.clientY - box.top, box) };
-		hot = target;
-	}
-	function hide() {
-		hover = null;
-		hot = null;
-	}
-	const pct = (v: number, of: number) => (of > 0 ? `${Math.round((v / of) * 100)}%` : '');
 </script>
 
 <Meta title="Where card grant money ends up" description="Card grant money on HCB: who gave it, what happened to it, and the shops it was spent at." />
@@ -134,56 +67,10 @@
 	{/if}
 </p>
 
-<div class="scroll">
-	<svg viewBox="-4 -4 {W + 8} {H + 8}" role="img" aria-label="Card grant money from orgs, to what happened to it, to the shops it was spent at">
-		<g class="links">
-			{#each chart.links as l, i (i)}
-				<path
-					d={band(l)}
-					class={l.tone}
-					class:dim={dim(l)}
-					role="presentation"
-					onpointermove={(e) =>
-						show(
-							e,
-							l.to.side === 'merchant'
-								? `${money(l.value)} spent at ${l.to.label}`
-								: `${l.from.label}: ${money(l.value)} ${l.tone === 'spent' ? 'spent' : l.tone === 'back' ? 'came back' : 'still on cards'} (${pct(l.value, l.from.value)})`,
-							l
-						)}
-					onpointerleave={hide}
-				/>
-			{/each}
-		</g>
-		{#each chart.nodes as n (n.id)}
-			<rect
-				x={X[n.side]}
-				y={n.y}
-				width={NODE}
-				height={n.h}
-				class="node {n.side}"
-				class:spent={n.id === 'spent'}
-				class:back={n.id === 'back'}
-				class:left={n.id === 'left'}
-				role="presentation"
-				onpointermove={(e) => show(e, `${n.label}: ${money(n.value)}${n.side === 'outcome' ? ` (${pct(n.value, chart.total)})` : ''}`, n)}
-				onpointerleave={hide}
-				onclick={() => n.side === 'org' && n.org && n.org.slug !== null && (only = only ? null : n.org)}
-			/>
-			{#if n.h >= 9 || n.side !== 'org'}
-				{@const right = n.side !== 'org'}
-				<text x={right ? X[n.side] + NODE + 6 : X[n.side] - 6} y={n.y + n.h / 2} text-anchor={right ? 'start' : 'end'} class:big={n.side === 'outcome'}>
-					{#if n.href}<a href={n.href}>{n.label}</a>{:else}{n.label}{/if}
-					<tspan class="v">{shortMoney(n.value)}</tspan>
-				</text>
-			{/if}
-		{/each}
-	</svg>
-	{#if hover}<p class="tip" style={hover.style}>{hover.text}</p>{/if}
-</div>
+<Sankey columns={chart.columns} links={chart.links} onpick={pick} label="Card grant money from orgs, to what happened to it, to the shops it was spent at" />
 
 <p class="muted key">
-	<span class="sw spent"></span>Spent <span class="sw back"></span>Came back to the org (returned, canceled or expired) <span class="sw left"></span>Still on
+	<span class="sw accent"></span>Spent <span class="sw green"></span>Came back to the org (returned, canceled or expired) <span class="sw gray"></span>Still on
 	the cards. Shops come from each grant's spending list; an org's share at each shop is scaled to what its grants spent.
 </p>
 
@@ -224,79 +111,10 @@
 		color: var(--accent-ink);
 		text-decoration: underline;
 	}
-	.scroll {
-		position: relative;
-		overflow-x: auto;
-	}
-	svg {
-		display: block;
-		width: 100%;
-		min-width: 760px;
-		height: auto;
-		font-size: 12px;
-	}
-	.links path {
-		opacity: 0.5;
-		transition: opacity 0.12s;
-	}
-	.links path.dim {
-		opacity: 0.12;
-	}
-	path.spent,
-	rect.spent,
-	.sw.spent {
-		fill: var(--accent);
-		background: var(--accent);
-	}
-	path.back,
-	rect.back,
-	.sw.back {
-		fill: var(--green);
-		background: var(--green);
-	}
-	path.left,
-	rect.left,
-	.sw.left {
-		fill: var(--graph-node);
-		background: var(--graph-node);
-	}
-	rect.node {
-		fill: var(--accent-ink);
-		rx: 2px;
-	}
-	rect.org {
-		cursor: pointer;
-	}
-	text {
-		fill: var(--text);
-		dominant-baseline: middle;
-	}
-	text.big {
-		font-weight: 600;
-		font-size: 13px;
-	}
-	text a {
-		fill: var(--accent-ink);
-	}
-	.v {
-		fill: var(--muted);
-		font-weight: 400;
-		font-variant-numeric: tabular-nums;
-	}
-	.tip {
-		position: absolute;
-		margin: 0;
-		font-size: 0.85rem;
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: 6px;
-		padding: 0.25rem 0.55rem;
-		pointer-events: none;
-		white-space: nowrap;
-	}
 	.key {
 		margin: 0.75rem 0;
 		line-height: 1.7;
+		max-width: 860px;
 	}
 	.sw {
 		display: inline-block;
@@ -308,6 +126,15 @@
 	}
 	.sw:first-child {
 		margin-left: 0;
+	}
+	.sw.accent {
+		background: var(--accent);
+	}
+	.sw.green {
+		background: var(--green);
+	}
+	.sw.gray {
+		background: var(--graph-node);
 	}
 	details {
 		margin-top: 1rem;
