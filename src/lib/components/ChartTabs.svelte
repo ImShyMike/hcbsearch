@@ -6,7 +6,6 @@
 	const CHARTS = [
 		{ href: '/transfers', label: 'Transfers' },
 		{ href: '/charts/people', label: 'People' },
-		{ href: '/charts/person', label: 'Follow a person' },
 		{ href: '/charts/grants', label: 'Grant money' }
 	];
 	const tabs = $derived(CHARTS.map((c) => ({ ...c, current: page.url.pathname === c.href })));

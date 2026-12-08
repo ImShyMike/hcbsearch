@@ -1,0 +1,97 @@
+<script lang="ts">
+	// One person's money: from the orgs it came out of, by how it moved, to who or what got it.
+	import Sankey, { type SankeyLink, type SankeyNode, type Tone } from '#lib/components/Sankey.svelte';
+	import { count, merchantHref, money } from '#lib/format.ts';
+	import type { MoveKind, PersonMove } from '#lib/server/charts.ts';
+
+	let {
+		moves: everything,
+		org = $bindable(null)
+	}: {
+		moves: PersonMove[];
+		/** Only this org's money (an org id), or all of it. */
+		org?: string | null;
+	} = $props();
+
+	const KINDS: Record<MoveKind, { label: string; tone: Tone }> = {
+		card: { label: 'Card transactions', tone: 'accent' },
+		grant: { label: 'Grants given', tone: 'accent' },
+		payment: { label: 'Payments sent', tone: 'ink' },
+		reimbursed: { label: 'Paid back', tone: 'green' },
+		transfer: { label: 'Transfers', tone: 'gray' }
+	};
+	const ORGS = 10;
+	const TARGETS = 16;
+
+	const moves = $derived(everything.filter((m) => !org || m.org_id === org));
+
+	const chart = $derived.by(() => {
+		const sumBy = <K,>(key: (m: PersonMove) => K) => {
+			const map = new Map<K, number>();
+			for (const m of moves) map.set(key(m), (map.get(key(m)) ?? 0) + m.amount);
+			return [...map].sort((a, b) => b[1] - a[1]);
+		};
+		const orgs = sumBy((m) => m.org_id);
+		const topOrgs = new Set(orgs.slice(0, ORGS).map(([id]) => id));
+		const orgOf = (m: PersonMove) => (topOrgs.has(m.org_id) ? m.org_id : 'other-orgs');
+		const targets = sumBy((m) => `${m.kind}|${m.target}`);
+		const topTargets = new Set(targets.slice(0, TARGETS).map(([k]) => k));
+		const targetOf = (m: PersonMove) => (topTargets.has(`${m.kind}|${m.target}`) ? `t|${m.kind}|${m.target}` : 'other-targets');
+
+		const name = new Map(moves.map((m) => [m.org_id, { name: m.org_name ?? 'An org that isn’t public', slug: m.org_slug }]));
+		const orgNodes: SankeyNode[] = orgs.slice(0, ORGS).map(([id, v]) => ({
+			id,
+			label: name.get(id)!.name,
+			value: v,
+			href: name.get(id)!.slug ? `/org/${name.get(id)!.slug}` : undefined,
+			pick: true,
+			tip: `${name.get(id)!.name}: ${money(v)}. Click to see only this org`
+		}));
+		const rest = orgs.slice(ORGS).reduce((n, [, v]) => n + v, 0);
+		if (rest > 0) orgNodes.push({ id: 'other-orgs', label: `${count(orgs.length - ORGS)} more orgs`, value: rest });
+
+		const kindNodes: SankeyNode[] = sumBy((m) => m.kind).map(([k, v]) => ({ id: k, label: KINDS[k].label, value: v, tone: KINDS[k].tone, strong: true }));
+
+		const targetNodes: SankeyNode[] = targets.slice(0, TARGETS).map(([key, v]) => {
+			const [kind, target] = key.split(/\|(.*)/s) as [MoveKind, string];
+			return {
+				id: `t|${key}`,
+				label: target,
+				value: v,
+				href: kind === 'card' ? merchantHref(target) : undefined,
+				tip: `${target}: ${money(v)} (${KINDS[kind].label.toLowerCase()})`
+			};
+		});
+		const restT = targets.slice(TARGETS).reduce((n, [, v]) => n + v, 0);
+		if (restT > 0) targetNodes.push({ id: 'other-targets', label: 'Everyone else', value: restT });
+
+		const links = new Map<string, SankeyLink>();
+		const add = (from: string, to: string, m: PersonMove, tip: string) => {
+			const key = `${from}>${to}`;
+			const l = links.get(key) ?? { from, to, value: 0, tone: KINDS[m.kind].tone, tip };
+			l.value += m.amount;
+			links.set(key, l);
+		};
+		for (const m of moves) {
+			const o = orgOf(m);
+			add(o, m.kind, m, `${o === 'other-orgs' ? 'More orgs' : (m.org_name ?? 'An org')}: ${KINDS[m.kind].label.toLowerCase()}`);
+			add(m.kind, targetOf(m), m, `${KINDS[m.kind].label}: ${targetOf(m) === 'other-targets' ? 'everyone else' : m.target}`);
+		}
+		const list = [...links.values()];
+		for (const l of list) l.tip = `${l.tip}, ${money(l.value)}`;
+		return { columns: [orgNodes, kindNodes, targetNodes], links: list };
+	});
+</script>
+
+{#if moves.length}
+	<Sankey columns={chart.columns} links={chart.links} onpick={(id) => (org = org ? null : id)} label="Money this person moved, from orgs, by kind, to who got it" />
+{:else}
+	<p class="muted">No money moved by them{org ? ' on this team' : ''}.</p>
+{/if}
+
+<style>
+	.muted {
+		color: var(--muted);
+		font-size: 0.85rem;
+	}
+</style>

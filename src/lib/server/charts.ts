@@ -28,11 +28,12 @@ export interface TeamOrg {
  * The page links organizations that share people, and leaves out people on too many teams.
  */
 export const peopleNetwork = every(10 * 60_000, async () => {
-	const rows = await sql<{ teams: string[] }[]>`
+	const rows = await sql<{ id: string; name: string | null; teams: string[] }[]>`
 		with m as (
 			select m.user_id, m.org_id from org_members m join orgs o on o.id = m.org_id where ${LIVE}
 		)
-		select array_agg(org_id order by org_id) as teams from m group by user_id having count(*) > 1
+		select m.user_id as id, u.full_name as name, array_agg(m.org_id order by m.org_id) as teams
+		from m left join users u on u.id = m.user_id group by m.user_id, u.full_name having count(*) > 1
 	`;
 	const ids = [...new Set(rows.flatMap((r) => r.teams))];
 	const orgs = await sql<(TeamOrg & { id: string })[]>`
@@ -42,7 +43,9 @@ export const peopleNetwork = every(10 * 60_000, async () => {
 	const at = new Map(orgs.map((o, i) => [o.id, i]));
 	return {
 		orgs: orgs.map(({ slug, name, team }) => ({ slug, name, team })),
-		people: rows.map((r) => r.teams.map((id) => at.get(id)!))
+		people: rows.map((r) => r.teams.map((id) => at.get(id)!)),
+		/** Who each entry of `people` is. */
+		who: rows.map((r) => ({ id: r.id, name: r.name ?? 'No name' }))
 	};
 });
 
@@ -142,7 +145,7 @@ export interface PersonMove {
  * Refunds and other money in aren't counted; the flags show them.
  */
 export async function personMoney(userId: string) {
-	const [moves, flags, grantsIn] = await Promise.all([
+	const [moves, flags, grantsIn, teams] = await Promise.all([
 		sql<PersonMove[]>`
 			with mine as (
 				select t.org_id, t.amount_cents, t.type,
@@ -207,7 +210,11 @@ export async function personMoney(userId: string) {
 		`,
 		sql<{ n: number; given: number }[]>`
 			select count(*)::int as n, coalesce(sum(amount_cents), 0)::float8 as given from card_grants where user_id = ${userId}
+		`,
+		sql<{ id: string; slug: string; name: string }[]>`
+			select o.id, o.slug, o.name from org_members m join orgs o on o.id = m.org_id
+			where m.user_id = ${userId} and not o.stale order by o.name
 		`
 	]);
-	return { moves: [...moves], flags: flags[0], grantsIn: grantsIn[0] };
+	return { moves: [...moves], flags: flags[0], grantsIn: grantsIn[0], teams: [...teams] };
 }

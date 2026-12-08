@@ -1,12 +1,16 @@
 <script lang="ts">
-	// Organizations linked by the people on both their teams.
+	// Organizations linked by the people on both their teams, and where one person's money went.
+	import { goto } from '$app/navigation';
+	import Avatar from '#lib/components/Avatar.svelte';
 	import ChartTabs from '#lib/components/ChartTabs.svelte';
 	import Meta from '#lib/components/Meta.svelte';
+	import PeopleFind from '#lib/components/PeopleFind.svelte';
+	import PersonFlow from '#lib/components/PersonFlow.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type Simulation, type SimulationNodeDatum } from 'd3-force';
 	import { select } from 'd3-selection';
 	import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from 'd3-zoom';
-	import { count } from '#lib/format.ts';
+	import { count, money } from '#lib/format.ts';
 	import { isDark } from '#lib/theme.svelte.ts';
 
 	let { data } = $props();
@@ -14,7 +18,7 @@
 	type Node = SimulationNodeDatum & { i: number; slug: string; name: string; team: number; shared: number; r: number };
 	type Link = { source: Node; target: Node; people: number };
 
-	const { orgs, people } = untrack(() => data);
+	const { orgs, people, who } = untrack(() => data);
 	const all: Node[] = orgs.map((o, i) => ({ ...o, i, shared: 0, r: 2 }));
 	const biggestTeam = Math.max(...people.map((p) => p.length));
 
@@ -69,7 +73,6 @@
 
 	let selected = $state.raw<Node | null>(null);
 	let hovered = $state.raw<Node | null>(null);
-	let query = $state('');
 	let settling = $state(true);
 	const partners = $derived(selected ? (byNode.get(selected) ?? []) : []);
 	const lit = $derived(new Set(partners.map((p) => p.node)));
@@ -78,6 +81,72 @@
 	const biggest = $derived(ranked.slice(0, 12));
 	const rank = () => (ranked = [...nodes].sort((a, b) => b.shared - a.shared));
 	rank();
+
+	// The selected org's people who are on other teams too.
+	const linkers = $derived.by(() => {
+		if (!selected) return [];
+		const list: { id: string; name: string; teams: number }[] = [];
+		people.forEach((teams, p) => {
+			if (teams.length <= maxTeams && teams.includes(selected!.i)) list.push({ ...who[p], teams: teams.length });
+		});
+		return list.sort((a, b) => b.teams - a.teams || a.name.localeCompare(b.name));
+	});
+
+	// A person picked in the search: their orgs light up here, and their money shows under the network.
+	const person = $derived(data.user && data.money ? { user: data.user, money: data.money } : null);
+	const idOf = $derived(
+		new Map([
+			...(data.money?.teams ?? []).map((t) => [t.slug, t.id] as const),
+			...(data.money?.moves ?? []).flatMap((m) => (m.org_slug ? [[m.org_slug, m.org_id] as const] : []))
+		])
+	);
+	let theirs = $state.raw(new Set<Node>());
+	/** Only this org's money in the flow chart (an org id). */
+	let flowOrg = $state<string | null>(null);
+	const markTheirs = () => (theirs = new Set(nodes.filter((n) => idOf.has(n.slug))));
+	// Their teams, the ones they moved the most money out of first.
+	const teams = $derived.by(() => {
+		if (!person) return [];
+		const out = new Map<string, number>();
+		for (const m of person.money.moves) out.set(m.org_id, (out.get(m.org_id) ?? 0) + m.amount);
+		return person.money.teams.map((t) => ({ ...t, out: out.get(t.id) ?? 0 })).sort((a, b) => b.out - a.out || a.name.localeCompare(b.name));
+	});
+	let allTeams = $state(false);
+	const moved = $derived(person ? person.money.moves.reduce((n, m) => n + m.amount, 0) : 0);
+	const movedFrom = $derived(person ? new Set(person.money.moves.map((m) => m.org_id)).size : 0);
+	let ready = false;
+	$effect(() => {
+		void idOf;
+		untrack(() => {
+			markTheirs();
+			flowOrg = null;
+			allTeams = false;
+			if (data.user) selected = null;
+			touched = false;
+			if (ready) fit();
+			draw();
+		});
+	});
+	$effect(() => {
+		void flowOrg;
+		draw();
+	});
+
+	const goPerson = (id: string) => goto(`/charts/people?u=${encodeURIComponent(id)}`, { reset: false });
+	const leavePerson = () => goto('/charts/people', { reset: false });
+
+	const flags = $derived.by(() => {
+		if (!person) return [];
+		const f = person.money.flags;
+		const q = (s: string) => `/?q=${encodeURIComponent(`user:${person.user.id} ${s}`)}`;
+		return [
+			{ label: 'Card transactions missing a receipt', n: f.missing, amount: f.missing_amount, href: q('is:missing-receipt') },
+			{ label: 'Card grants they gave to themselves', n: f.self_grants, amount: f.self_grant_amount },
+			{ label: 'Payments to a payee with their name', n: f.self_pay, amount: f.self_pay_amount },
+			{ label: 'Declined card transactions', n: f.declined, amount: f.declined_amount, href: q('is:never-settled') },
+			{ label: 'Card refunds', n: f.refunds, amount: f.refund_amount, href: q('type:card_charge is:income') }
+		];
+	});
 
 	let wrap: HTMLDivElement;
 	let canvas: HTMLCanvasElement;
@@ -121,6 +190,7 @@
 	}
 
 	function paint() {
+		if (!ctx) return;
 		const dpr = devicePixelRatio || 1;
 		const k = transform.k;
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -142,11 +212,24 @@
 				ctx.lineTo(l.target.x!, l.target.y!);
 			}
 			ctx.strokeStyle = colors.edge;
-			ctx.globalAlpha = selected ? 0.04 : 0.14;
+			ctx.globalAlpha = selected || person ? 0.04 : 0.14;
 			ctx.lineWidth = w / k;
 			ctx.stroke();
 		}
 		ctx.globalAlpha = 1;
+		if (person) {
+			ctx.beginPath();
+			for (const l of links) {
+				if (!theirs.has(l.source) || !theirs.has(l.target)) continue;
+				ctx.moveTo(l.source.x!, l.source.y!);
+				ctx.lineTo(l.target.x!, l.target.y!);
+			}
+			ctx.strokeStyle = colors.ink;
+			ctx.globalAlpha = 0.5;
+			ctx.lineWidth = 1.5 / k;
+			ctx.stroke();
+			ctx.globalAlpha = 1;
+		}
 		if (selected) {
 			for (const p of partners) {
 				ctx.beginPath();
@@ -161,12 +244,12 @@
 		}
 
 		for (const n of nodes) {
-			const on = n === selected || lit.has(n);
+			const on = person ? theirs.has(n) : n === selected || lit.has(n);
 			ctx.beginPath();
 			ctx.arc(n.x!, n.y!, n.r, 0, Math.PI * 2);
-			ctx.fillStyle = on ? colors.lit : selected ? colors.nodeDim : colors.node;
+			ctx.fillStyle = on ? colors.lit : selected || person ? colors.nodeDim : colors.node;
 			ctx.fill();
-			if (n === selected || n === hovered) {
+			if (n === selected || n === hovered || (flowOrg && idOf.get(n.slug) === flowOrg)) {
 				ctx.lineWidth = 2 / k;
 				ctx.strokeStyle = colors.ring;
 				ctx.stroke();
@@ -178,7 +261,11 @@
 		ctx.textBaseline = 'top';
 		ctx.lineJoin = 'round';
 		for (const n of nodes) {
-			const show = selected ? n === selected || n === hovered || named.has(n) : n === hovered || n.r * k >= 9;
+			const show = person
+				? theirs.has(n) || n === hovered
+				: selected
+					? n === selected || n === hovered || named.has(n)
+					: n === hovered || n.r * k >= 9;
 			if (!show) continue;
 			const y = n.y! + n.r + 3 / k;
 			ctx.lineWidth = 3 / k;
@@ -186,7 +273,7 @@
 			ctx.globalAlpha = 0.9;
 			ctx.strokeText(n.name, n.x!, y);
 			ctx.globalAlpha = 1;
-			ctx.fillStyle = n === selected || lit.has(n) ? colors.ink : colors.label;
+			ctx.fillStyle = (person ? theirs.has(n) : n === selected || lit.has(n)) ? colors.ink : colors.label;
 			ctx.fillText(n.name, n.x!, y);
 		}
 	}
@@ -202,20 +289,29 @@
 		draw();
 	}
 
+	/** Zooms to the picked person's orgs, or to everything. */
 	function fit() {
-		if (!nodes.length) return;
+		const list = person && theirs.size ? [...theirs] : nodes;
+		if (!list.length) return;
 		let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-		for (const n of nodes) {
+		for (const n of list) {
 			x0 = Math.min(x0, n.x! - n.r);
 			y0 = Math.min(y0, n.y! - n.r);
 			x1 = Math.max(x1, n.x! + n.r);
 			y1 = Math.max(y1, n.y! + n.r);
 		}
-		const k = 0.92 * Math.min(width / (x1 - x0), height / (y1 - y0));
+		const k = Math.min(3, 0.92 * Math.min(width / Math.max(120, x1 - x0), height / Math.max(120, y1 - y0)));
 		select(canvas).call(zoomer.transform, zoomIdentity.translate(width / 2, height / 2).scale(k).translate(-(x0 + x1) / 2, -(y0 + y1) / 2));
 	}
 
 	function choose(n: Node | null, center = false) {
+		// With a person picked, their orgs pick which money the flow chart shows.
+		if (person && (!n || theirs.has(n))) {
+			const id = n ? (idOf.get(n.slug) ?? null) : null;
+			flowOrg = flowOrg === id ? null : id;
+			return;
+		}
+		if (person) leavePerson();
 		selected = n;
 		if (n && center) {
 			const k = Math.max(transform.k, 1.2);
@@ -230,14 +326,6 @@
 		const n = sim.find(x, y, 30);
 		if (!n) return null;
 		return Math.hypot(n.x! - x, n.y! - y) <= n.r + 4 / transform.k ? n : null;
-	}
-
-	function onSearch(e: Event) {
-		e.preventDefault();
-		const q = query.trim().toLowerCase();
-		if (!q) return;
-		const n = nodes.find((n) => n.name.toLowerCase() === q) ?? nodes.filter((n) => n.name.toLowerCase().includes(q)).sort((a, b) => b.shared - a.shared)[0];
-		if (n) choose(n, true);
 	}
 
 	function start() {
@@ -268,6 +356,7 @@
 		rebuildTimer = window.setTimeout(() => {
 			build(maxTeams, minPeople);
 			rank();
+			markTheirs();
 			if (selected && !nodes.includes(selected)) selected = null;
 			start();
 		}, 200);
@@ -293,6 +382,7 @@
 			});
 		select(canvas).call(zoomer);
 		still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		ready = true;
 		start();
 		return () => {
 			sim.stop();
@@ -303,16 +393,98 @@
 	});
 </script>
 
-<Meta title="People across orgs" description="Organizations on HCB linked by the people on both their teams." />
+<Meta
+	title={person ? `${person.user.full_name ?? 'Someone'}'s money` : 'People across orgs'}
+	description="Organizations on HCB linked by the people on both their teams, and where one person's money went."
+	index={!data.user}
+/>
 
 <ChartTabs />
 <div class="layout">
 	<aside>
 		<h1>People across orgs</h1>
-		<p class="muted">
-			{count(shown.orgs)} orgs linked by {count(shown.people)} people who are on more than one of their teams. Bigger dots have more of these
-			people.
-		</p>
+		<PeopleFind orgs={ranked} onorg={(i) => choose(all[i], true)} onperson={goPerson} />
+
+		{#if person}
+			<h2 class="who">
+				<a href="/user/{person.user.id}"><Avatar src={person.user.photo} name={person.user.full_name ?? ''} kind="user" size={26} label={person.user.full_name ?? 'No name'} /></a>
+			</h2>
+			<p class="muted">
+				Moved {money(moved)} out of {count(movedFrom)} {movedFrom === 1 ? 'org' : 'orgs'}{#if person.money.grantsIn.n}, and got {count(person.money.grantsIn.n)}
+					card grants worth {money(person.money.grantsIn.given)}{/if}.
+				<a href="#money">Where it went</a>
+			</p>
+			<h3>On {count(teams.length)} {teams.length === 1 ? 'team' : 'teams'}</h3>
+			<ol class="list">
+				{#each allTeams ? teams : teams.slice(0, 10) as t (t.id)}
+					<li>
+						<button type="button" class:on={flowOrg === t.id} onclick={() => (flowOrg = flowOrg === t.id ? null : t.id)}>{t.name}</button>
+						<span class="n">{t.out ? money(t.out) : 'nothing'}</span>
+					</li>
+				{/each}
+			</ol>
+			{#if teams.length > 10}
+				<button type="button" class="link small" onclick={() => (allTeams = !allTeams)}>{allTeams ? 'Show fewer' : `Show all ${teams.length}`}</button>
+			{/if}
+			<p class="muted">Click one of their orgs, here or in the network, to see only its money.</p>
+			<h3>Worth a look</h3>
+			<table class="flags">
+				<tbody>
+					{#each flags as f (f.label)}
+						<tr class:zero={!f.n}>
+							<td>{#if f.href && f.n}<a href={f.href}>{f.label}</a>{:else}{f.label}{/if}</td>
+							<td class="num">{count(f.n)}</td>
+							<td class="num">{money(f.amount)}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+			<button type="button" class="clear" onclick={leavePerson}>Clear</button>
+		{:else}
+			{#if selected}
+				<h2><a href="/org/{selected.slug}">{selected.name}</a></h2>
+				<p class="muted">
+					{count(selected.shared)} of its {count(selected.team)} team members are on other teams too, linking it to {count(partners.length)} orgs.
+				</p>
+				<h3>Linked orgs</h3>
+				<ol class="list">
+					{#each partners.slice(0, 20) as p (p.node.i)}
+						<li>
+							<button type="button" onclick={() => choose(p.node, true)}>{p.node.name}</button>
+							<span class="n">{count(p.people)} {p.people === 1 ? 'person' : 'people'}</span>
+						</li>
+					{/each}
+				</ol>
+				{#if partners.length > 20}<p class="muted">and {count(partners.length - 20)} more</p>{/if}
+				<h3>People linking it</h3>
+				<ol class="list">
+					{#each linkers.slice(0, 30) as p (p.id)}
+						<li>
+							<button type="button" onclick={() => goPerson(p.id)}>{p.name}</button>
+							<span class="n">{count(p.teams)} teams</span>
+						</li>
+					{/each}
+				</ol>
+				{#if linkers.length > 30}<p class="muted">and {count(linkers.length - 30)} more</p>{/if}
+				<p class="muted">Click a person to see where their money went.</p>
+				<button type="button" class="clear" onclick={() => choose(null)}>Clear</button>
+			{:else}
+				<p class="muted">
+					{count(shown.orgs)} orgs linked by {count(shown.people)} people who are on more than one of their teams. Bigger dots have more of these
+					people. Find a person to see their orgs and where their money went.
+				</p>
+				<h2>Most people shared</h2>
+				<ol class="list">
+					{#each biggest as n (n.i)}
+						<li>
+							<button type="button" onclick={() => choose(n, true)}>{n.name}</button>
+							<span class="n">{count(n.shared)}</span>
+						</li>
+					{/each}
+				</ol>
+			{/if}
+		{/if}
+
 		<label class="limit">
 			<span>Leave out people on more than <strong>{maxTeams}</strong> teams</span>
 			<input type="range" min="2" max={biggestTeam} bind:value={maxTeams} onchange={rebuild} />
@@ -321,39 +493,6 @@
 			<span>Only link orgs with at least <strong>{minPeople}</strong> {minPeople === 1 ? 'person' : 'people'} in common</span>
 			<input type="range" min="1" max="6" bind:value={minPeople} onchange={rebuild} />
 		</label>
-		<form onsubmit={onSearch}>
-			<input list="people-orgs" bind:value={query} placeholder="Find an org" aria-label="Find an org" />
-			<datalist id="people-orgs">
-				{#each ranked as n (n.i)}<option value={n.name}></option>{/each}
-			</datalist>
-		</form>
-
-		{#if selected}
-			<h2><a href="/org/{selected.slug}">{selected.name}</a></h2>
-			<p class="muted">
-				{count(selected.shared)} of its {count(selected.team)} team members are on other teams too, linking it to {count(partners.length)} orgs.
-			</p>
-			<ol class="list">
-				{#each partners.slice(0, 30) as p (p.node.i)}
-					<li>
-						<button type="button" onclick={() => choose(p.node, true)}>{p.node.name}</button>
-						<span class="n">{count(p.people)} {p.people === 1 ? 'person' : 'people'}</span>
-					</li>
-				{/each}
-			</ol>
-			{#if partners.length > 30}<p class="muted">and {count(partners.length - 30)} more</p>{/if}
-			<button type="button" class="clear" onclick={() => choose(null)}>Clear</button>
-		{:else}
-			<h2>Most people shared</h2>
-			<ol class="list">
-				{#each biggest as n (n.i)}
-					<li>
-						<button type="button" onclick={() => choose(n, true)}>{n.name}</button>
-						<span class="n">{count(n.shared)}</span>
-					</li>
-				{/each}
-			</ol>
-		{/if}
 		<p class="muted key">Thicker lines are orgs with more people in common.</p>
 	</aside>
 
@@ -379,6 +518,22 @@
 		<button type="button" class="fit" onclick={() => fit()}>Fit</button>
 	</div>
 </div>
+
+{#if person}
+	<section class="money" id="money">
+		<h2>Where {person.user.full_name ?? 'their'}'s money went</h2>
+		<p class="muted">
+			{#if flowOrg}
+				Only {person.money.teams.find((t) => t.id === flowOrg)?.name ?? person.money.moves.find((m) => m.org_id === flowOrg)?.org_name ?? 'one org'}.
+				<button type="button" class="link" onclick={() => (flowOrg = null)}>Show every org</button>
+			{:else}
+				A card transaction is the cardholder's, a reimbursement is the person paid back, and a payment is whoever sent it. Refunds and other money in
+				aren't counted.
+			{/if}
+		</p>
+		<PersonFlow moves={person.money.moves} bind:org={flowOrg} />
+	</section>
+{/if}
 
 <style>
 	.layout {
@@ -417,14 +572,57 @@
 	.limit input {
 		accent-color: var(--accent-ink);
 	}
-	form input {
+	h3 {
+		font-size: 0.85rem;
+		margin: 1rem 0 0.2rem;
+	}
+	.who {
+		margin-top: 1rem;
+	}
+	.who a {
+		color: var(--text);
+		text-decoration: none;
+	}
+	.who a:hover {
+		text-decoration: underline;
+	}
+	.list button.on {
+		font-weight: 600;
+	}
+	.small {
+		font-size: 0.82rem;
+	}
+	.flags {
 		width: 100%;
-		box-sizing: border-box;
-		padding: 0.45rem 0.6rem;
-		border: 1px solid var(--border-strong);
-		border-radius: 6px;
-		font: inherit;
-		margin-top: 0.6rem;
+		font-size: 0.82rem;
+		border-collapse: collapse;
+		margin-bottom: 0.8rem;
+	}
+	.flags td {
+		padding: 0.25rem 0;
+		border-bottom: 1px solid var(--border);
+	}
+	.flags td.num {
+		padding-left: 0.5rem;
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.flags tr.zero td {
+		color: var(--muted);
+	}
+	.link {
+		all: unset;
+		cursor: pointer;
+		color: var(--accent-ink);
+		text-decoration: underline;
+	}
+	.money {
+		margin-top: 1.5rem;
+		scroll-margin-top: 1rem;
+	}
+	.money h2 {
+		font-size: 1.1rem;
 	}
 	.list {
 		list-style: none;
