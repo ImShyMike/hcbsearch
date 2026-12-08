@@ -155,6 +155,8 @@ export interface GrantItemRow {
 	/** HCB shows the receipt badge in warning colors when one is required and missing. */
 	receipts_missing: boolean;
 	comment_count: number;
+	/** A card charge HCB turned down, listed at $0. */
+	declined: boolean;
 }
 
 /**
@@ -183,7 +185,8 @@ export function grantItemRows(html: string): GrantItemRow[] {
 			kind: attr(cells[0], 'aria-label'),
 			memo: memo !== undefined ? decodeEntities(memo) || null : cellText(cells[2]) || null,
 			amount_cents: amount,
-			...badges(cells[2])
+			...badges(cells[2]),
+			declined: /<span class="badge\b[^"]*\bbg-error\b[^"]*">\s*Declined\s*<\/span>/.test(cells[2])
 		};
 	});
 }

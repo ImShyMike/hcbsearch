@@ -562,7 +562,7 @@ export async function linkGrantReturns(grantIds: string[] | null = null) {
  */
 export async function storeGrantItems(grant: { id: string; org_id: string; balance_cents: number }, items: GrantItemRow[]) {
 	const rows = items.map((it, n) => ({ grant_id: grant.id, n, ...it, txn_id: null as string | null }));
-	// $0 rows are card verification holds, which never show up as swipes.
+	// $0 rows are declined charges and card verification holds, which never show up as swipes.
 	const charges = rows.filter((r) => r.kind !== 'Card grant' && r.amount_cents !== 0);
 	const txns = charges.length
 		? await sql<{ id: string; at: Date; amount_cents: string; memo: string | null }[]>`
