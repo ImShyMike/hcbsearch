@@ -1,10 +1,11 @@
 // Totals across every organization, for the stats page.
 import { sql } from './db.ts';
-import { SITE_FLOWS, daily, flows, type CountryRow } from './viz.ts';
+import { COUNTED, SITE_FLOWS, daily, flows, type CountryRow } from './viz.ts';
 
-// Types counted as money coming in or going out. Bank account rows and HCB
-// transfers are left out: many are moves between accounts or between orgs
-// (HCB Sweeps alone moves tens of millions back and forth).
+// Types in the donations and spending breakdowns. Bank account rows and HCB
+// transfers are left out there: many are moves between accounts or between orgs
+// (HCB Sweeps alone moves tens of millions back and forth). Money in and out
+// counts everything else, see SITE_FLOWS.
 export const IN_TYPES = ['donation', 'invoice'];
 export const OUT_TYPES = [
 	'card_charge',
@@ -33,10 +34,12 @@ async function compute() {
 			where ${live} and t.type in ${sql([...IN_TYPES, ...OUT_TYPES])}
 			group by t.type
 		`,
-		sql<{ year: number; inflow: number; outflow: number; n: number }[]>`
+		sql<{ year: number; inflow: number; outflow: number; moneyIn: number; moneyOut: number; n: number }[]>`
 			select extract(year from t.date)::int as year,
 				coalesce(sum(t.amount_cents) filter (where t.type in ${sql(IN_TYPES)}), 0)::float8 as inflow,
 				coalesce(-sum(t.amount_cents) filter (where t.type in ${sql(OUT_TYPES)}), 0)::float8 as outflow,
+				coalesce(sum(t.amount_cents) filter (where t.amount_cents > 0 and ${SITE_FLOWS} and ${COUNTED}), 0)::float8 as "moneyIn",
+				coalesce(-sum(t.amount_cents) filter (where t.amount_cents < 0 and ${SITE_FLOWS} and ${COUNTED}), 0)::float8 as "moneyOut",
 				count(*)::int as n
 			from transactions t join orgs o on o.id = t.org_id
 			where ${live} and t.date is not null

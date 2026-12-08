@@ -14,6 +14,7 @@
 	import MenuIcon from '@lucide/svelte/icons/menu';
 	import X from '@lucide/svelte/icons/x';
 	import { THEMES, initTheme, setTheme, theme } from '#lib/theme.svelte.ts';
+	import { HOME_ICON, PAGE_ICONS } from '#lib/icons.ts';
 	let { data, children } = $props();
 
 	setLucideProps({ size: 16, strokeWidth: 1.75, class: 'icon' });
@@ -53,7 +54,10 @@
 		<span class="tagline">{count(data.totals.orgs)} organizations · {count(data.totals.txns)} transactions</span>
 		<nav aria-label="Site" id="site-nav" class:open={menuOpen}>
 			{#each links as l (l.href)}
-				<a href={l.href} class:phone={l.phone} aria-current={here(l.href) ? 'page' : undefined}><span class="steady" data-label={l.label}>{l.label}</span></a>
+				{@const Icon = l.href === '/' ? HOME_ICON : PAGE_ICONS[l.href]}
+				<a href={l.href} class:phone={l.phone} aria-current={here(l.href) ? 'page' : undefined}
+					>{#if Icon}<Icon size={18} class="icon nav-icon" />{/if}<span class="steady" data-label={l.label}>{l.label}</span></a
+				>
 			{/each}
 		</nav>
 		<CommandPalette />
@@ -142,6 +146,10 @@
 		color: var(--text);
 	}
 	nav a.phone {
+		display: none;
+	}
+	/* Icons only show in the phone menu. */
+	nav :global(.nav-icon) {
 		display: none;
 	}
 	.flip,
@@ -252,15 +260,26 @@
 			display: flex;
 		}
 		nav a.phone {
-			display: block;
+			display: flex;
 		}
 		nav a {
+			display: flex;
+			align-items: center;
+			gap: 0.65rem;
 			padding: 0.7rem 0.75rem;
 			font-size: var(--fs-md);
 			border-bottom: 1px solid var(--border);
 		}
 		nav a:last-child {
 			border-bottom: 0;
+		}
+		nav :global(.nav-icon) {
+			display: block;
+			flex-shrink: 0;
+			color: var(--muted);
+		}
+		nav a[aria-current='page'] :global(.nav-icon) {
+			color: var(--accent-ink);
 		}
 		nav a[aria-current='page'] {
 			border-bottom-color: var(--border);

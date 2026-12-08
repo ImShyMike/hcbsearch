@@ -26,7 +26,7 @@
 
 	// Whole dollars: cents are noise at this size.
 	const dollars = (cents: number) => money(Math.round(cents / 100) * 100).replace(/\.00$/, '');
-	const yearMax = $derived(Math.max(1, ...data.years.flatMap((y) => [y.inflow, y.outflow])));
+	const yearMax = $derived(Math.max(1, ...data.years.flatMap((y) => [y.moneyIn, y.moneyOut])));
 	const sum = (key: 'n' | 'given' | 'back' | 'balance', status?: string) =>
 		data.grants.filter((g) => !status || g.status === status).reduce((n, g) => n + g[key], 0);
 	const given = $derived(sum('given'));
@@ -128,8 +128,10 @@
 			<tr>
 				<th>Year</th>
 				<th class="num">Transactions</th>
-				<th class="num"><span class="key in"></span>Donations and invoices</th>
-				<th class="num"><span class="key out"></span>Spending</th>
+				<th class="num"><span class="key in"></span>Money in</th>
+				<th class="num"><span class="key out"></span>Money out</th>
+				<th class="num">Donations and invoices</th>
+				<th class="num">Spending</th>
 				<th class="bars"><span class="visually-hidden">Chart</span></th>
 			</tr>
 		</thead>
@@ -138,11 +140,13 @@
 				<tr>
 					<td class="year"><a href={search(`on:${y.year}`)}>{y.year}</a></td>
 					<td class="num muted">{count(y.n)}</td>
+					<td class="num">{dollars(y.moneyIn)}</td>
+					<td class="num">{dollars(y.moneyOut)}</td>
 					<td class="num">{dollars(y.inflow)}</td>
 					<td class="num">{dollars(y.outflow)}</td>
 					<td class="bars" aria-hidden="true">
-						<div class="bar in" style="width: {(y.inflow / yearMax) * 100}%"></div>
-						<div class="bar out" style="width: {(y.outflow / yearMax) * 100}%"></div>
+						<div class="bar in" style="width: {(y.moneyIn / yearMax) * 100}%"></div>
+						<div class="bar out" style="width: {(y.moneyOut / yearMax) * 100}%"></div>
 					</td>
 				</tr>
 			{/each}

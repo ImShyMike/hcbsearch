@@ -38,6 +38,8 @@ import Paperclip from '@lucide/svelte/icons/paperclip';
 import Shapes from '@lucide/svelte/icons/shapes';
 import StickyNote from '@lucide/svelte/icons/sticky-note';
 import Store from '@lucide/svelte/icons/store';
+import House from '@lucide/svelte/icons/house';
+import ListOrdered from '@lucide/svelte/icons/list-ordered';
 import Tag from '@lucide/svelte/icons/tag';
 import TrendingUp from '@lucide/svelte/icons/trending-up';
 import User from '@lucide/svelte/icons/user';
@@ -108,10 +110,15 @@ export const MODE_ICONS: Record<SearchMode, Icon> = {
 };
 
 /** The site's own pages. */
+/** Home in the phone menu: the front page, not a search. */
+export const HOME_ICON: Icon = House;
+
 export const PAGE_ICONS: Record<string, Icon> = {
 	'/': Search,
 	'/feed': Activity,
+	'/merchants': Store,
 	'/graph': Network,
+	'/rankings': ListOrdered,
 	'/stats': ChartColumn,
 	'/status': HeartPulse
 };

@@ -3,7 +3,7 @@ import type { Fragment } from 'postgres';
 import { sql } from './db.ts';
 
 /** Rows every chart counts: the ones search shows by default. */
-const COUNTED = sql`t.deleted_at is null and not t.ledger_dup and not t.never_settled`;
+export const COUNTED = sql`t.deleted_at is null and not t.ledger_dup and not t.never_settled`;
 
 export interface Day {
 	/** YYYY-MM-DD */
