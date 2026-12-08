@@ -118,7 +118,8 @@
 </script>
 
 <div class="sankey" bind:this={box}>
-	<svg viewBox="-4 -4 {width + 8} {height + 8}" role="img" aria-label={label} style="max-width: {width + 60}px">
+	<!-- Links in an SVG break the preload-on-scroll observer (it reads an SVG link's href as a string), so these preload on hover. -->
+	<svg viewBox="-4 -4 {width + 8} {height + 8}" role="img" aria-label={label} style="max-width: {width + 60}px" data-sveltekit-preload-code="hover">
 		<g>
 			{#each chart.bands as l, i (i)}
 				<path d={path(l)} class="band {l.tone}" class:dim={dim(l)} role="presentation" onpointermove={(e) => show(e, l.tip, l)} onpointerleave={hide} />
