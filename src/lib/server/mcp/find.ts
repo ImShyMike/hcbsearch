@@ -19,7 +19,7 @@ Filters (key:value, quote values with spaces, put - in front to leave matches ou
 - type:card_charge, transfer, donation, invoice, ach_transfer, check, wire_transfer, wise_transfer, paypal_transfer, card_grant, reimbursed_expense, hcb_fee, bank_account...
 - amount:50, amount:>50, amount:<10, amount:10..100 (dollars, sign ignored)
 - after:2026-11-01, before:2026, on:2026-11 (inclusive; a year, month or day)
-- is:pending, is:settled, is:income, is:expense, is:anonymous, is:recurring (monthly donations), is:missing-receipt, is:canceled (canceled card grants), is:feed (spending seen only in the activity feed, mostly card grant spending), is:deleted (rows HCB removed, hidden otherwise)
+- is:pending, is:settled, is:income, is:expense, is:anonymous, is:recurring (monthly donations), is:missing-receipt, is:canceled (canceled card grants), is:feed (spending seen only in the activity feed, mostly card grant spending), is:deleted (rows HCB removed, hidden otherwise), is:never-settled (card transactions still pending a month on that never reached a ledger or card grant, mostly declined; hidden otherwise)
 - has:receipt, has:comments, tag:food, category:shipping-postage (list_tags gives the ones in use)
 - grant:<card grant ID>, grant-status:active (or invited, returned, expired, converted, frozen, fraudulent), card:crd_...
 Repeating org, user, type, to, from, memo, merchant, sponsor, tag or category matches any of the values; everything else must all match.

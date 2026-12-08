@@ -42,9 +42,9 @@ async function orgCard(slug: string): Promise<Card | null> {
 async function userCard(id: string): Promise<Card | null> {
 	const [user] = await sql<{ name: string | null; photo: string | null; txns: number; spent: number }[]>`
 		select u.full_name as name, u.photo,
-			(select count(*)::int from transactions t where t.user_id = u.id and t.deleted_at is null and not t.ledger_dup) as txns,
+			(select count(*)::int from transactions t where t.user_id = u.id and t.deleted_at is null and not t.ledger_dup and not t.never_settled) as txns,
 			(select coalesce(-sum(t.amount_cents) filter (where t.amount_cents < 0), 0)::float8 from transactions t
-				where t.user_id = u.id and t.deleted_at is null and not t.ledger_dup) as spent
+				where t.user_id = u.id and t.deleted_at is null and not t.ledger_dup and not t.never_settled) as spent
 		from users u where u.id = ${id}
 	`;
 	if (!user) return null;

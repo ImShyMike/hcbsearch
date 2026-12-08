@@ -103,6 +103,8 @@ function filterCondition(f: Filter): Fragment {
 					return sql`t.receipts_missing`;
 				case 'feed':
 					return sql`t.source = 'feed'`;
+				case 'never-settled':
+					return sql`t.never_settled`;
 				case 'canceled':
 					// Both halves of a canceled card grant: the row that funded it and the transfer that sent the rest back.
 					return sql`(t.id in (select funding_txn_id from card_grants where return_txn_id is not null and funding_txn_id is not null)
@@ -134,6 +136,9 @@ export function buildWhere(q: ParsedQuery, scope: Fragment[] = []): Fragment {
 	if (!wantsDeleted) parts.push(sql`t.deleted_at is null`);
 	// Feed copies of swipes that are already on a ledger.
 	parts.push(sql`not t.ledger_dup`);
+	// Card charges that never settled stay hidden unless the query asks for is:never-settled.
+	const wantsUnsettled = q.filters.some((f) => f.key === 'is' && f.value.toLowerCase() === 'never-settled' && !f.neg);
+	if (!wantsUnsettled) parts.push(sql`not t.never_settled`);
 
 	for (const term of q.terms) {
 		const p = like(term.text);

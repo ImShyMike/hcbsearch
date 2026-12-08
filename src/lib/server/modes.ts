@@ -1,7 +1,6 @@
 // Searches for the non-transaction modes: plain text on names plus each mode's filters, 50 a page.
 import type { Fragment } from 'postgres';
 import { sql } from './db';
-import { NEVER_SETTLED } from './spending';
 import type { SearchMode } from '../search/modes';
 import { modeFilters, type AmountRange, type ModeFilter, type OtherMode } from '../search/query';
 
@@ -159,7 +158,7 @@ async function users(q: string, filters: ModeFilter[], offset: number, limit = P
 			with s as (
 				select t.user_id, count(*)::int as txns, coalesce(-sum(t.amount_cents) filter (where t.amount_cents < 0), 0)::float8 as spent
 				from transactions t join users u on u.id = t.user_id
-				where ${match} and t.deleted_at is null and not t.ledger_dup
+				where ${match} and t.deleted_at is null and not t.ledger_dup and not t.never_settled
 				group by t.user_id
 			)
 			select u.id, u.full_name as name, coalesce(s.txns, 0) as txns, coalesce(s.spent, 0) as spent,
@@ -193,7 +192,7 @@ async function cards(q: string, filters: ModeFilter[], offset: number, limit = P
 			from objects c join orgs o on o.id = c.org_id
 			left join lateral (
 				select -sum(t.amount_cents) as spent from transactions t
-				where t.card_id = c.id and t.deleted_at is null and not t.ledger_dup and not ${NEVER_SETTLED}
+				where t.card_id = c.id and t.deleted_at is null and not t.ledger_dup and not t.never_settled
 			) s on true
 			where ${where}
 			order by c.happened_at desc nulls last, c.id

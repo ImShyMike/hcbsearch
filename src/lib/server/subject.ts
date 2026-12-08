@@ -1,7 +1,6 @@
 // What a `grant:` or `card:` search is about, shown above its transactions.
 import { sql } from './db.ts';
 import { parseQuery } from '../search/query.ts';
-import { NEVER_SETTLED } from './spending.ts';
 
 export interface GrantSubject {
 	kind: 'grant';
@@ -64,7 +63,7 @@ export async function card(id: string): Promise<CardSubject | null> {
 			c.user_id, coalesce(u.full_name, c.user_name) as user_name, u.photo as user_photo,
 			o.slug as org_slug, o.name as org_name,
 			coalesce((select -sum(t.amount_cents) from transactions t
-				where t.card_id = c.id and t.deleted_at is null and not t.ledger_dup and not ${NEVER_SETTLED}), 0)::float8 as spent,
+				where t.card_id = c.id and t.deleted_at is null and not t.ledger_dup and not t.never_settled), 0)::float8 as spent,
 			coalesce((select g.id from card_grants g where g.card_id = c.id limit 1),
 				(select gc.grant_id from grant_cards gc where gc.card_id = c.id limit 1)) as grant_id
 		from objects c left join orgs o on o.id = c.org_id left join users u on u.id = c.user_id

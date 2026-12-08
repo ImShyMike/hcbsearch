@@ -61,7 +61,7 @@
 			<tr><td><code>type:donation</code></td><td>card_charge, transfer, donation, invoice, ach_transfer, wise_transfer, card_grant and more</td></tr>
 			<tr><td><code>amount:50</code> <code>amount:&gt;50</code> <code>amount:10..100</code></td><td>Dollars, ignoring sign</td></tr>
 			<tr><td><code>after:2026-11-01</code> <code>before:2026</code> <code>on:2026-11</code></td><td>Date, inclusive</td></tr>
-			<tr><td><code>is:pending</code> <code>is:income</code> <code>is:expense</code> <code>is:anonymous</code> <code>is:deleted</code> <code>is:feed</code></td><td>Status, direction, anonymous donations, rows HCB removed (hidden otherwise), or spending seen only in HCB's activity feed, mostly card grants (<code>-is:feed</code> to hide them)</td></tr>
+			<tr><td><code>is:pending</code> <code>is:income</code> <code>is:expense</code> <code>is:anonymous</code> <code>is:deleted</code> <code>is:never-settled</code> <code>is:feed</code></td><td>Status, direction, anonymous donations, rows HCB removed or card transactions that never settled (both hidden otherwise), or spending seen only in HCB's activity feed, mostly card grants (<code>-is:feed</code> to hide them)</td></tr>
 			<tr><td><code>is:canceled</code></td><td>Canceled card grants: the row that sent the grant and the transfer that returned the rest (<code>-is:canceled</code> to hide both)</td></tr>
 			<tr><td><code>is:recurring</code></td><td>Monthly donations</td></tr>
 			<tr><td><code>is:missing-receipt</code></td><td>HCB requires a receipt and there isn't one yet</td></tr>

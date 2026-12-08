@@ -13,7 +13,7 @@ export const load: PageServerLoad = async () => {
 		`,
 		sql<{ total: number; feed: number; deleted: number; expected: number }[]>`
 			select (select count(*)::int from transactions where deleted_at is null and source = 'ledger') as total,
-				(select count(*)::int from transactions where source = 'feed' and not ledger_dup) as feed,
+				(select count(*)::int from transactions where source = 'feed' and not ledger_dup and not never_settled) as feed,
 				(select count(*)::int from transactions where deleted_at is not null) as deleted,
 				(select coalesce(sum(txn_total), 0)::int from orgs where not stale) as expected
 		`,

@@ -64,7 +64,7 @@ export const GET: RequestHandler = async ({ url }) => {
 			: sql<{ id: string; memo: string | null; amount: number; date: string | null; org: string }[]>`
 					select t.id, t.memo, t.amount_cents::float8 as amount, t.date::text, o.name as org
 					from transactions t join orgs o on o.id = t.org_id
-					where t.memo ilike ${p} and t.deleted_at is null and not t.ledger_dup and not o.stale
+					where t.memo ilike ${p} and t.deleted_at is null and not t.ledger_dup and not t.never_settled and not o.stale
 					order by t.date desc nulls last limit ${PER}
 				`
 	]);

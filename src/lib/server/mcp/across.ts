@@ -181,13 +181,13 @@ export function registerAcross(k: Kit) {
 				sql<{ tag: string; txns: number; orgs: number }[]>`
 					select tag, count(*)::int as txns, count(distinct t.org_id)::int as orgs
 					from transactions t, unnest(t.tags) tag
-					where ${scope} and t.deleted_at is null and not t.ledger_dup
+					where ${scope} and t.deleted_at is null and not t.ledger_dup and not t.never_settled
 					group by tag order by txns desc, tag limit ${limit}
 				`,
 				sql<{ slug: string; label: string | null; txns: number; orgs: number }[]>`
 					select t.category_slug as slug, min(t.category_label) as label, count(*)::int as txns, count(distinct t.org_id)::int as orgs
 					from transactions t
-					where ${scope} and t.category_slug is not null and t.deleted_at is null and not t.ledger_dup
+					where ${scope} and t.category_slug is not null and t.deleted_at is null and not t.ledger_dup and not t.never_settled
 					group by t.category_slug order by txns desc, slug limit ${limit}
 				`
 			]);

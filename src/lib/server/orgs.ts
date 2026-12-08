@@ -72,7 +72,7 @@ export async function orgFamily(orgId: string) {
 /** Transactions on the org's ledger, not counting removed ones. */
 export async function orgTxnCount(orgId: string) {
 	const [{ txns }] = await sql<{ txns: number }[]>`
-		select count(*)::int as txns from transactions t where t.org_id = ${orgId} and t.deleted_at is null and not t.ledger_dup
+		select count(*)::int as txns from transactions t where t.org_id = ${orgId} and t.deleted_at is null and not t.ledger_dup and not t.never_settled
 	`;
 	return txns;
 }

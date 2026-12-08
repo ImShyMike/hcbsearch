@@ -27,7 +27,7 @@ export async function userOrgs(userId: string) {
 export async function userTotals(userId: string) {
 	const [stats] = await sql<{ txns: number; spent: number }[]>`
 		select count(*)::int as txns, coalesce(-sum(t.amount_cents) filter (where t.amount_cents < 0), 0)::float8 as spent
-		from transactions t where t.user_id = ${userId} and t.deleted_at is null and not t.ledger_dup
+		from transactions t where t.user_id = ${userId} and t.deleted_at is null and not t.ledger_dup and not t.never_settled
 	`;
 	return stats;
 }

@@ -41,6 +41,12 @@
 	<p class="notice">
 		This is HCB's pending copy of a card transaction. The same transaction is also in {t.org_name}'s transactions, under a different ID.
 	</p>
+{:else if t.never_settled}
+	<p class="notice">
+		This card transaction never settled. It's still pending a month on and isn't in
+		{data.grant ? "the card grant's spending" : `${t.org_name}'s transactions`}, so it was most likely declined. It isn't counted
+		in any totals.
+	</p>
 {:else if t.source === 'feed' && data.grant}
 	<p class="notice">
 		This is card grant spending from HCB's activity feed. It shows the transaction as it was then, so it may have settled for a

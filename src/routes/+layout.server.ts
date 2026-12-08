@@ -25,7 +25,7 @@ async function siteTotals() {
 	const [r] = await sql<{ orgs: number; txns: number }[]>`
 		select
 			(select count(*) from orgs where not stale and not coalesce(demo_mode, false))::int as orgs,
-			(select count(*) from transactions where deleted_at is null and not ledger_dup)::int as txns
+			(select count(*) from transactions where deleted_at is null and not ledger_dup and not never_settled)::int as txns
 	`;
 	totals = { at: Date.now(), ...r };
 	return totals;

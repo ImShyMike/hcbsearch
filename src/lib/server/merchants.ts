@@ -6,7 +6,7 @@ import { WEEKLY_UNDER, chartEnd, fillMonths, type Unit } from '../months.ts';
 import { merchantKey } from '../merchant-name.ts';
 import { periodOf } from './records.ts';
 
-const SWIPES = sql`t.type = 'card_charge' and t.deleted_at is null and not t.ledger_dup`;
+const SWIPES = sql`t.type = 'card_charge' and t.deleted_at is null and not t.ledger_dup and not t.never_settled`;
 
 export interface MerchantRow {
 	name: string;
