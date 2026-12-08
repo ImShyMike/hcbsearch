@@ -25,7 +25,7 @@
 
 <PageHeader title="MCP server" />
 
-<p>Ask an AI assistant about the public finances of organizations on HCB. It reads the same data as this site and can't change anything. No sign-in needed.</p>
+<p>Ask an AI assistant about the public finances of organizations on HCB. It has the same data as this site, and it can't change anything. No sign-in needed.</p>
 
 <h2>Address</h2>
 <pre><code>{address}</code></pre>

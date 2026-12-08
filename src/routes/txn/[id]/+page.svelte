@@ -43,19 +43,19 @@
 	</p>
 {:else if t.never_settled}
 	<p class="notice">
-		This card transaction never settled. It's still pending a month on and isn't in
+		This card transaction never settled. It's still pending a month later and isn't in
 		{data.grant ? "the card grant's spending" : `${t.org_name}'s transactions`}, so it was most likely declined. It isn't counted
 		in any totals.
 	</p>
 {:else if t.source === 'feed' && data.grant}
 	<p class="notice">
-		This is card grant spending from HCB's activity feed. It shows the transaction as it was then, so it may have settled for a
+		This is spending from a card grant, copied from HCB's activity feed. It shows the transaction as it was then, so it may have settled for a
 		different amount since.
 	</p>
 {:else if t.source === 'feed'}
 	<p class="notice">
 		This comes from HCB's activity feed and shows the transaction as it was then, so it may have settled for a different amount
-		since. Most of these are card grant spending, which HCB doesn't list publicly.
+		since. Most of these are spending from card grants, which HCB doesn't list publicly.
 	</p>
 {/if}
 

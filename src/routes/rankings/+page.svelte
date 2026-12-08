@@ -25,7 +25,7 @@
 
 <PageHeader title="Rankings">
 	{#snippet facts()}
-		Organizations only. {info.note} Transfers between organizations count as neither.
+		Organizations only. {info.note} Transfers between organizations don't count as raised or spent.
 	{/snippet}
 </PageHeader>
 

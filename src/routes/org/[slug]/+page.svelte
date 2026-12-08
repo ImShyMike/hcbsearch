@@ -114,7 +114,7 @@
 		{#if org.country}{org.country} · {/if}
 		<a href={hcbOrgUrl(org.slug)} rel="noopener" target="_blank">View on HCB<ExternalLink class="after" size={13} /></a>
 		{#if org.website} · <a href={org.website} rel="noopener nofollow" target="_blank">Website<ExternalLink class="after" size={13} /></a>{/if}
-		· <FeedLink href="/org/{org.slug}/feed.atom" title="New transactions in a feed reader or Slack's /feed" />
+		· <FeedLink href="/org/{org.slug}/feed.atom" title="Follow new transactions in a feed reader or with Slack's /feed" />
 	{/snippet}
 	{#if org.description}<p class="description">{org.description}</p>{/if}
 	{#if messageBlocks.length}
@@ -157,7 +157,7 @@
 		href={(type, side) => `/org/${org.slug}?q=${encodeURIComponent(`type:${type} is:${side === 'in' ? 'income' : 'expense'}`)}`}
 	/>
 	{#if data.spend?.merchants.length}
-		<h2>Where card money goes</h2>
+		<h2>Card spending by merchant</h2>
 		<SpendTreemap {...data.spend} href={(name) => `/org/${org.slug}?q=${encodeURIComponent(filterToken('merchant', name))}`} />
 	{/if}
 	{#if data.days?.days.length}

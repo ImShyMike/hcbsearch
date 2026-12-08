@@ -37,7 +37,7 @@
 		{:else}
 			Card transactions {names > 1 ? `under ${count(names)} names` : 'with this name'}{#if s.first}, since {date(s.first)}{/if}
 		{/if}
-		· <FeedLink href={feedHref} title="New card transactions here in a feed reader or Slack's /feed" />
+		· <FeedLink href={feedHref} title="Follow new card transactions here in a feed reader or with Slack's /feed" />
 	{/snippet}
 </PageHeader>
 

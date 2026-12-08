@@ -300,8 +300,8 @@
 	<aside>
 		<h1>Money between orgs</h1>
 		<p class="muted">
-			{count(nodes.length)} orgs that sent or got money from another org, over {count(transfers)} transfers. Bigger dots moved more
-			money.
+			{count(nodes.length)} orgs that sent or got money from another org, over {count(transfers)} transfers. Bigger dots are orgs that
+			moved more money.
 		</p>
 		<form onsubmit={onSearch}>
 			<input list="orgs" bind:value={query} placeholder="Find an org" aria-label="Find an org" />
@@ -347,7 +347,7 @@
 			</ol>
 		{/if}
 		<p class="key">
-			<span class="sent">Purple lines</span> are money the selected org sent, <span class="received">green</span> is money it got.
+			<span class="sent">Purple lines</span> are money that the selected org sent, and <span class="received">green lines</span> are money that it got.
 		</p>
 	</aside>
 

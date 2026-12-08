@@ -133,8 +133,8 @@
 	{:else if result.totals.feed && !feedOnly}
 		<p class="muted">
 			Includes {count(result.totals.feed)}
-			{result.totals.feed === 1 ? 'card transaction' : 'card transactions'} from the activity feed, mostly card grants, so grant money can be
-			counted twice. <a href={href({ q: `${p.q.trim()} -is:feed`.trim() })}>Hide them</a>
+			{result.totals.feed === 1 ? 'card transaction' : 'card transactions'} from the activity feed. Most are spending from card grants, so the
+			grant money may be counted twice. <a href={href({ q: `${p.q.trim()} -is:feed`.trim() })}>Hide them</a>
 		</p>
 	{/if}
 	{#if showFacets}

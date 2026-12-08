@@ -199,7 +199,7 @@
 					{/each}
 				</tbody>
 			</table>
-			<p class="muted small note">From HCB's directory, which not every organization is listed in.</p>
+			<p class="muted small note">From HCB's directory. Not every organization is listed there.</p>
 		</section>
 	{/if}
 </div>

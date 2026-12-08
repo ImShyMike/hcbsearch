@@ -14,9 +14,11 @@
 <PageHeader title="Merchants">
 	{#snippet facts()}
 		{#if data.exact}
-			Where card transactions go, most organizations first, by the exact name on each one. <a href={listHref(false)}>Group spellings</a>
+			Where organizations spend with their cards, starting with the merchants that the most organizations use. Each exact name is
+			its own row. <a href={listHref(false)}>Group spellings</a>
 		{:else}
-			Where card transactions go, most organizations first. Spellings of the same name count as one merchant. <a href={listHref(true)}>Exact names</a>
+			Where organizations spend with their cards, starting with the merchants that the most organizations use. Spellings of the same
+			name count as one merchant. <a href={listHref(true)}>Exact names</a>
 		{/if}
 	{/snippet}
 </PageHeader>

@@ -113,7 +113,7 @@
 
 {#if data.htmlErrors.length}
 	<div class="notice">
-		<p><strong>Some HCB pages didn't parse in the last day.</strong> HCB may have changed a template.</p>
+		<p><strong>Some HCB pages couldn't be read in the last day.</strong> HCB may have changed a template.</p>
 		<ul>
 			{#each data.htmlErrors as e}
 				<li>
@@ -127,7 +127,7 @@
 
 {#if data.apiErrors.length}
 	<div class="notice">
-		<p><strong>Some HCB API responses changed shape in the last day.</strong> Rows from them weren't stored.</p>
+		<p><strong>Some responses from HCB's API changed format in the last day.</strong> Rows from them weren't stored.</p>
 		<ul>
 			{#each data.apiErrors as e}
 				<li>{e.endpoint}: {e.count} {e.count === 1 ? 'time' : 'times'}. Latest <Ago at={e.at} serverNow={data.now} />: {e.message}</li>
@@ -159,7 +159,7 @@
 	</tbody>
 </table>
 <p class="muted small">
-	{#if data.txns.feed}{count(data.txns.feed)} transactions are seen only in the activity feed, mostly card grant spending.{/if}
+	{#if data.txns.feed}{count(data.txns.feed)} transactions are seen only in the activity feed, mostly spending from card grants.{/if}
 	{#if data.txns.deleted}{count(data.txns.deleted)} more were removed by HCB.{/if}
 	{count(data.extra.grants_linked)} of {count(data.extra.grants)} card grants are tied to their spending ({count(data.extra.grant_swipes)} swipes).
 	{count(data.orgs.unlisted)} unlisted organizations found, {count(data.orgs.stale)} gone private{#if data.refs.length}, and org ids seen elsewhere: {data.refs.map((r) => `${count(r.count)} ${r.status}`).join(', ')}{/if}.
