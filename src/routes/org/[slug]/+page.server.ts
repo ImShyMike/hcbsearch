@@ -1,4 +1,4 @@
-import { error } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.ts';
 import { activityFor, orgGrants, orgPayments, orgDonorCount, orgDonors, orgInvoices, orgRecords, orgSponsors } from '#lib/server/records.ts';
 import { pageOf, readParams, search } from '#lib/server/search.ts';
@@ -10,7 +10,12 @@ const ORG_TABS = ['transactions', 'charts', 'grants', 'cards', 'payments', 'dono
 
 export const load: PageServerLoad = async ({ params, url }) => {
 	const org = await findOrg(params.slug);
-	if (!org) error(404, 'Organization not found');
+	if (!org) {
+		// An org with transparency mode off has a page of its transfers instead.
+		const [priv] = await sql<{ slug: string }[]>`select slug from private_orgs where slug = ${params.slug.toLowerCase()}`;
+		if (priv) redirect(307, `/private/${priv.slug}`);
+		error(404, 'Organization not found');
+	}
 
 	const tab = ORG_TABS.find((t) => t === url.searchParams.get('tab')) ?? 'transactions';
 	// ?at=<txn> opens the page of the list that transaction is on, to highlight it there.
