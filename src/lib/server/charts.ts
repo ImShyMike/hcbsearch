@@ -109,7 +109,7 @@ export const grantMoney = every(10 * 60_000, async (topOrgs = 14, topMerchants =
 	const tail = all.slice(topOrgs);
 	const rest: GrantOrg = {
 		slug: null,
-		name: `${tail.length} other orgs`,
+		name: 'All other orgs',
 		grants: tail.reduce((n, o) => n + o.grants, 0),
 		given: tail.reduce((n, o) => n + o.given, 0),
 		back: tail.reduce((n, o) => n + o.back, 0),
@@ -122,3 +122,92 @@ export const grantMoney = every(10 * 60_000, async (topOrgs = 14, topMerchants =
 		merchants: merchants.map(({ name, spent, swipes }) => ({ name, spent, swipes }))
 	};
 });
+
+export type MoveKind = 'card' | 'reimbursed' | 'payment' | 'transfer' | 'grant';
+
+export interface PersonMove {
+	org_id: string;
+	org_slug: string | null;
+	org_name: string | null;
+	kind: MoveKind;
+	/** Who or what the money went to. */
+	target: string;
+	n: number;
+	amount: number;
+}
+
+/**
+ * Money one person moved, by org, kind and where it went: their card swipes (merchants), reimbursements
+ * paid to them, payments they sent (payees), transfers they made, and card grants they gave (recipients).
+ * Refunds and other money in aren't counted; the flags show them.
+ */
+export async function personMoney(userId: string) {
+	const [moves, flags, grantsIn] = await Promise.all([
+		sql<PersonMove[]>`
+			with mine as (
+				select t.org_id, t.amount_cents, t.type,
+					case
+						when t.type = 'card_charge' then 'card'
+						when t.type = 'reimbursed_expense' then 'reimbursed'
+						when t.type in ('ach_transfer', 'wire_transfer', 'check', 'wise_transfer', 'paypal_transfer') then 'payment'
+						when t.type = 'transfer' then 'transfer'
+						when t.type = 'card_grant' then 'grant'
+					end as kind,
+					case
+						when t.type = 'card_charge' then coalesce(t.merchant, 'Unknown merchant')
+						when t.type = 'reimbursed_expense' then 'Paid back to them'
+						when t.type = 'transfer' then coalesce(c.name, t.other_name, t.beneficiary, 'Unknown')
+						when t.type = 'card_grant' then coalesce(g.recipient, 'Unknown recipient')
+						else coalesce(t.beneficiary, 'Unknown payee')
+					end as target
+				from transactions t
+				left join orgs c on c.id = t.counterparty_org_id
+				left join card_grants g on g.funding_txn_id = t.id
+				where t.user_id = ${userId} and t.amount_cents < 0
+					and t.deleted_at is null and not t.ledger_dup and not t.never_settled
+			)
+			select m.org_id, o.slug as org_slug, o.name as org_name, m.kind, m.target,
+				count(*)::int as n, (-sum(m.amount_cents))::float8 as amount
+			from mine m left join orgs o on o.id = m.org_id
+			where m.kind is not null
+			group by 1, 2, 3, 4, 5
+		`,
+		sql<
+			{
+				missing: number;
+				missing_amount: number;
+				declined: number;
+				declined_amount: number;
+				refunds: number;
+				refund_amount: number;
+				self_grants: number;
+				self_grant_amount: number;
+				self_pay: number;
+				self_pay_amount: number;
+			}[]
+		>`
+			with u as (select full_name from users where id = ${userId})
+			select
+				count(*) filter (where t.receipts_missing and not t.never_settled)::int as missing,
+				coalesce(-sum(t.amount_cents) filter (where t.receipts_missing and not t.never_settled), 0)::float8 as missing_amount,
+				count(*) filter (where t.never_settled)::int as declined,
+				coalesce(-sum(t.amount_cents) filter (where t.never_settled), 0)::float8 as declined_amount,
+				count(*) filter (where t.type = 'card_charge' and t.amount_cents > 0 and not t.never_settled)::int as refunds,
+				coalesce(sum(t.amount_cents) filter (where t.type = 'card_charge' and t.amount_cents > 0 and not t.never_settled), 0)::float8 as refund_amount,
+				(select count(*)::int from card_grants g join transactions f on f.id = g.funding_txn_id
+					where f.user_id = ${userId} and g.user_id = ${userId}) as self_grants,
+				(select coalesce(sum(g.amount_cents), 0)::float8 from card_grants g join transactions f on f.id = g.funding_txn_id
+					where f.user_id = ${userId} and g.user_id = ${userId}) as self_grant_amount,
+				count(*) filter (where t.amount_cents < 0 and t.beneficiary is not null and length((select full_name from u)) > 3
+					and lower(t.beneficiary) = lower((select full_name from u)))::int as self_pay,
+				coalesce(-sum(t.amount_cents) filter (where t.amount_cents < 0 and t.beneficiary is not null and length((select full_name from u)) > 3
+					and lower(t.beneficiary) = lower((select full_name from u))), 0)::float8 as self_pay_amount
+			from transactions t
+			where t.user_id = ${userId} and t.deleted_at is null and not t.ledger_dup
+		`,
+		sql<{ n: number; given: number }[]>`
+			select count(*)::int as n, coalesce(sum(amount_cents), 0)::float8 as given from card_grants where user_id = ${userId}
+		`
+	]);
+	return { moves: [...moves], flags: flags[0], grantsIn: grantsIn[0] };
+}
