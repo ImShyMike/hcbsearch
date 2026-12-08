@@ -1,7 +1,7 @@
 // Turns any HCB id (or an HCB URL path) into the page for it here.
 import { sql } from './db';
 
-const grantSearch = (id: string) => `/grant/${encodeURIComponent(id)}`;
+const grantPage = (id: string) => `/grant/${encodeURIComponent(id)}`;
 
 /** The path here for an HCB id, org slug or grant id; null when we don't know it. */
 export async function resolveId(raw: string): Promise<string | null> {
@@ -30,7 +30,7 @@ export async function resolveId(raw: string): Promise<string | null> {
 			union all select grant_id from grant_cards where card_id = ${id} and grant_id is not null
 			limit 1
 		`;
-		if (g) return grantSearch(g.id);
+		if (g) return grantPage(g.id);
 		const [card] = await sql`select 1 from objects where id = ${id} and kind = 'card'`;
 		if (card) return `/card/${id}`;
 		// Swipes can name a card that was never listed itself.
@@ -54,5 +54,5 @@ export async function resolveId(raw: string): Promise<string | null> {
 	const [org] = await sql<{ slug: string }[]>`select slug from orgs where slug = ${id.toLowerCase()}`;
 	if (org) return `/org/${org.slug}`;
 	const [grant] = await sql<{ id: string }[]>`select id from card_grants where id = ${id}`;
-	return grant ? grantSearch(grant.id) : null;
+	return grant ? grantPage(grant.id) : null;
 }

@@ -9,7 +9,7 @@ import { RANK_BY, rankOrgs, usesDates } from '../rankings.ts';
 import { cursorOf, feedRows, parseCursor } from '../feed.ts';
 import { ACTIVITY_GROUPS, activityLabel, type ActivityGroup } from '../../activity.ts';
 import { parseDateRange } from '../../search/query.ts';
-import { compact, Miss, orgArg, orgHead, orgRef, usd, type Kit } from './kit.ts';
+import { compact, dayRow, flowRow, merchantLink, Miss, orgArg, orgHead, orgRef, txnLink, usd, type Kit } from './kit.ts';
 
 const ORG = z.string().trim().min(1).max(300).describe('Slug, org_ ID, HCB link or exact name');
 const DATE = z.string().trim().max(10).describe('A year (2025), month (2025-06) or day (2025-06-01)');
@@ -25,13 +25,20 @@ export function registerAcross(k: Kit) {
 	k.tool(
 		'money_flow',
 		'Money between organizations',
-		'HCB transfers between organizations. With one org: who sent it money and who it sent money to, biggest first. With two: the totals each way and their transfers. A transfer shows on both ledgers, so each direction counts the larger of the two sides instead of adding them.',
-		z.object({ org: ORG, other_org: ORG.optional(), limit: z.number().int().min(1).max(100).default(20) }),
+		'HCB transfers between public organizations. Without org: the biggest amounts one organization sent another, across every pair. With one org: who sent it money and who it sent money to, biggest first. With two: the totals each way and their transfers. A transfer shows on both ledgers, so each direction counts the larger of the two sides instead of adding them.',
+		z.object({
+			org: ORG.optional().describe('Leave out for the biggest transfers between any two organizations'),
+			other_org: ORG.optional(),
+			limit: z.number().int().min(1).max(100).default(20)
+		}),
 		async ({ org: arg, other_org, limit }) => {
-			const org = await orgArg(arg);
+			if (!arg && other_org) throw new Miss('Pass org too, to see the transfers between the two.');
+			const org = arg ? await orgArg(arg) : null;
 			const other = other_org ? await orgArg(other_org) : null;
-			if (other?.id === org.id) throw new Miss('Those are the same organization.');
-			const edges = await transferEdges(other ? [org.id, other.id] : [org.id]);
+			if (org && other?.id === org.id) throw new Miss('Those are the same organization.');
+			const all = await transferEdges(!org ? [] : other ? [org.id, other.id] : [org.id]);
+			// Across every pair, only the biggest need names.
+			const edges = org ? all : [...all].sort((a, b) => b.amount - a.amount).slice(0, limit);
 			const ids = [...new Set(edges.flatMap((e) => [e.source, e.target]))];
 			const names = new Map(
 				(await sql<{ id: string; slug: string; name: string }[]>`select id, slug, name from orgs where id = any(${ids})`).map((o) => [o.id, o])
@@ -40,6 +47,15 @@ export function registerAcross(k: Kit) {
 				const o = names.get(id);
 				return o ? orgRef(k, o) : { id };
 			};
+			if (!org) {
+				return {
+					pairs: all.length,
+					total_usd: usd(all.reduce((n, e) => n + e.amount, 0)),
+					transfers: all.reduce((n, e) => n + e.count, 0),
+					biggest: edges.map((e) => ({ from: side(e.source), to: side(e.target), amount_usd: usd(e.amount), transfers: e.count })),
+					url: k.link('/transfers')
+				};
+			}
 			if (other) {
 				const out = edges.find((e) => e.source === org.id && e.target === other.id);
 				const back = edges.find((e) => e.source === other.id && e.target === org.id);
@@ -148,7 +164,7 @@ export function registerAcross(k: Kit) {
 	k.tool(
 		'merchant',
 		'A merchant',
-		'Card spending at one merchant (every spelling of its name, or exact=true for one spelling): totals, the organizations spending most there, the biggest card transactions, spending per month and the spellings seen.',
+		'Card spending at one merchant (every spelling of its name, or exact=true for one spelling): totals, the organizations spending most there, the biggest card transactions, spending per month and the spellings seen. For each swipe, use search_transactions with merchant:.',
 		z.object({ name: z.string().trim().min(1).max(200), exact: z.boolean().default(false), periods: z.number().int().min(1).max(120).default(24) }),
 		async ({ name, exact, periods }) => {
 			const m = await merchant(name, exact);
@@ -159,9 +175,9 @@ export function registerAcross(k: Kit) {
 				spent_usd: usd(m.summary.spent),
 				orgs: m.summary.orgs,
 				first_swipe: m.summary.first,
-				url: k.link(`/merchant/${encodeURIComponent(name)}${exact ? '?exact' : ''}`),
+				url: merchantLink(k, name, exact),
 				top_orgs: m.orgs.map((o) => ({ ...orgRef(k, o), swipes: o.swipes, spent_usd: usd(o.spent), last_swipe: o.last })),
-				biggest_swipes: m.biggest.map((s) => compact({ id: s.id, date: s.date, amount_usd: usd(s.amount_cents), org: s.org_slug, person: s.user_name })),
+				biggest_swipes: m.biggest.map((s) => compact({ id: s.id, date: s.date, amount_usd: usd(s.amount_cents), org: s.org_slug, person: s.user_name, url: txnLink(k, s.id) })),
 				unit: m.unit,
 				spent_per_period: m.months.slice(-periods).map((p) => ({ period: p.month, spent_usd: usd(p.outflow) })),
 				spellings: m.spellings.slice(0, 10).map((s) => ({ name: s.name, swipes: s.swipes }))
@@ -204,25 +220,34 @@ export function registerAcross(k: Kit) {
 	k.tool(
 		'stats',
 		'Totals across HCB',
-		`Totals across every public organization: money in by type (${IN_TYPES.join(', ')}) and out by type, per year, the biggest balances, organizations per category and country, and card grants by status. Transfers between organizations are left out.`,
-		z.object({}),
-		async () => {
+		`Totals across every public organization, the same as the stats page: money in and out by kind, per year, the biggest balances, organizations per category and per country (with what they raised), and card grants by status. With per_day, also transactions and money in and out for each day of the last year.
+Money in and out leave out transfers between public organizations and HCB moving money between its own bank accounts, so money in minus money out comes close to what organizations hold. Per year, donations_and_invoices (${IN_TYPES.join(', ')}) and spending (${OUT_TYPES.join(', ')}) are the narrower figures that leaderboard ranks by.`,
+		z.object({ per_day: z.boolean().default(false) }),
+		async ({ per_day }) => {
 			const s = await siteStats();
-			const byType = (t: { type: string; n: number; total: number }) => ({ type: t.type, count: t.n, total_usd: usd(t.total) });
-			return {
+			return compact({
 				organizations: s.totals.orgs,
 				total_balance_usd: usd(s.totals.balance),
 				transactions: s.totals.txns,
 				first_transaction: s.totals.first,
-				money_in: s.incoming.map(byType),
-				money_out: s.outgoing.map(byType),
-				per_year: s.years.map((y) => ({ year: y.year, in_usd: usd(y.inflow), out_usd: usd(y.outflow), transactions: y.n })),
+				money_in: s.flows.in.map(flowRow),
+				money_out: s.flows.out.map(flowRow),
+				per_year: s.years.map((y) => ({
+					year: y.year,
+					money_in_usd: usd(y.moneyIn),
+					money_out_usd: usd(y.moneyOut),
+					donations_and_invoices_usd: usd(y.inflow),
+					spending_usd: usd(y.outflow),
+					transactions: y.n
+				})),
 				biggest_balances: s.top.map((o) => ({ ...orgRef(k, o), balance_usd: usd(o.balance) })),
 				categories: s.categories.map((c) => ({ category: c.category, orgs: c.n, balance_usd: usd(c.balance) })),
-				countries: s.countries.map((c) => ({ country: c.country, orgs: c.n })),
+				countries: s.map.map((c) => ({ country: c.name, code: c.code, orgs: c.orgs, total_raised_usd: usd(c.raised) })),
 				card_grants: s.grants.map((g) => ({ status: g.status, count: g.n, given_usd: usd(g.given), returned_usd: usd(g.back), unspent_usd: usd(g.balance) })),
-				worked_out_at: s.at
-			};
+				per_day: per_day ? s.days.days.map(dayRow) : null,
+				worked_out_at: s.at,
+				url: k.link('/stats')
+			});
 		}
 	);
 
@@ -246,7 +271,8 @@ export function registerAcross(k: Kit) {
 						person: a.user_name,
 						transaction: a.txn_id,
 						memo: a.txn_memo,
-						amount_usd: usd(a.amount_cents)
+						amount_usd: usd(a.amount_cents),
+						url: a.txn_id ? k.link(`/txn/${a.txn_id}`) : a.org_slug ? k.link(`/org/${a.org_slug}`) : null
 					})
 				),
 				next_cursor: rows.length > limit && page.length ? cursorOf(page[page.length - 1]) : null

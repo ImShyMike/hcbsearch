@@ -4,6 +4,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import type * as z from 'zod';
 import { sql } from '../db.ts';
 import { findOrg, type OrgRow } from '../orgs.ts';
+import type { Day, Flow } from '../viz.ts';
 
 /** A tool's answer when the input doesn't match anything. Shown to the model as an error. */
 export class Miss extends Error {}
@@ -42,6 +43,12 @@ export function compact<T extends Record<string, unknown>>(row: T): Partial<T> {
 }
 
 export const day = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString().slice(0, 10) : null);
+
+/** Money of one kind (a transaction type), as the flow charts count it. */
+export const flowRow = (f: Flow) => ({ kind: f.type, transactions: f.count, total_usd: usd(f.cents) });
+
+/** One day of the per-day calendar. */
+export const dayRow = (d: Day) => ({ date: d.date, transactions: d.count, in_usd: usd(d.inflow), out_usd: usd(d.outflow) });
 
 export interface Kit {
 	/** A full link to a page on this site. */
@@ -98,6 +105,12 @@ export async function orgArg(input: string): Promise<OrgRow> {
 	if (byName) return byName;
 	throw new Miss(`No organization matches "${v}". Find it with search_orgs, then pass its slug.`);
 }
+
+/** A transaction's page here, or null without an ID. */
+export const txnLink = (k: Kit, id: string | null | undefined) => (id ? k.link(`/txn/${id}`) : null);
+
+/** A merchant's page here: every spelling of the name, or only this one with exact. */
+export const merchantLink = (k: Kit, name: string, exact = false) => k.link(`/merchant/${encodeURIComponent(name)}${exact ? '?exact' : ''}`);
 
 /** The short form of an org in lists. */
 export const orgRef = (k: Kit, o: { slug: string; name: string; stale?: boolean }) =>

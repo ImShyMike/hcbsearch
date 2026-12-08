@@ -7,7 +7,7 @@ import { orgFilters, preview, searchMode, type CardHit, type GrantHit, type User
 import { modeFilters } from '../../search/query.ts';
 import { merchants, type MerchantRow } from '../merchants.ts';
 import { resolveId } from '../resolve.ts';
-import { compact, day, Miss, orgArg, usd, type Kit } from './kit.ts';
+import { compact, day, merchantLink, Miss, orgArg, usd, type Kit } from './kit.ts';
 
 const like = (s: string) => `%${s.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 
@@ -19,8 +19,8 @@ Filters (key:value, quote values with spaces, put - in front to leave matches ou
 - type:card_charge, transfer, donation, invoice, ach_transfer, check, wire_transfer, wise_transfer, paypal_transfer, card_grant, reimbursed_expense, hcb_fee, bank_account...
 - amount:50, amount:>50, amount:<10, amount:10..100 (dollars, sign ignored)
 - after:2026-11-01, before:2026, on:2026-11 (inclusive; a year, month or day)
-- is:pending, is:settled, is:income, is:expense, is:anonymous, is:recurring (monthly donations), is:missing-receipt, is:canceled (canceled card grants), is:feed (spending seen only in the activity feed, mostly card grant spending), is:deleted (rows HCB removed, hidden otherwise), is:never-settled (card transactions still pending a month on that never reached a ledger or card grant, mostly declined; hidden otherwise)
-- has:receipt, has:comments, tag:food, category:shipping-postage (list_tags gives the ones in use)
+- is:pending, is:settled, is:income, is:expense, is:anonymous, is:recurring (monthly donations), is:missing-receipt, is:canceled (canceled card grants), is:feed (spending seen only in the activity feed, mostly card grant spending), is:deleted (rows HCB removed, hidden otherwise), is:never-settled (card transactions still pending a month later that never reached a ledger or card grant, mostly declined; hidden otherwise)
+- has:receipt, has:comments, has:tag, tag:food, category:shipping-postage (list_tags gives the ones in use)
 - grant:<card grant ID>, grant-status:active (or invited, returned, expired, converted, frozen, fraudulent), card:crd_...
 Repeating org, user, type, to, from, memo, merchant, sponsor, tag or category matches any of the values; everything else must all match.
 Example: org:hq type:card_charge amount:>100 after:2026-01 -merchant:amazon`;
@@ -106,13 +106,13 @@ const grantHit = (k: Kit, g: GrantHit) =>
 		url: k.link(`/grant/${g.id}`)
 	});
 
-export const merchantRow = (k: Kit, m: MerchantRow) => ({
+export const merchantRow = (k: Kit, m: MerchantRow, exact = false) => ({
 	name: m.name,
 	swipes: m.swipes,
 	spent_usd: usd(m.spent),
 	orgs: m.orgs,
 	last_swipe: m.last,
-	url: k.link(`/merchant/${encodeURIComponent(m.name)}`)
+	url: merchantLink(k, m.name, exact)
 });
 
 /** The id from an HCB link or a link to a page here, or the input as it is. */
@@ -127,7 +127,7 @@ function idFromInput(raw: string): { path: string } | { ids: string[] } {
 	const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
 	if (url.hostname !== 'hcb.hackclub.com') {
 		// Already a page here.
-		if (['org', 'user', 'txn', 'merchant'].includes(parts[0]) && parts[1]) return { path: url.pathname };
+		if (['org', 'user', 'txn', 'merchant', 'card', 'grant', 'private'].includes(parts[0]) && parts[1]) return { path: url.pathname };
 		return { ids: parts.reverse() };
 	}
 	// HCB's transaction links are /hcb/<id without txn_>.
@@ -143,11 +143,13 @@ const kindOf = (path: string) =>
 			? 'person'
 			: path.startsWith('/txn/')
 				? 'transaction'
-				: path.startsWith('/grant/') || path.includes('grant%3A')
+				: path.startsWith('/grant/')
 					? 'card grant'
 					: path.startsWith('/card/') || path.includes('card%3A')
 						? 'card'
-						: 'page';
+						: path.startsWith('/private/')
+							? 'private organization'
+							: 'page';
 
 export function registerFind(k: Kit) {
 	k.tool(
@@ -327,15 +329,15 @@ export function registerFind(k: Kit) {
 	k.tool(
 		'search_merchants',
 		'Search merchants',
-		'Lists places organizations use their cards, by how many organizations shop there. A merchant needs card transactions from at least two organizations. Leave the query empty for the most used ones.',
-		z.object({ query: z.string().trim().max(100).default(''), limit: z.number().int().min(1).max(100).default(20) }),
-		async ({ query, limit }) => ({ rows: (await merchants(query, false, limit)).map((m) => merchantRow(k, m)) })
+		'Lists places organizations use their cards, by how many organizations shop there. A merchant needs card transactions from at least two organizations. Spellings of the same name count as one merchant; with exact=true, each exact spelling is its own row. Leave the query empty for the most used ones.',
+		z.object({ query: z.string().trim().max(100).default(''), exact: z.boolean().default(false), limit: z.number().int().min(1).max(100).default(20) }),
+		async ({ query, exact, limit }) => ({ rows: (await merchants(query, exact, limit)).map((m) => merchantRow(k, m, exact)) })
 	);
 
 	k.tool(
 		'resolve',
 		'Look up an HCB ID or link',
-		'Says what an HCB ID (txn_, org_, usr_, act_, don_, crd_, a card grant ID...) or an hcb.hackclub.com link is, and gives its page here. Use the page\'s slug or ID with the other tools.',
+		'Says what an HCB ID (txn_, org_, usr_, act_, don_, crd_, a card grant ID...), an hcb.hackclub.com link or a link here is, and gives its page here. Then use the ID with get_transaction, get_org, get_user, get_card or get_card_grant, or the slug of a private organization with get_private_org.',
 		z.object({ id_or_link: z.string().trim().min(1).max(500) }),
 		async ({ id_or_link }) => {
 			const path = await resolveLike(id_or_link);
@@ -365,5 +367,6 @@ async function exists(path: string) {
 	if (kind === 'user') return (await sql`select 1 from users where id = ${id}`).length > 0;
 	if (kind === 'grant') return (await sql`select 1 from card_grants where id = ${id}`).length > 0;
 	if (kind === 'card') return (await sql`select 1 from objects where id = ${id} and kind = 'card'`).length > 0;
+	if (kind === 'private') return (await sql`select 1 from private_orgs where slug = ${id}`).length > 0;
 	return true;
 }

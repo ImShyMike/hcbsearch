@@ -4,7 +4,8 @@ import { sql } from '../db.ts';
 import { activityFor, orgDonorCount, orgDonors, orgGrants, orgInvoices, orgPayments, orgRecords, orgSponsors, type ActivityRow, type GrantRow, type RecordRow } from '../records.ts';
 import { orgCashflow, orgFamily, orgMembers, orgMonthlyDonors, orgTxnCount } from '../orgs.ts';
 import { activityLabel } from '../../activity.ts';
-import { compact, day, orgArg, orgHead, orgRef, usd, type Kit } from './kit.ts';
+import { daily, flows, merchantSpend } from '../viz.ts';
+import { compact, day, dayRow, flowRow, merchantLink, orgArg, orgHead, orgRef, txnLink, usd, type Kit } from './kit.ts';
 
 const ORG = z.string().trim().min(1).max(300).describe('Slug (as in hcb.hackclub.com/<slug>), org_ ID, HCB link or exact name');
 
@@ -22,7 +23,7 @@ export const grantRow = (k: Kit, g: GrantRow) =>
 		url: k.link(`/grant/${g.id}`)
 	});
 
-export const cardRow = (r: RecordRow) =>
+export const cardRow = (k: Kit, r: RecordRow) =>
 	compact({
 		id: r.id,
 		name: r.name,
@@ -31,7 +32,8 @@ export const cardRow = (r: RecordRow) =>
 		holder: r.user_name,
 		user_id: r.user_id,
 		issued_at: day(r.happened_at),
-		org: r.org_slug
+		org: r.org_slug,
+		url: k.link(`/card/${r.id}`)
 	});
 
 export const activityRow = (k: Kit, a: ActivityRow) =>
@@ -112,6 +114,32 @@ export function registerOrg(k: Kit) {
 	);
 
 	k.tool(
+		'org_breakdown',
+		'Where its money comes from and goes',
+		"One organization's money in and out by kind (donations, transfers, card spending, bank deposits...), biggest first, and its card spending by merchant, card grant spending included. With per_day, also transactions and money in and out for each day of the last year. The same numbers as the Charts tab on its page.",
+		z.object({
+			org: ORG,
+			merchants: z.number().int().min(1).max(100).default(24).describe('How many merchants to list; the rest are added up'),
+			per_day: z.boolean().default(false)
+		}),
+		async ({ org: arg, merchants, per_day }) => {
+			const org = await orgArg(arg);
+			const scope = sql`t.org_id = ${org.id}`;
+			const [money, spend, days] = await Promise.all([flows(scope), merchantSpend(scope, merchants), per_day ? daily(scope) : null]);
+			return compact({
+				org: orgRef(k, org),
+				money_in: money.in.map(flowRow),
+				money_out: money.out.map(flowRow),
+				card_spending_by_merchant: spend.merchants.map((m) => ({ name: m.name, swipes: m.swipes, spent_usd: usd(m.spent), url: merchantLink(k, m.name) })),
+				other_merchants: spend.others,
+				other_merchants_spent_usd: spend.others ? usd(spend.rest) : null,
+				per_day: days?.days.map(dayRow),
+				url: k.link(`/org/${org.slug}?tab=charts`)
+			});
+		}
+	);
+
+	k.tool(
 		'org_donors',
 		'Donors',
 		'An organization\'s donors, biggest givers first, from its public donation records. Refunds don\'t count. All anonymous donations are one row.',
@@ -163,7 +191,7 @@ export function registerOrg(k: Kit) {
 				),
 				invoices_total: invoices.length,
 				newest_invoices: invoices.slice(0, limit).map((i) =>
-					compact({ id: i.id, sponsor: names.get(i.sponsor_id), status: i.status, amount_usd: usd(i.amount_cents), date: day(i.happened_at), transaction: i.txn_id })
+					compact({ id: i.id, sponsor: names.get(i.sponsor_id), status: i.status, amount_usd: usd(i.amount_cents), date: day(i.happened_at), transaction: i.txn_id, url: txnLink(k, i.txn_id) })
 				)
 			};
 		}
@@ -200,7 +228,7 @@ export function registerOrg(k: Kit) {
 			return {
 				org: orgRef(k, org),
 				more: cards.length > limit,
-				rows: cards.slice(0, limit).map((c) => ({ ...cardRow(c), url: k.link(`/card/${c.id}`) }))
+				rows: cards.slice(0, limit).map((c) => cardRow(k, c))
 			};
 		}
 	);
@@ -217,7 +245,7 @@ export function registerOrg(k: Kit) {
 				org: orgRef(k, org),
 				total: paymentTotal,
 				payments: payments.slice(0, limit).map((p) =>
-					compact({ kind: p.kind, to: p.name, purpose: p.purpose, status: p.status, amount_usd: usd(p.amount_cents), date: day(p.created_at), transaction: p.txn_id })
+					compact({ kind: p.kind, to: p.name, purpose: p.purpose, status: p.status, amount_usd: usd(p.amount_cents), date: day(p.created_at), transaction: p.txn_id, url: txnLink(k, p.txn_id) })
 				),
 				not_on_ledger: offLedger.slice(0, limit).map((r) =>
 					compact({ id: r.id, kind: r.kind, status: r.status, name: r.name, amount_usd: usd(r.amount_cents), date: day(r.happened_at), other_org: r.other_slug })

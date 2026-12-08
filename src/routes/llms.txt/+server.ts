@@ -14,19 +14,22 @@ Money is in US dollars, and negative amounts left the organization. Only organiz
 
 The best way for a model to use the data: read-only tools that return JSON, no sign-in.
 
-- [MCP server](${o}/mcp): Streamable HTTP at ${o}/mcp. Start with the search tool, then get_org, search_transactions, money_flow and the rest.
+- [MCP server](${o}/mcp): Streamable HTTP at ${o}/mcp. Start with the search tool, then get_org, search_transactions, org_breakdown, money_flow and the rest.
 
 ## Pages
 
 - [Search](${o}/?q=pizza): transactions matching a query, with totals by organization, type and month. Add &mode=orgs, users, cards or grants for other kinds.
-- [Organization](${o}/org/hq): /org/<slug>, the same slug as hcb.hackclub.com/<slug>. Tabs with ?tab=grants, cards, payments, donors, sponsors, members, activity or suborgs.
+- [Organization](${o}/org/hq): /org/<slug>, the same slug as hcb.hackclub.com/<slug>. Tabs with ?tab=charts, grants, cards, payments, donors, sponsors, members, activity, suborgs or records (payments that failed or never reached the ledger).
 - [Transaction](${o}/txn/txn_brHJXOA): /txn/<txn_ ID>, with its linked records.
+- Person, card and card grant: /user/<usr_ ID>, /card/<crd_ ID> and /grant/<grant ID>, with their spending and transactions.
+- Private organization: /private/<slug>, an organization whose finances aren't public, from its transfers with public ones.
 - [Merchant](${o}/merchant/amazon): /merchant/<name>, card spending at one merchant.
 - [Merchants](${o}/merchants): where organizations spend with their cards.
 - [Stats](${o}/stats): totals across all organizations.
 - [Rankings](${o}/rankings): organizations ranked by money raised, spending, transactions or balance, by year, category or country.
 - [Transfers](${o}/transfers): money moved between organizations.
 - [Feed](${o}/feed): what just happened, newest first.
+- Atom feeds of new transactions: ${o}/feed.atom (add ?q= for a search), /org/<slug>/feed.atom and /merchant/<name>/feed.atom.
 - HCB links work here too: swap hcb.hackclub.com for ${o} in any HCB link, or put an HCB ID after the slash (${o}/<ID>), and it redirects to the page here.
 
 ## Search syntax

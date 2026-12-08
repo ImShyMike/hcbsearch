@@ -11,7 +11,7 @@ const INSTRUCTIONS = `Public financial data of organizations on HCB (Hack Club's
 Money is in US dollars. Negative amounts left the organization. Organizations are named by their slug (as in hcb.hackclub.com/<slug>).
 Data can be a day or two behind HCB (new activity shows up within minutes): get_org and data_freshness say when it was last checked.
 Start with search when you don't know what kind of thing the user means. search_transactions takes the site's search syntax (see its description or the search-syntax resource).
-Every answer has url fields that link to the page here, for citing.`;
+Answers and most rows have url fields that link to the page here, for citing.`;
 
 function build(ctx: McpRequestContext) {
 	const server = new McpServer({ name: 'hcb-search', title: 'HCB Search', version: '1.0.0' }, { instructions: INSTRUCTIONS });
