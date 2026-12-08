@@ -367,10 +367,10 @@ const schedules: Schedule[] = [
 				select 1 from transactions l
 				where l.org_id = f.org_id and l.source = 'ledger' and l.user_id = f.user_id and l.type = 'card_charge'
 			)`;
-			// Swipes matched to a grant's spending page are known grant swipes, so
-			// only the first one per grant gets looked up, to learn the grant's card.
-			// Unmatched swipes in orgs whose grant pages aren't all fetched yet wait:
-			// those pages will explain most of them for free.
+			// Swipes matched to a grant's spending page all get looked up too: the match goes by amount,
+			// merchant and time, and people on the same trip make identical swipes. The first one per grant
+			// goes first, to learn the grant's card. Unmatched swipes in orgs whose grant pages aren't all
+			// fetched yet wait: those pages will explain most of them for free.
 			const pending = sql`(
 				select org_id from card_grants where spending_fetched_at is null and balance_cents < amount_cents
 				union
@@ -382,11 +382,7 @@ const schedules: Schedule[] = [
 				-- Learning grant cards waits until every grant's spending page is in,
 				-- since those pages explain the same swipes.
 				or (f.card_grant_id is not null
-					and not exists (select 1 from card_grants where spending_fetched_at is null and balance_cents < amount_cents)
-					and not exists (select 1 from card_grants g where g.id = f.card_grant_id and g.card_id is not null)
-					and f.id = (
-						select min(x.id) from transactions x where x.card_grant_id = f.card_grant_id and x.card_checked_at is null and x.card_id is null
-					))
+					and not exists (select 1 from card_grants where spending_fetched_at is null and balance_cents < amount_cents))
 			)`;
 			const rows = await sql<{ id: string; charge: string | null }[]>`
 				select f.id, f.raw -> 'card_charge' ->> 'id' as charge from transactions f
@@ -396,7 +392,7 @@ const schedules: Schedule[] = [
 				-- A grant's first looked-up swipe gives every other swipe on its card the grant.
 				order by (f.card_grant_id is not null and not exists (
 					select 1 from card_grants g where g.id = f.card_grant_id and g.card_id is not null
-				)) desc, ${unclear} desc, f.date desc nulls last
+				)) desc, case when f.card_grant_id is null then ${unclear} end desc nulls last, f.date desc nulls last
 				limit ${early ? (all ? 260 : 40) : Number(process.env.FEED_CARD_LOOKUPS ?? 240)}
 			`;
 			let found = 0;
