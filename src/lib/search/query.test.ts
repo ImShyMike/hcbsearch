@@ -162,11 +162,12 @@ describe('modeFilters', () => {
 		expect(modeFilters('orgs', 'is:sleepy').errors).toEqual(['is: takes frozen or unlisted']);
 		expect(modeFilters('orgs', 'status:active org:hq').errors).toEqual([
 			'status: only works when searching cards or card grants',
-			'org: only works when searching transactions'
+			'org: only works when searching transactions or users'
 		]);
 		expect(modeFilters('cards', 'status:frozen type:virtual').errors).toEqual([]);
 		expect(modeFilters('cards', 'status:expired').errors).toEqual(['status: takes active, frozen, canceled or inactive']);
 		expect(modeFilters('grants', 'status:expired amount:<50').filters.length).toBe(2);
+		expect(modeFilters('users', 'sam org:hq').filters).toEqual([{ key: 'org', value: 'hq', neg: false }]);
 		expect(modeFilters('users', 'is:frozen').errors).toEqual(['is: only works when searching transactions or organizations']);
 		expect(modeFilters('orgs', 'raised:lots').errors).toEqual(["raised:lots isn't a valid amount (try raised:>1000 or raised:10..100)"]);
 	});

@@ -28,7 +28,7 @@
 	/>
 	<button type="submit" class="button">Search</button>
 </form>
-{#if result.mode !== 'users'}<SyntaxHelp mode={result.mode} />{/if}
+<SyntaxHelp mode={result.mode} />
 
 {#if result.errors.length}
 	<div class="notice">

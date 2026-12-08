@@ -225,7 +225,7 @@ export function dateSpanDays(q: string): number | null {
 /** The filters each of the other search modes takes. */
 export const MODE_FILTERS = {
 	orgs: ['is', 'category', 'country', 'balance', 'raised', 'transactions'],
-	users: [],
+	users: ['org'],
 	cards: ['status', 'type'],
 	grants: ['status', 'amount']
 } as const satisfies Record<Exclude<SearchMode, 'transactions'>, readonly string[]>;

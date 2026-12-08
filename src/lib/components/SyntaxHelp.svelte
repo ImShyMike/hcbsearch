@@ -18,6 +18,15 @@
 		</tbody>
 	</table>
 	<p>Repeating <code>category:</code> or <code>country:</code> matches any of the values. Everything else must all match.</p>
+	{:else if mode === 'users'}
+	<table>
+		<tbody>
+			<tr><td><code>sam</code></td><td>Name</td></tr>
+			<tr><td><code>org:hq</code></td><td>On an organization's team or with transactions there, by slug, name or <code>org_</code> ID</td></tr>
+			<tr><td><code>-org:hq</code></td><td>Leaves out matches</td></tr>
+		</tbody>
+	</table>
+	<p>Repeating <code>org:</code> matches any of them.</p>
 	{:else if mode === 'cards'}
 	<table>
 		<tbody>

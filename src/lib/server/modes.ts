@@ -69,7 +69,7 @@ const inRange = (column: Fragment, r: AmountRange) =>
 			: sql`${column} <= ${r.max}`;
 
 // Repeating one of these matches any of the values, like status:active status:frozen.
-const ANY_OF = new Set(['category', 'country', 'status', 'type']);
+const ANY_OF = new Set(['category', 'country', 'status', 'type', 'org']);
 
 /** All the filters together. A left out (-key:) filter also keeps rows with nothing there. */
 function combine(filters: ModeFilter[], cond: (f: ModeFilter) => Fragment): Fragment {
@@ -103,11 +103,14 @@ function orgFilter(f: ModeFilter): Fragment {
 	}
 }
 
+/** The org search's filters as SQL on `o`, for the search_orgs tool too. */
+export const orgFilters = (filters: ModeFilter[]) => combine(filters, orgFilter);
+
 async function orgs(q: string, filters: ModeFilter[], offset: number, limit = PAGE_SIZE) {
 	const match = q
 		? sql`(o.name ilike ${like(q)} or o.slug ilike ${like(q)} or o.description ilike ${like(q)})`
 		: sql`true`;
-	const where = sql`not o.stale and not coalesce(o.demo_mode, false) and ${match} and ${combine(filters, orgFilter)}`;
+	const where = sql`not o.stale and not coalesce(o.demo_mode, false) and ${match} and ${orgFilters(filters)}`;
 	// Exact names first, then name matches over description-only ones, then the biggest.
 	const rank = q
 		? sql`(o.slug = ${q.toLowerCase()} or lower(o.name) = ${q.toLowerCase()}) desc, (o.name ilike ${like(q)}) desc,`
@@ -125,9 +128,27 @@ async function orgs(q: string, filters: ModeFilter[], offset: number, limit = PA
 	return { mode: 'orgs' as const, rows: [...rows], total };
 }
 
-/** People by name. With no name, everyone only when the search was empty, not when it was all filters. */
-async function users(q: string, offset: number, limit = PAGE_SIZE, everyone = !q) {
-	const match = q ? sql`u.full_name ilike ${like(q)}` : everyone ? sql`true` : sql`false`;
+/** An org by `org_` ID, exact slug, or else name, as `x`. Like the transaction search's org: filter. */
+const orgIs = (v: string) =>
+	v.startsWith('org_')
+		? sql`x.id = ${v}`
+		: sql`(x.slug = ${v.toLowerCase()} or (not exists (select 1 from orgs y where y.slug = ${v.toLowerCase()}) and x.name ilike ${like(v)}))`;
+
+/** People on an org's team or with transactions there. */
+const userFilter = (f: ModeFilter) => sql`u.id in (
+	select om.user_id from org_members om join orgs x on x.id = om.org_id where ${orgIs(f.value)}
+	union
+	select t.user_id from transactions t join orgs x on x.id = t.org_id where ${orgIs(f.value)} and t.user_id is not null
+)`;
+
+/**
+ * People by name. With no name, everyone only when the search was empty, and one org's people with org:.
+ * A search that is all other filters shows nobody, so it can't list or rank everyone.
+ */
+async function users(q: string, filters: ModeFilter[], offset: number, limit = PAGE_SIZE, everyone = !q) {
+	const scoped = filters.some((f) => f.key === 'org' && !f.neg);
+	const named = q ? sql`u.full_name ilike ${like(q)}` : everyone || scoped ? sql`true` : sql`false`;
+	const match = sql`${named} and ${combine(filters, userFilter)}`;
 	// Stats come from one pass over the user's transactions; with no query
 	// that's every user, so the busiest come first either way.
 	const [rows, [{ total }]] = await Promise.all([
@@ -209,7 +230,7 @@ async function run(mode: OtherMode, q: string, offset: number, limit: number) {
 		mode === 'orgs'
 			? await orgs(text, filters, offset, limit)
 			: mode === 'users'
-				? await users(text, offset, limit, !q.trim())
+				? await users(text, filters, offset, limit, !q.trim())
 				: mode === 'cards'
 					? await cards(text, filters, offset, limit)
 					: await grants(text, filters, offset, limit);
@@ -232,6 +253,6 @@ export async function preview(q: string, take = 4): Promise<Preview> {
 	// Names only: a search that is all filters has no names to show.
 	const words = modeFilters('users', q).text;
 	if (!words) return { orgs: [], users: [], counts: { orgs: 0, users: 0, cards: 0, grants: 0 } };
-	const [o, u, c, g] = await Promise.all([orgs(words, [], 0, take), users(words, 0, take), cards(words, [], 0, 0), grants(words, [], 0, 0)]);
+	const [o, u, c, g] = await Promise.all([orgs(words, [], 0, take), users(words, [], 0, take), cards(words, [], 0, 0), grants(words, [], 0, 0)]);
 	return { orgs: o.rows, users: u.rows, counts: { orgs: o.total, users: u.total, cards: c.total, grants: g.total } };
 }
