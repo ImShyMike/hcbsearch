@@ -112,6 +112,8 @@
 		return person.money.teams.map((t) => ({ ...t, out: out.get(t.id) ?? 0 })).sort((a, b) => b.out - a.out || a.name.localeCompare(b.name));
 	});
 	let allTeams = $state(false);
+	/** The money flow chart, over the network. */
+	let flowOpen = $state(false);
 	const moved = $derived(person ? person.money.moves.reduce((n, m) => n + m.amount, 0) : 0);
 	const movedFrom = $derived(person ? new Set(person.money.moves.map((m) => m.org_id)).size : 0);
 	let ready = false;
@@ -121,6 +123,7 @@
 			markTheirs();
 			flowOrg = null;
 			allTeams = false;
+			flowOpen = false;
 			if (data.user) selected = null;
 			touched = false;
 			if (ready) fit();
@@ -429,6 +432,8 @@
 	<span class="face">{#if src !== undefined}<Avatar {src} {name} {kind} />{/if}</span>
 {/snippet}
 
+<svelte:window onkeydown={(e) => e.key === 'Escape' && flowOpen && (flowOpen = false)} />
+
 <ChartTabs />
 <div class="layout">
 	<aside>
@@ -442,7 +447,7 @@
 			<p class="muted">
 				Moved {money(moved)} out of {count(movedFrom)} {movedFrom === 1 ? 'org' : 'orgs'}{#if person.money.grantsIn.n}, and got {count(person.money.grantsIn.n)}
 					card grants worth {money(person.money.grantsIn.given)}{/if}.
-				<a href="#money">Where it went</a>
+				<button type="button" class="link" onclick={() => (flowOpen = true)}>Where it went</button>
 			</p>
 			<h3>On {count(teams.length)} {teams.length === 1 ? 'team' : 'teams'}</h3>
 			<ol class="list">
@@ -555,25 +560,32 @@
 		></canvas>
 		{#if hovered}<p class="hover">{hovered.name} · {count(hovered.shared)} shared of {count(hovered.team)}</p>{/if}
 		{#if settling}<p class="settling">Laying out…</p>{/if}
-		<button type="button" class="fit" onclick={() => fit()}>Fit</button>
+		<div class="tools">
+			{#if person && !flowOpen}<button type="button" class="tool" onclick={() => (flowOpen = true)}>Where the money went</button>{/if}
+			<button type="button" class="tool" onclick={() => fit()}>Fit</button>
+		</div>
+		{#if person && flowOpen}
+			<div class="flow" role="dialog" aria-label="Where {person.user.full_name ?? 'their'}'s money went">
+				<div class="flow-head">
+					<div>
+						<h2>Where {person.user.full_name ?? 'their'}'s money went</h2>
+						<p class="muted">
+							{#if flowOrg}
+								Only {teams.find((t) => t.id === flowOrg)?.name ?? person.money.moves.find((m) => m.org_id === flowOrg)?.org_name ?? 'one org'}.
+								<button type="button" class="link" onclick={() => (flowOrg = null)}>Show every org</button>
+							{:else}
+								A card transaction is the cardholder's, a reimbursement is the person paid back, and a payment is whoever sent it. Money coming in isn't
+								counted.
+							{/if}
+						</p>
+					</div>
+					<button type="button" class="tool" onclick={() => (flowOpen = false)}>Close</button>
+				</div>
+				<PersonFlow moves={person.money.moves} bind:org={flowOrg} width={900} height={600} />
+			</div>
+		{/if}
 	</div>
 </div>
-
-{#if person}
-	<section class="money" id="money">
-		<h2>Where {person.user.full_name ?? 'their'}'s money went</h2>
-		<p class="muted">
-			{#if flowOrg}
-				Only {person.money.teams.find((t) => t.id === flowOrg)?.name ?? person.money.moves.find((m) => m.org_id === flowOrg)?.org_name ?? 'one org'}.
-				<button type="button" class="link" onclick={() => (flowOrg = null)}>Show every org</button>
-			{:else}
-				A card transaction is the cardholder's, a reimbursement is the person paid back, and a payment is whoever sent it. Refunds and other money in
-				aren't counted.
-			{/if}
-		</p>
-		<PersonFlow moves={person.money.moves} bind:org={flowOrg} />
-	</section>
-{/if}
 
 <style>
 	.layout {
@@ -657,13 +669,6 @@
 		color: var(--accent-ink);
 		text-decoration: underline;
 	}
-	.money {
-		margin-top: 1.5rem;
-		scroll-margin-top: 1rem;
-	}
-	.money h2 {
-		font-size: 1.1rem;
-	}
 	.list {
 		list-style: none;
 		padding: 0;
@@ -718,7 +723,7 @@
 		color: var(--muted);
 	}
 	.clear,
-	.fit {
+	.tool {
 		font: inherit;
 		font-size: 0.85rem;
 		padding: 0.3rem 0.8rem;
@@ -761,10 +766,33 @@
 		bottom: 0.75rem;
 		color: var(--muted);
 	}
-	.fit {
+	.tools {
 		position: absolute;
 		right: 0.75rem;
 		top: 0.75rem;
+		display: flex;
+		gap: 0.4rem;
+	}
+	.flow {
+		position: absolute;
+		inset: 0;
+		overflow: auto;
+		background: var(--bg);
+		padding: 0.9rem 1rem 1rem;
+	}
+	.flow-head {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 1rem;
+		margin-bottom: 0.5rem;
+	}
+	.flow-head h2 {
+		margin: 0 0 0.2rem;
+		font-size: 1.05rem;
+	}
+	.flow-head .muted {
+		margin: 0;
 	}
 	@media (max-width: 760px) {
 		.layout {

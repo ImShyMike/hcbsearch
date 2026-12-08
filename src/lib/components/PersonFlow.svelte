@@ -6,11 +6,15 @@
 
 	let {
 		moves: everything,
-		org = $bindable(null)
+		org = $bindable(null),
+		width = 800,
+		height = 820
 	}: {
 		moves: PersonMove[];
 		/** Only this org's money (an org id), or all of it. */
 		org?: string | null;
+		width?: number;
+		height?: number;
 	} = $props();
 
 	const KINDS: Record<MoveKind, { label: string; tone: Tone }> = {
@@ -84,7 +88,7 @@
 </script>
 
 {#if moves.length}
-	<Sankey columns={chart.columns} links={chart.links} onpick={(id) => (org = org ? null : id)} label="Money this person moved, from orgs, by kind, to who got it" />
+	<Sankey {width} {height} columns={chart.columns} links={chart.links} onpick={(id) => (org = org ? null : id)} label="Money this person moved, from orgs, by kind, to who got it" />
 {:else}
 	<p class="muted">No money moved by them{org ? ' on this team' : ''}.</p>
 {/if}
