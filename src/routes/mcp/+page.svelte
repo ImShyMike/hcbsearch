@@ -9,12 +9,13 @@
 	const tools: [string, string][] = [
 		['search', 'Everything at once: organizations, people, merchants and transactions'],
 		['search_transactions', 'Transactions, with the same filters as the search box'],
-		['search_orgs, search_users, search_card_grants, search_merchants', 'One kind of thing'],
+		['search_orgs, search_users, search_cards, search_card_grants, search_merchants', 'One kind of thing'],
 		['resolve', 'What an HCB ID or link is'],
 		['get_org, org_cashflow, org_donors, org_sponsors', 'One organization, its money per month, donors and sponsors'],
 		['org_grants, org_cards, org_payments, org_members, org_activity', 'Its card grants, cards, payments, team and recent activity'],
 		['money_flow, compare_orgs, leaderboard', 'Transfers between organizations, side by side figures, top organizations'],
 		['merchant, stats, feed', 'Spending at a merchant, totals across HCB, what just happened'],
+		['list_tags', 'Tags and spending categories to filter transactions by'],
 		['get_transaction, get_card_grant, get_user', 'One transaction, card grant or person'],
 		['data_freshness', 'When the data was last checked']
 	];
