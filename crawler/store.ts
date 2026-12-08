@@ -153,8 +153,9 @@ export async function applyActivityTimes(ids?: string[]) {
 
 /**
  * Each activity carries its org as HCB has it right now, balances included, so the feed keeps balances
- * current between org list refreshes. Only orgs we already have, and not whether they're listed.
- * Returns how many changed.
+ * current between org list refreshes. Only orgs we already have, and not whether they're listed or
+ * their slug (unique, so two orgs swapping slugs could clash): the org list keeps those. Returns how
+ * many changed.
  */
 async function refreshOrgsFromFeed(items: ApiActivity[]) {
 	const latest = new Map<string, ApiOrg>();
@@ -166,7 +167,7 @@ async function refreshOrgsFromFeed(items: ApiActivity[]) {
 	for (const o of latest.values()) {
 		const r = orgRow(o);
 		const res = await retryDeadlock(() => sql`
-			update orgs set slug = ${r.slug}, name = ${r.name}, category = ${r.category}, website = ${r.website}, logo = ${r.logo},
+			update orgs set name = ${r.name}, category = ${r.category}, website = ${r.website}, logo = ${r.logo},
 				transparent = ${r.transparent}, demo_mode = ${r.demo_mode}, frozen = ${r.frozen},
 				balance_cents = ${r.balance_cents}, fee_balance_cents = ${r.fee_balance_cents},
 				incoming_balance_cents = ${r.incoming_balance_cents}, total_raised_cents = ${r.total_raised_cents},
@@ -187,7 +188,11 @@ export async function upsertActivities(items: ApiActivity[]) {
 	// Only full user objects: a bare id would blank the stored name.
 	await upsertUsers(items.map((a) => a.user).filter((u): u is ApiUser => Boolean(u?.id && u.full_name !== undefined)));
 	if (rows.length) await retryDeadlock(() => sql`insert into activities ${sql(rows)} on conflict (id) do nothing`);
-	const orgs = await refreshOrgsFromFeed(items);
+	// Balances are a bonus here: a failure mustn't hold up the feed.
+	const orgs = await refreshOrgsFromFeed(items).catch((err) => {
+		console.warn(`org refresh from the feed: ${err}`);
+		return 0;
+	});
 	return {
 		stored: rows.length,
 		orgs,
