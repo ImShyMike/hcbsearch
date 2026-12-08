@@ -241,7 +241,7 @@ export function registerFind(k: Kit) {
 		async ({ name, page }) => {
 			const r = await searchMode('users', name, page, 25);
 			if (r.mode !== 'users') throw new Error('unexpected mode');
-			return { total: r.total, page, pages: r.pages, rows: r.rows.map((u) => userHit(k, u)) };
+			return { total: r.total, page, pages: r.pages, ...(r.errors.length ? { query_errors: r.errors } : {}), rows: r.rows.map((u) => userHit(k, u)) };
 		}
 	);
 

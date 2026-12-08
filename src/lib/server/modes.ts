@@ -125,8 +125,9 @@ async function orgs(q: string, filters: ModeFilter[], offset: number, limit = PA
 	return { mode: 'orgs' as const, rows: [...rows], total };
 }
 
-async function users(q: string, offset: number, limit = PAGE_SIZE) {
-	const match = q ? sql`u.full_name ilike ${like(q)}` : sql`true`;
+/** People by name. With no name, everyone only when the search was empty, not when it was all filters. */
+async function users(q: string, offset: number, limit = PAGE_SIZE, everyone = !q) {
+	const match = q ? sql`u.full_name ilike ${like(q)}` : everyone ? sql`true` : sql`false`;
 	// Stats come from one pass over the user's transactions; with no query
 	// that's every user, so the busiest come first either way.
 	const [rows, [{ total }]] = await Promise.all([
@@ -208,7 +209,7 @@ async function run(mode: OtherMode, q: string, offset: number, limit: number) {
 		mode === 'orgs'
 			? await orgs(text, filters, offset, limit)
 			: mode === 'users'
-				? await users(text, offset, limit)
+				? await users(text, offset, limit, !q.trim())
 				: mode === 'cards'
 					? await cards(text, filters, offset, limit)
 					: await grants(text, filters, offset, limit);
@@ -228,8 +229,9 @@ export interface Preview {
 
 /** The best few organizations and people for a plain-text search, and how many of each kind match. */
 export async function preview(q: string, take = 4): Promise<Preview> {
-	// Only plain words get here, so there are no filters to pull out.
+	// Names only: a search that is all filters has no names to show.
 	const words = modeFilters('users', q).text;
+	if (!words) return { orgs: [], users: [], counts: { orgs: 0, users: 0, cards: 0, grants: 0 } };
 	const [o, u, c, g] = await Promise.all([orgs(words, [], 0, take), users(words, 0, take), cards(words, [], 0, 0), grants(words, [], 0, 0)]);
 	return { orgs: o.rows, users: u.rows, counts: { orgs: o.total, users: u.total, cards: c.total, grants: g.total } };
 }

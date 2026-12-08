@@ -22,7 +22,7 @@
 	<table>
 		<tbody>
 			<tr><td><code>jane</code></td><td>Card name or owner</td></tr>
-			<tr><td><code>status:active</code></td><td>active, frozen, canceled or inactive</td></tr>
+			<tr><td><code>status:active</code></td><td>active, canceled or inactive</td></tr>
 			<tr><td><code>type:physical</code></td><td>virtual or physical</td></tr>
 			<tr><td><code>-status:canceled</code></td><td>Leaves out matches</td></tr>
 		</tbody>
