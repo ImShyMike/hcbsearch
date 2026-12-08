@@ -13,13 +13,16 @@
 		value = '',
 		placeholder = '',
 		mode = 'transactions',
-		scoped = false
+		scoped = false,
+		typeToSearch = false
 	}: {
 		value?: string;
 		placeholder?: string;
 		mode?: SearchMode;
 		/** A search inside one page (an org, a card...): no in:, and no names to jump to. */
 		scoped?: boolean;
+		/** The page's main search: typing anywhere on the page types here. */
+		typeToSearch?: boolean;
 	} = $props();
 
 	type Icon = Component<Record<string, unknown>>;
@@ -238,6 +241,7 @@
 		aria-label="Search"
 		autocomplete="off"
 		spellcheck="false"
+		data-type-to-search={typeToSearch || undefined}
 		role="combobox"
 		aria-expanded={open}
 		aria-controls="suggestions"

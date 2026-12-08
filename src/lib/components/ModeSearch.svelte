@@ -19,7 +19,7 @@
 
 <form method="GET" action="/" class="searchbar">
 	<input type="hidden" name="mode" value={result.mode} />
-	<SearchSuggest value={result.q} placeholder={SEARCH_MODES[result.mode].placeholder} mode={result.mode} />
+	<SearchSuggest value={result.q} placeholder={SEARCH_MODES[result.mode].placeholder} mode={result.mode} typeToSearch />
 	<button type="submit" class="button">Search</button>
 </form>
 <SyntaxHelp mode={result.mode} />

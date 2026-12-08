@@ -72,7 +72,7 @@
 	<section class="hero">
 		<h1>Search public HCB data</h1>
 		<form method="GET" action="/" class="searchbar big">
-			<SearchSuggest placeholder="Organizations, people, memos, recipients" />
+			<SearchSuggest placeholder="Organizations, people, memos, recipients" typeToSearch />
 			<button type="submit" class="button">Search</button>
 		</form>
 		<p class="examples">
@@ -139,7 +139,7 @@
 <style>
 	.hero {
 		max-width: 680px;
-		margin: 3.5rem auto 3rem;
+		margin: clamp(3.5rem, 13vh, 8rem) auto 3.5rem;
 		text-align: center;
 	}
 	.hero h1 {

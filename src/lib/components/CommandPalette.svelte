@@ -120,10 +120,20 @@
 				else open();
 				return;
 			}
-			// / goes to the page's own search box, like on GitHub, or to this one on pages without one.
-			if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || dialog.open) return;
+			if (e.metaKey || e.ctrlKey || e.altKey || dialog.open || e.isComposing) return;
 			const at = e.target as HTMLElement | null;
 			if (at?.closest('input, textarea, select, [contenteditable]')) return;
+			// On pages built around a search box, typing anywhere types into it.
+			const main = document.querySelector<HTMLInputElement>('input[data-type-to-search]');
+			if (main && e.key.length === 1 && e.key !== ' ' && e.key !== '/') {
+				// A search already in the box gets a space, so the new word starts a new term.
+				if (main.value && !main.value.endsWith(' ')) main.value += ' ';
+				main.focus();
+				main.setSelectionRange(main.value.length, main.value.length);
+				return;
+			}
+			// / goes to the page's own search box, like on GitHub, or to this one on pages without one.
+			if (e.key !== '/') return;
 			e.preventDefault();
 			const box = document.querySelector<HTMLInputElement>('main input[name="q"]');
 			if (box) {

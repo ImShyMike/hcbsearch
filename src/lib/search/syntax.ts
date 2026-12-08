@@ -51,6 +51,11 @@ const IS_HINTS: Record<string, string> = {
 	recurring: 'Monthly donations'
 };
 
+const ORG_IS_HINTS: Record<string, string> = {
+	frozen: 'Funds frozen by HCB',
+	unlisted: "Public but not in HCB's directory"
+};
+
 const plain = (values: readonly string[]): FilterValue[] => values.map((value) => ({ value }));
 
 // in: comes first: it picks what the rest of the search is about.
@@ -116,7 +121,12 @@ export const FILTERS: Record<SearchMode, FilterSpec[]> = {
 	],
 	orgs: [
 		IN_FILTER,
-		{ key: 'is', example: 'is:frozen', hint: "frozen, or unlisted: public but not in HCB's directory", values: plain(ORG_IS) },
+		{
+			key: 'is',
+			example: 'is:frozen',
+			hint: "frozen, or unlisted: public but not in HCB's directory",
+			values: ORG_IS.map((value) => ({ value, hint: ORG_IS_HINTS[value] }))
+		},
 		{
 			key: 'category',
 			example: 'category:robotics_team',

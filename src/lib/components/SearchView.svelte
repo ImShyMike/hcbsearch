@@ -95,7 +95,7 @@
 </script>
 
 <form method="GET" action={base} class="searchbar">
-	<SearchSuggest value={p.q} {placeholder} scoped={base !== '/'} />
+	<SearchSuggest value={p.q} {placeholder} scoped={base !== '/'} typeToSearch={base === '/'} />
 	{#if p.sort !== 'date'}<input type="hidden" name="sort" value={p.sort} />{/if}
 	{#if p.dir !== 'desc'}<input type="hidden" name="dir" value={p.dir} />{/if}
 	{#each Object.entries(keep) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}

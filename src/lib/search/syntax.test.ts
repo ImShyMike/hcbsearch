@@ -29,3 +29,8 @@ test('in: comes first and only once in every mode', () => {
 		expect(specs.filter((f) => f.key === 'in')).toHaveLength(1);
 	}
 });
+
+test('every is: value has a hint', () => {
+	for (const specs of Object.values(FILTERS))
+		for (const f of specs.filter((f) => f.key === 'is')) for (const v of f.values ?? []) expect(v.hint).toBeTruthy();
+});
