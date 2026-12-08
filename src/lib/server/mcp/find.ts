@@ -172,7 +172,7 @@ export function registerFind(k: Kit) {
 					// A private org's slug isn't an HCB slug: get_private_org takes it, the other org tools don't.
 					top: names.orgs.map((o) =>
 						o.private
-							? { name: o.name, private_slug: o.slug, not_public: 'finances are private; get_private_org has its transfers with public organizations', url: k.link(`/private/${o.slug}`) }
+							? { name: o.name, private_slug: o.slug, not_public: 'transparency mode is off on HCB; get_private_org has its transfers with public organizations', url: k.link(`/private/${o.slug}`) }
 							: { slug: o.slug, name: o.name, balance_usd: usd(o.balance), url: k.link(`/org/${o.slug}`) }
 					)
 				},
@@ -250,7 +250,7 @@ export function registerFind(k: Kit) {
 					limit ${page_size} offset ${(page - 1) * page_size}
 				`,
 				sql<{ total: number }[]>`select count(*)::int as total from orgs o where ${where}`,
-				// Organizations with private finances, known from their transfers, only match by name.
+				// Organizations with transparency mode off, known from their transfers, only match by name.
 				q && page === 1
 					? sql<{ slug: string; name: string; transfers: number }[]>`
 						select slug, name, transfers from private_orgs where name ilike ${like(q)} order by transfers desc, name limit 5
@@ -280,7 +280,7 @@ export function registerFind(k: Kit) {
 				...(privates.length
 					? {
 							private_orgs: privates.map((o) => ({ name: o.name, private_slug: o.slug, transfers: o.transfers, url: k.link(`/private/${o.slug}`) })),
-							private_orgs_note: 'Finances are private; get_private_org has their transfers with public organizations.'
+							private_orgs_note: 'Transparency mode is off on HCB, so their finances aren\'t public; get_private_org has their transfers with public organizations.'
 						}
 					: {})
 			};
@@ -352,7 +352,7 @@ export function registerFind(k: Kit) {
 		z.object({ id_or_link: z.string().trim().min(1).max(500) }),
 		async ({ id_or_link }) => {
 			const path = await resolveLike(id_or_link);
-			if (!path) throw new Miss(`Nothing here matches "${id_or_link}". It may be private, or not crawled yet.`);
+			if (!path) throw new Miss(`Nothing here matches "${id_or_link}". It may be on an organization with transparency mode off, or not crawled yet.`);
 			const id = decodeURIComponent(path.split('/')[2] ?? '');
 			return compact({ kind: kindOf(path), id: path.startsWith('/?') ? decodeURIComponent(path.split('%3A')[1] ?? '') : id, url: k.link(path) });
 		}

@@ -21,7 +21,7 @@ export function registerThings(k: Kit) {
 		z.object({ id: z.string().trim().regex(/^txn_[A-Za-z0-9]+$/, 'A txn_ ID; use resolve for other IDs and links') }),
 		async ({ id }) => {
 			const d = await loadTxn(id);
-			if (!d) throw new Miss(`No transaction ${id} here. It may be on a private organization, or not crawled yet.`);
+			if (!d) throw new Miss(`No transaction ${id} here. It may be on an organization with transparency mode off, or not crawled yet.`);
 			const t = d.txn;
 			return compact({
 				id: t.id,
@@ -135,7 +135,7 @@ export function registerThings(k: Kit) {
 			]);
 			if (!c) {
 				if (recent.totals.count) throw new Miss(`Card ${id} isn't listed here, but it has transactions: search_transactions with card:${id}.`);
-				throw new Miss(`No card ${id} here. It may be on a private organization.`);
+				throw new Miss(`No card ${id} here. It may be on an organization with transparency mode off.`);
 			}
 			return compact({
 				id: c.id,
@@ -161,7 +161,7 @@ export function registerThings(k: Kit) {
 	k.tool(
 		'get_private_org',
 		'A private organization',
-		'An organization whose finances aren\'t public, known here only from transfers with public organizations. By the slug in its page link (search finds these by name): what it received from and sent to public organizations, per month or week, and which ones.',
+		'An organization with transparency mode off on HCB, so its finances aren\'t public, known here only from transfers with public organizations. By the slug in its page link (search finds these by name): what it received from and sent to public organizations, per month or week, and which ones.',
 		z.object({ slug: z.string().trim().min(1).max(200).describe('As in /private/<slug>') }),
 		async ({ slug }) => {
 			const p = await privateOrg(slug.replace(/^.*\/private\//, ''));

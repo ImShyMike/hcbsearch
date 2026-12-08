@@ -15,7 +15,7 @@
 		['org_donors, org_sponsors', 'Its donors and sponsors'],
 		['org_grants, org_cards, org_payments, org_members, org_activity', 'Its card grants, cards, payments, team and recent activity'],
 		['money_flow, compare_orgs, leaderboard', 'Transfers between organizations, side by side figures, top organizations'],
-		['get_private_org', 'An organization with private finances, from its transfers with public ones'],
+		['get_private_org', 'An organization with transparency mode off, from its transfers with public ones'],
 		['merchant, stats, feed', 'Spending at a merchant, totals across HCB, what just happened'],
 		['list_tags', 'Tags and spending categories to filter transactions by'],
 		['get_transaction, get_card, get_card_grant, get_user', 'One transaction, card, card grant or person'],

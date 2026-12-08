@@ -162,7 +162,7 @@
 	{#if data.txns.feed}{count(data.txns.feed)} transactions are seen only in the activity feed, mostly spending from card grants.{/if}
 	{#if data.txns.deleted}{count(data.txns.deleted)} more were removed by HCB.{/if}
 	{count(data.extra.grants_linked)} of {count(data.extra.grants)} card grants are tied to their spending ({count(data.extra.grant_swipes)} swipes).
-	{count(data.orgs.unlisted)} unlisted organizations found, {count(data.orgs.stale)} gone private{#if data.refs.length}, and org ids seen elsewhere: {data.refs.map((r) => `${count(r.count)} ${r.status}`).join(', ')}{/if}.
+	{count(data.orgs.unlisted)} unlisted organizations found, {count(data.orgs.stale)} no longer public (transparency mode turned off){#if data.refs.length}, and org ids seen elsewhere: {data.refs.map((r) => `${count(r.count)} ${r.status}`).join(', ')}{/if}.
 </p>
 
 <h2>Server</h2>
