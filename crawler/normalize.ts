@@ -382,3 +382,14 @@ export function exportRows(csv: string, orgId: string) {
 			category_label: r['category_label'] || null
 		}));
 }
+
+/**
+ * A card charge looked up with expand=transaction and HCB's ledger engine: a charge that never settled
+ * comes back with its transaction at $0, a settled one keeps its amount and isn't pending.
+ */
+export function chargeState(c: { amount_cents?: number; transaction?: { amount_cents?: number; pending?: boolean } }) {
+	const t = c.transaction;
+	if (!t || t.amount_cents === undefined) return null;
+	if (t.amount_cents === 0 && c.amount_cents) return 'declined';
+	return t.pending ? 'pending' : 'settled';
+}

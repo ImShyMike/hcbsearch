@@ -37,7 +37,7 @@
 
 import { sql } from '../src/lib/server/db';
 import { HttpError, MAX_REQUESTS, getOne, getPage, limiter, sleep, startRequestLog } from './hcb';
-import type { ApiActivity } from './normalize';
+import { chargeState, type ApiActivity } from './normalize';
 import { applyActivityTimes, markLedgerDups, markNeverSettled, pairGrantCards, refreshMerchantNames, promoteFeedTransactions, upsertActivities } from './store';
 import {
 	crawlOrgFull,
@@ -398,16 +398,28 @@ const schedules: Schedule[] = [
 			let found = 0;
 			await pool(rows, 6, async (r) => {
 				let card: string | null = null;
+				let state: string | null = null;
 				if (r.charge) {
 					try {
-						const c = await getOne<{ card?: { id?: string } }>(`/card_charges/${r.charge}`);
+						// HCB's newer ledger engine shows a charge that never settled at $0, so the lookup
+						// also says whether it was declined.
+						const c = await getOne<{ amount_cents?: number; card?: { id?: string }; transaction?: { amount_cents?: number; pending?: boolean } }>(
+							`/card_charges/${r.charge}`,
+							{ expand: 'transaction' },
+							{ 'X-HCB-Transaction-Engine': 'ledger' }
+						);
 						card = c.card?.id ?? null;
+						state = chargeState(c);
 					} catch (err) {
 						if (!(err instanceof HttpError && (err.status === 404 || err.status === 403))) throw err;
 					}
 				}
 				if (card) found++;
-				await sql`update transactions set card_id = coalesce(${card}, card_id), card_checked_at = now() where id = ${r.id}`;
+				await sql`
+					update transactions set card_id = coalesce(${card}, card_id), card_checked_at = now(),
+						charge_state = coalesce(${state}::text, charge_state), pending = pending and ${state}::text is distinct from 'settled'
+					where id = ${r.id}
+				`;
 			});
 			if (rows.length) await markLedgerDups();
 			if (rows.length) {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { activityRow, directoryRow, exportRows, objectRow, objectUsers, parseCsv, subOrgLinks, transactionRow, type ApiTransaction } from './normalize';
+import { activityRow, chargeState, directoryRow, exportRows, objectRow, objectUsers, parseCsv, subOrgLinks, transactionRow, type ApiTransaction } from './normalize';
 
 describe('objectRow', () => {
 	test('drops anonymous donors, raw included', () => {
@@ -138,4 +138,11 @@ test('transactionRow times: the linked object, except invoices, which are sent b
 		({ id: 'txn_1', amount_cents: 100, memo: 'x', date: '2026-12-01', type, pending: false, organization: { id: 'org_a' }, [type]: linked }) as unknown as ApiTransaction;
 	expect(transactionRow(txn('transfer', { id: 'xfr_1', date: '2026-12-01T10:00:00Z' })).occurred_at).toBe('2026-12-01T10:00:00Z');
 	expect(transactionRow(txn('invoice', { id: 'inv_1', date: '2026-11-20T10:00:00Z' })).occurred_at).toBeNull();
+});
+
+test('chargeState', () => {
+	expect(chargeState({ amount_cents: -2399, transaction: { amount_cents: 0, pending: true } })).toBe('declined');
+	expect(chargeState({ amount_cents: -1615, transaction: { amount_cents: -1615, pending: true } })).toBe('pending');
+	expect(chargeState({ amount_cents: -290, transaction: { amount_cents: -290, pending: false } })).toBe('settled');
+	expect(chargeState({ amount_cents: -290 })).toBeNull();
 });

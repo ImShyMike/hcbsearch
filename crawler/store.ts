@@ -286,18 +286,24 @@ export async function markLedgerDups() {
 
 /**
  * Flags feed card charges that never settled, mostly declined charges retried over and over, so
- * they're left out like deleted rows. HCB's feed never shows them as declined, so the evidence is
- * what's missing: a month on, the charge is still pending and either its card grant's own spending
- * list (fetched since) doesn't have it, or its card has no transactions on the organization's
- * ledger (crawled since). The flag is worked out again each run, so a late match clears it.
+ * they're left out like deleted rows. HCB's feed never shows them as declined. A card lookup says so
+ * outright (charge_state); without one the evidence is what's missing: a month on, the charge is
+ * still pending and either its card grant's own spending list (fetched since) doesn't have it, or its
+ * card has no transactions on the organization's ledger (crawled since). The flag is worked out again
+ * each run, so a late match clears it.
  */
 export async function markNeverSettled() {
 	const res = await sql`
 		with flagged as (
 			select t.id from transactions t
+			where t.source = 'feed' and t.type = 'card_charge' and not t.ledger_dup and t.deleted_at is null
+				and t.charge_state = 'declined'
+			union
+			select t.id from transactions t
 			join orgs o on o.id = t.org_id
 			left join card_grants g on g.id = t.card_grant_id
 			where t.source = 'feed' and t.type = 'card_charge' and t.pending and not t.ledger_dup and t.deleted_at is null
+				and t.charge_state is distinct from 'settled'
 				and coalesce(t.occurred_at, t.date::timestamptz) < now() - interval '30 days'
 				and (
 					(
@@ -635,6 +641,7 @@ export async function matchGrantItems(grantId: string) {
 		? await sql<{ id: string; at: Date; amount_cents: string; memo: string | null }[]>`
 				select t.id, coalesce(t.occurred_at, t.date) as at, t.amount_cents, t.memo from transactions t
 				where t.org_id = ${grant.org_id} and t.source = 'feed' and not t.ledger_dup and t.deleted_at is null
+					and t.charge_state is distinct from 'declined'
 					and (t.card_grant_id is null or t.card_grant_id = ${grant.id})
 					${grant.user_id ? sql`and t.user_id = ${grant.user_id}` : sql``}
 					${grant.card_id ? sql`and (t.card_id is null or t.card_id = ${grant.card_id})` : sql``}

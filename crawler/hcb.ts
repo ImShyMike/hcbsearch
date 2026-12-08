@@ -162,8 +162,12 @@ export interface Page<T> {
 	totalPages: number | null;
 }
 
-export async function getOne<T>(path: string, params: Record<string, string | number> = {}): Promise<T> {
-	const res = await request(path, params);
+export async function getOne<T>(
+	path: string,
+	params: Record<string, string | number> = {},
+	headers: Record<string, string> = {}
+): Promise<T> {
+	const res = await request(path, params, 'application/json', headers);
 	return (await res.json()) as T;
 }
 
