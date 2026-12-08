@@ -169,10 +169,10 @@ export function registerFind(k: Kit) {
 				match: target && { kind: kindOf(target), url: k.link(target) },
 				organizations: {
 					total: names.counts.orgs,
-					// A private org's slug isn't an HCB slug, so the org tools can't take it.
+					// A private org's slug isn't an HCB slug: get_private_org takes it, the other org tools don't.
 					top: names.orgs.map((o) =>
 						o.private
-							? { name: o.name, not_public: true, url: k.link(`/private/${o.slug}`) }
+							? { name: o.name, private_slug: o.slug, not_public: 'finances are private; get_private_org has its transfers with public organizations', url: k.link(`/private/${o.slug}`) }
 							: { slug: o.slug, name: o.name, balance_usd: usd(o.balance), url: k.link(`/org/${o.slug}`) }
 					)
 				},
@@ -241,7 +241,7 @@ export function registerFind(k: Kit) {
 				name: sql`o.name`
 			}[sort];
 			const rank = q ? sql`(o.slug = ${q.toLowerCase()} or lower(o.name) = ${q.toLowerCase()}) desc, (o.name ilike ${like(q)}) desc,` : sql``;
-			const [rows, [{ total }]] = await Promise.all([
+			const [rows, [{ total }], privates] = await Promise.all([
 				sql<{ slug: string; name: string; category: string | null; country: string | null; balance: number | null; raised: number | null; txns: number | null; last: Date | null; frozen: boolean; listed: boolean }[]>`
 					select o.slug, o.name, o.category, o.country, o.balance_cents::float8 as balance, o.total_raised_cents::float8 as raised,
 						o.txn_total as txns, o.last_activity_at as last, coalesce(o.frozen, false) as frozen, o.listed
@@ -249,7 +249,13 @@ export function registerFind(k: Kit) {
 					order by ${rank} ${order}, o.name
 					limit ${page_size} offset ${(page - 1) * page_size}
 				`,
-				sql<{ total: number }[]>`select count(*)::int as total from orgs o where ${where}`
+				sql<{ total: number }[]>`select count(*)::int as total from orgs o where ${where}`,
+				// Organizations with private finances, known from their transfers, only match by name.
+				q && page === 1
+					? sql<{ slug: string; name: string; transfers: number }[]>`
+						select slug, name, transfers from private_orgs where name ilike ${like(q)} order by transfers desc, name limit 5
+					`
+					: []
 			]);
 			return {
 				total,
@@ -270,7 +276,13 @@ export function registerFind(k: Kit) {
 						unlisted: !o.listed,
 						url: k.link(`/org/${o.slug}`)
 					})
-				)
+				),
+				...(privates.length
+					? {
+							private_orgs: privates.map((o) => ({ name: o.name, private_slug: o.slug, transfers: o.transfers, url: k.link(`/private/${o.slug}`) })),
+							private_orgs_note: 'Finances are private; get_private_org has their transfers with public organizations.'
+						}
+					: {})
 			};
 		}
 	);
@@ -278,17 +290,16 @@ export function registerFind(k: Kit) {
 	k.tool(
 		'search_users',
 		'Search people',
-		'Finds people on public HCB organizations by name, with their organizations, transactions and spending. Needs a name; it doesn\'t list or rank everyone. With org, only people on that organization\'s team or with transactions there (org_members lists a whole team).',
+		'Finds people on public HCB organizations by name, with their organizations, transactions and spending, the people with the most transactions first. Leave the name empty to list everyone that way. With org, only people on that organization\'s team or with transactions there (org_members lists a whole team).',
 		z.object({
-			name: z.string().trim().min(2).max(100),
+			name: z.string().trim().max(100).default(''),
 			org: z.string().trim().min(1).max(300).optional().describe('Slug, org_ ID, HCB link or exact name'),
 			page: z.number().int().min(1).max(400).default(1)
 		}),
 		async ({ name, org, page }) => {
-			// The name's own words only: filters typed into it would get around needing a name.
+			// The same search as the site's people tab: an empty one lists everyone, busiest first.
 			const words = modeFilters('users', name).text;
-			if (words.length < 2) throw new Miss('name needs a name to look for, like "sam".');
-			const r = await searchMode('users', org ? `${words} org:${(await orgArg(org)).id}` : words, page, 25);
+			const r = await searchMode('users', org ? `${words} org:${(await orgArg(org)).id}`.trim() : words, page, 25);
 			if (r.mode !== 'users') throw new Error('unexpected mode');
 			return { total: r.total, page, pages: r.pages, ...(r.errors.length ? { query_errors: r.errors } : {}), rows: r.rows.map((u) => userHit(k, u)) };
 		}
