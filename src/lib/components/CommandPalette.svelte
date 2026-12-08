@@ -12,6 +12,7 @@
 		{ label: 'Search transactions', detail: '', href: '/' },
 		{ label: 'Feed', detail: '', href: '/feed' },
 		{ label: 'Money between orgs', detail: '', href: '/graph' },
+		{ label: 'Rankings', detail: '', href: '/rankings' },
 		{ label: 'Stats', detail: '', href: '/stats' },
 		{ label: 'Status', detail: '', href: '/status' }
 	];

@@ -24,6 +24,7 @@ The best way for a model to use the data: read-only tools that return JSON, no s
 - [Merchant](${o}/merchant/amazon): /merchant/<name>, card spending at one merchant.
 - [Merchants](${o}/merchants): where organizations spend with their cards.
 - [Stats](${o}/stats): totals across all organizations.
+- [Rankings](${o}/rankings): organizations ranked by money raised, spending, transactions or balance, by year, category or country.
 - [Graph](${o}/graph): money moved between organizations.
 - [Feed](${o}/feed): what just happened, newest first.
 - HCB links work here too: swap hcb.hackclub.com for ${o} in any HCB link, or put an HCB ID after the slash (${o}/<ID>), and it redirects to the page here.

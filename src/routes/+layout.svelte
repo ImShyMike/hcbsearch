@@ -6,6 +6,7 @@
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import { afterNavigate } from '$app/navigation';
 	import { count } from '#lib/format.ts';
 	import Moon from '@lucide/svelte/icons/moon';
 	import Sun from '@lucide/svelte/icons/sun';
@@ -19,10 +20,17 @@
 	const current = $derived(THEMES[at]);
 	const next = $derived(THEMES[(at + 1) % THEMES.length]);
 
+	// On phones the links scroll sideways, so bring the current page's into view.
+	let nav: HTMLElement | undefined = $state();
+	afterNavigate(() => {
+		if (nav && nav.scrollWidth > nav.clientWidth) nav.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+	});
+
 	const links = [
 		{ href: '/feed', label: 'Feed' },
 		{ href: '/merchants', label: 'Merchants' },
 		{ href: '/graph', label: 'Graph' },
+		{ href: '/rankings', label: 'Rankings' },
 		{ href: '/stats', label: 'Stats' }
 	];
 	// A merchant's own page sits under /merchant/, next to the list at /merchants.
@@ -38,7 +46,7 @@
 	<div class="bar">
 		<a href="/" class="brand">HCB Search</a>
 		<span class="tagline">{count(data.totals.orgs)} organizations · {count(data.totals.txns)} transactions</span>
-		<nav aria-label="Site">
+		<nav aria-label="Site" bind:this={nav}>
 			{#each links as l (l.href)}
 				<a href={l.href} aria-current={here(l.href) ? 'page' : undefined}><span class="steady" data-label={l.label}>{l.label}</span></a>
 			{/each}

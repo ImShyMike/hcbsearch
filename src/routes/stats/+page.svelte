@@ -146,7 +146,7 @@
 				{/each}
 			</tbody>
 		</table>
-		<p class="more"><a href="/?mode=orgs">All organizations by balance</a></p>
+		<p class="more"><a href="/rankings?by=balance">Rankings</a> by balance, money raised, spending and more</p>
 	</section>
 	<section>
 		<h2>By category</h2>

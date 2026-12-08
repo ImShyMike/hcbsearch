@@ -22,6 +22,7 @@ export const GET: RequestHandler = async ({ url }) => {
 		entry('/'),
 		entry('/merchants'),
 		entry('/stats'),
+		entry('/rankings'),
 		entry('/graph'),
 		...orgs.map((o) => entry(`/org/${encodeURIComponent(o.slug)}`, o.at)),
 		...top.map((m) => entry(merchantHref(m.name))),
