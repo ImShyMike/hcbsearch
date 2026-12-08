@@ -26,18 +26,22 @@
 	let menuOpen = $state(false);
 	afterNavigate(() => (menuOpen = false));
 
+	// Home only shows in the phone menu; elsewhere the site name links there.
 	const links = [
+		{ href: '/', label: 'Home', phone: true },
 		{ href: '/feed', label: 'Feed' },
 		{ href: '/merchants', label: 'Merchants' },
 		{ href: '/graph', label: 'Graph' },
 		{ href: '/rankings', label: 'Rankings' },
 		{ href: '/stats', label: 'Stats' }
 	];
-	// A merchant's own page sits under /merchant/, next to the list at /merchants.
-	const here = (href: string) =>
-		page.url.pathname === href ||
-		page.url.pathname.startsWith(href + '/') ||
-		(href === '/merchants' && page.url.pathname.startsWith('/merchant/'));
+	function here(href: string) {
+		const path = page.url.pathname;
+		// Searches are on / too, so only the bare front page counts as Home.
+		if (href === '/') return path === '/' && !page.url.search;
+		// A merchant's own page sits under /merchant/, next to the list at /merchants.
+		return path === href || path.startsWith(href + '/') || (href === '/merchants' && path.startsWith('/merchant/'));
+	}
 	onMount(initTheme);
 </script>
 
@@ -49,7 +53,7 @@
 		<span class="tagline">{count(data.totals.orgs)} organizations · {count(data.totals.txns)} transactions</span>
 		<nav aria-label="Site" id="site-nav" class:open={menuOpen}>
 			{#each links as l (l.href)}
-				<a href={l.href} aria-current={here(l.href) ? 'page' : undefined}><span class="steady" data-label={l.label}>{l.label}</span></a>
+				<a href={l.href} class:phone={l.phone} aria-current={here(l.href) ? 'page' : undefined}><span class="steady" data-label={l.label}>{l.label}</span></a>
 			{/each}
 		</nav>
 		<CommandPalette />
@@ -136,6 +140,9 @@
 	}
 	nav a:hover {
 		color: var(--text);
+	}
+	nav a.phone {
+		display: none;
 	}
 	.flip,
 	.menu {
@@ -239,6 +246,9 @@
 		}
 		nav.open {
 			display: flex;
+		}
+		nav a.phone {
+			display: block;
 		}
 		nav a {
 			padding: 0.7rem 0.75rem;
