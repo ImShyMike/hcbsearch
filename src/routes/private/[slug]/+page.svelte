@@ -48,8 +48,8 @@
 </div>
 
 <h2 id="transactions">Transfers</h2>
-<p class="muted note">Each row is the public organization's side.</p>
-<SearchView result={data.result} {base} placeholder="Search {o.name} transfers" />
+<p class="muted note">Each row is the public organization's side, so the signs are reversed.</p>
+<SearchView result={data.result} {base} flip placeholder="Search {o.name} transfers" />
 
 <style>
 	.partners {

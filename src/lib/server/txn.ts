@@ -55,7 +55,7 @@ export async function loadTxn(id: string) {
 		from transactions t
 		join orgs o on o.id = t.org_id
 		left join orgs c on c.id = t.counterparty_org_id
-		left join private_orgs p on p.slug = t.other_slug
+		left join private_orgs p on p.slug = t.other_slug and (t.transfer_lookup is null or t.transfer_lookup = 'private')
 		where t.id = ${id}
 	`;
 	if (!txn) return null;

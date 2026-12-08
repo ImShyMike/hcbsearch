@@ -165,7 +165,15 @@ export function registerFind(k: Kit) {
 			]);
 			return compact({
 				match: target && { kind: kindOf(target), url: k.link(target) },
-				organizations: { total: names.counts.orgs, top: names.orgs.map((o) => ({ slug: o.slug, name: o.name, balance_usd: usd(o.balance), url: k.link(o.private ? `/private/${o.slug}` : `/org/${o.slug}`) })) },
+				organizations: {
+					total: names.counts.orgs,
+					// A private org's slug isn't an HCB slug, so the org tools can't take it.
+					top: names.orgs.map((o) =>
+						o.private
+							? { name: o.name, not_public: true, url: k.link(`/private/${o.slug}`) }
+							: { slug: o.slug, name: o.name, balance_usd: usd(o.balance), url: k.link(`/org/${o.slug}`) }
+					)
+				},
 				people: { total: names.counts.users, top: names.users.map((u) => userHit(k, u)) },
 				merchants: shops.map((m) => merchantRow(k, m)),
 				card_grants: names.counts.grants,

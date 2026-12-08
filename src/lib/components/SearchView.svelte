@@ -19,6 +19,7 @@
 		placeholder = 'Search every public HCB transaction',
 		hide = [],
 		keep = {},
+		flip = false,
 		before
 	}: {
 		result: SearchResult;
@@ -27,11 +28,16 @@
 		keep?: Record<string, string>;
 		placeholder?: string;
 		hide?: ('org' | 'user')[];
+		/** Totals from the other side of each transaction, for a page about the org at the other end. */
+		flip?: boolean;
 		/** Shown between the search box and the transactions. */
 		before?: Snippet;
 	} = $props();
 
 	const p = $derived(result.params);
+	const net = $derived(flip ? -result.totals.net : result.totals.net);
+	const moneyIn = $derived(flip ? Math.abs(result.totals.expense) : result.totals.income);
+	const moneyOut = $derived(flip ? result.totals.income : Math.abs(result.totals.expense));
 	const FACET_PREVIEW = 5;
 	let expanded = $state<Record<string, boolean>>({});
 	let showFilters = $state(false);
@@ -108,10 +114,10 @@
 
 <div class="summary">
 	<p>
-		<strong class="figure">{money(Math.abs(result.totals.net))}</strong>
-		{result.totals.net < 0 ? 'net out' : 'net in'} across {count(result.totals.count)}
+		<strong class="figure">{money(Math.abs(net))}</strong>
+		{net < 0 ? 'net out' : 'net in'} across {count(result.totals.count)}
 		{result.totals.count === 1 ? 'transaction' : 'transactions'}
-		<span class="muted">({money(result.totals.income)} in, {money(Math.abs(result.totals.expense))} out)</span>
+		<span class="muted">({money(moneyIn)} in, {money(moneyOut)} out)</span>
 	</p>
 	{#if feedHidden}
 		<p class="muted">Card transactions from the activity feed are hidden. <a href={href({ q: withoutToken(p.q, '-is:feed') })}>Show them</a></p>

@@ -440,7 +440,7 @@ export async function namePrivateOrgs() {
 				coalesce(sum(amount_cents) filter (where amount_cents > 0), 0),
 				min(date), max(date)
 			from transactions
-			where other_slug is not null
+			where other_slug is not null and (transfer_lookup is null or transfer_lookup = 'private')
 			group by other_slug
 			having bool_or(transfer_lookup = 'private')
 		`;

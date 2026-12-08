@@ -20,8 +20,8 @@ export interface PrivatePartner {
 	sent: number;
 }
 
-/** The transactions of a private org's page: transfers that name it. */
-export const privateScope = (slug: string) => sql`t.other_slug = ${slug}`;
+/** The transactions of a private org's page: transfers that name it, unless HCB showed the other side. */
+export const privateScope = (slug: string) => sql`t.other_slug = ${slug} and (t.transfer_lookup is null or t.transfer_lookup = 'private')`;
 
 const period = (unit: Unit) => (unit === 'week' ? sql`to_char(date_trunc('week', t.date), 'YYYY-MM-DD')` : sql`to_char(t.date, 'YYYY-MM')`);
 
