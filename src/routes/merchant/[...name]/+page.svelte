@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Meta from '#lib/components/Meta.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import ActivityCalendar from '#lib/components/ActivityCalendar.svelte';
 	import MonthChart from '#lib/components/MonthChart.svelte';
 	import SearchView from '#lib/components/SearchView.svelte';
 	import UserLink from '#lib/components/UserLink.svelte';
@@ -42,6 +43,11 @@
 
 <h2>Spent per month</h2>
 <MonthChart months={data.months} unit={data.unit} outLabel="Spent" href={(m) => `${withQ(periodFilter(m, data.unit))}#swipes`} />
+
+{#if data.days.days.length}
+	<h2>Transactions per day</h2>
+	<ActivityCalendar days={data.days.days} end={data.days.end} href={(d) => `${withQ(`on:${d}`)}#swipes`} />
+{/if}
 
 <div class="cols">
 	<section>

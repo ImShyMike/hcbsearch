@@ -35,6 +35,12 @@
 	--chart-recurring: light-dark(#8f5fe0, #a985f0);
 	--graph-node: light-dark(#aab2bb, #59626c);
 	--graph-node-dim: light-dark(#dfe3e8, #2c3138);
+	/* More is darker on light, lighter on dark: one lavender ramp, from an empty day to the busiest. */
+	--heat-0: light-dark(#ebedf0, #23272d);
+	--heat-1: light-dark(#ecdfff, #3b2d57);
+	--heat-2: light-dark(#cba6ff, #5e4394);
+	--heat-3: light-dark(#8f5fe0, #9a72e0);
+	--heat-4: light-dark(#3f0a87, #d7baff);
 
 	--fs-xs: 0.8rem;
 	--fs-sm: 0.867rem;

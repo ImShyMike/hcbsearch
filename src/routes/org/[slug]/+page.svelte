@@ -8,13 +8,16 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
 	import SearchView from '#lib/components/SearchView.svelte';
+	import ActivityCalendar from '#lib/components/ActivityCalendar.svelte';
+	import FlowChart from '#lib/components/FlowChart.svelte';
+	import SpendTreemap from '#lib/components/SpendTreemap.svelte';
 	import MonthChart from '#lib/components/MonthChart.svelte';
 	import RecordTable from '#lib/components/RecordTable.svelte';
 	import GrantTable from '#lib/components/GrantTable.svelte';
 	import PaymentTable from '#lib/components/PaymentTable.svelte';
 	import ActivityList from '#lib/components/ActivityList.svelte';
 	import { categoryLabel, count, date, hcbOrgUrl, money } from '#lib/format.ts';
-	import { addFilter } from '#lib/search/query.ts';
+	import { addFilter, filterToken } from '#lib/search/query.ts';
 	import { periodFilter } from '#lib/months.ts';
 	import { img } from '#lib/image.ts';
 	import { markdownBlocks, markdownText } from '#lib/markdown.ts';
@@ -82,6 +85,7 @@
 	const tabs = $derived(
 		[
 			{ key: 'transactions', label: 'Transactions', count: data.txns, show: true },
+			{ key: 'charts', label: 'Charts', count: null, show: data.txns > 0 },
 			{ key: 'grants', label: 'Card grants', count: data.grantTotal, show: data.grantTotal > 0 },
 			{ key: 'cards', label: 'Cards', count: data.cards.length, show: data.cards.length > 0 },
 			{ key: 'payments', label: 'Payments', count: data.paymentTotal, show: data.paymentTotal > 0 },
@@ -267,6 +271,20 @@
 			</li>
 		{/each}
 	</ul>
+{:else if data.tab === 'charts' && data.days && data.flows}
+	<h2>Where the money comes from and goes</h2>
+	<FlowChart
+		inflows={data.flows.in}
+		outflows={data.flows.out}
+		center={org.name}
+		href={(type, side) => `/org/${org.slug}?q=${encodeURIComponent(`type:${type} is:${side === 'in' ? 'income' : 'expense'}`)}`}
+	/>
+	{#if data.spend?.merchants.length}
+		<h2>Where card money goes</h2>
+		<SpendTreemap {...data.spend} href={(name) => `/org/${org.slug}?q=${encodeURIComponent(filterToken('merchant', name))}`} />
+	{/if}
+	<h2>Transactions per day</h2>
+	<ActivityCalendar days={data.days.days} end={data.days.end} href={(d) => `/org/${org.slug}?q=${encodeURIComponent(`on:${d}`)}`} />
 {:else if data.tab === 'activity'}
 	<p class="muted">The 30 newest events.</p>
 	<ActivityList rows={data.activity} show={['user', 'txn']} />
@@ -286,7 +304,7 @@
 	<RecordTable rows={data.offLedger} />
 {/if}
 
-{#if data.tab !== 'transactions' && !tabs.find((t) => t.current)?.count && data.tab !== 'activity'}
+{#if data.tab !== 'transactions' && !tabs.find((t) => t.current)?.count && data.tab !== 'activity' && data.tab !== 'charts'}
 	<p class="empty">Nothing here.</p>
 {/if}
 

@@ -2,6 +2,7 @@
 	import Meta from '#lib/components/Meta.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
+	import ActivityCalendar from '#lib/components/ActivityCalendar.svelte';
 	import SearchView from '#lib/components/SearchView.svelte';
 	import RecordTable from '#lib/components/RecordTable.svelte';
 	import GrantTable from '#lib/components/GrantTable.svelte';
@@ -50,6 +51,9 @@
 <Tabs {tabs} label="{name} sections" />
 
 {#if data.tab === 'transactions' && data.result}
+	{#if data.days?.days.length}
+		<ActivityCalendar days={data.days.days} end={data.days.end} href={(d) => `/user/${user.id}?q=${encodeURIComponent(`on:${d}`)}`} />
+	{/if}
 	<SearchView result={data.result} base="/user/{user.id}" placeholder="Search {user.full_name ?? 'this user'}'s transactions" hide={['user']} />
 {:else if data.tab === 'cards'}
 	<RecordTable rows={data.cards} showOrg />
