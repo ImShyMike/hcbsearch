@@ -56,6 +56,26 @@
 	$effect(() => {
 		if (active >= 0) document.getElementById(`sg-${active}`)?.scrollIntoView({ block: 'nearest' });
 	});
+
+	// The picked row's cut-off text, shown in a tooltip under it. It floats, so nothing moves.
+	let wrap = $state<HTMLDivElement>();
+	let tip = $state<{ lines: string[]; top: number; left: number; max: number } | null>(null);
+	function placeTip() {
+		const row = open && active >= 0 ? document.getElementById(`sg-${active}`) : null;
+		const cut = row ? [...row.querySelectorAll<HTMLElement>('.label, .detail')].filter((e) => e.scrollWidth > e.clientWidth) : [];
+		if (!row || !wrap || !cut.length) return (tip = null);
+		const box = wrap.getBoundingClientRect();
+		const r = row.getBoundingClientRect();
+		// Starts under the first cut-off text, and stays inside the box's width.
+		const left = Math.max(0, Math.min(cut[0].getBoundingClientRect().left - box.left, box.width - 320));
+		tip = { lines: cut.map((e) => e.textContent ?? ''), top: r.bottom - box.top + 4, left, max: box.width - left };
+	}
+	$effect(() => {
+		void active;
+		void open;
+		void groups;
+		queueMicrotask(placeTip);
+	});
 	const start = (gi: number) => groups.slice(0, gi).reduce((n, g) => n + g.items.length, 0);
 
 	/** The filter being typed at the end of the box, like "type:don" or "-org:mac". */
@@ -208,7 +228,7 @@
 	}
 </script>
 
-<div class="suggest">
+<div class="suggest" bind:this={wrap}>
 	<input
 		bind:this={input}
 		bind:value={q}
@@ -229,7 +249,7 @@
 		{onkeydown}
 	/>
 	{#if open}
-		<div class="list" id="suggestions" role="listbox" aria-label="Suggestions">
+		<div class="list" id="suggestions" role="listbox" aria-label="Suggestions" onscroll={placeTip}>
 			{#each groups as g, gi (g.title)}
 				<div class="group" role="group" aria-label={g.title}>
 					<div class="title" aria-hidden="true">{g.title}</div>
@@ -255,6 +275,11 @@
 				</div>
 			{/each}
 		</div>
+		{#if tip}
+			<div class="tip" aria-hidden="true" style:top="{tip.top}px" style:left="{tip.left}px" style:max-width="{tip.max}px">
+				{#each tip.lines as line, li (li)}<div>{line}</div>{/each}
+			</div>
+		{/if}
 	{/if}
 </div>
 
@@ -334,10 +359,18 @@
 			min-width: 45%;
 		}
 	}
-	/* A picked row shows all of itself, so text cut off in the list can be read. */
-	.item.active .label,
-	.item.active .detail {
-		overflow: visible;
-		white-space: normal;
+	.tip {
+		position: absolute;
+		z-index: 6;
+		padding: 0.35rem 0.6rem;
+		font-size: var(--fs-sm);
+		line-height: 1.4;
+		text-align: left;
+		color: var(--text);
+		background: var(--surface);
+		border: 1px solid var(--border-strong);
+		border-radius: 6px;
+		box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+		pointer-events: none;
 	}
 </style>
