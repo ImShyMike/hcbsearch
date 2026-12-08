@@ -3,6 +3,7 @@
 	import ChartTabs from '#lib/components/ChartTabs.svelte';
 	import Meta from '#lib/components/Meta.svelte';
 	import { count, money } from '#lib/format.ts';
+	import { tipAt } from '#lib/charts.ts';
 
 	let { data } = $props();
 
@@ -45,10 +46,10 @@
 	const perDay = $derived(cells.map((d) => d.reduce((s, c) => s + value(c), 0)));
 	const fmt = (v: number) => (by === 'n' ? count(v) : money(v));
 
-	let tip = $state<{ text: string; x: number; y: number } | null>(null);
+	let tip = $state<{ text: string; style: string } | null>(null);
 	function show(e: PointerEvent, text: string) {
 		const box = (e.currentTarget as Element).closest('.figure')!.getBoundingClientRect();
-		tip = { text, x: e.clientX - box.left, y: e.clientY - box.top };
+		tip = { text, style: tipAt(e.clientX - box.left, e.clientY - box.top, box) };
 	}
 
 	// Grid sizes, in viewBox units.
@@ -161,7 +162,7 @@
 			</ul>
 		</div>
 	</div>
-	{#if tip}<p class="tip" style="left: {tip.x + 12}px; top: {tip.y + 12}px">{tip.text}</p>{/if}
+	{#if tip}<p class="tip" style={tip.style}>{tip.text}</p>{/if}
 </div>
 
 <p class="muted">{fmt(total)} {by === 'n' ? 'transactions' : 'moved'} in all. Darker squares are busier hours; the bars total each weekday and hour.</p>

@@ -29,11 +29,9 @@
 
 	function build(limit: number, least: number) {
 		const pairs = new Map<number, number>();
-		let counted = 0;
 		for (const n of all) n.shared = 0;
 		for (const teams of people) {
 			if (teams.length > limit) continue;
-			counted++;
 			for (const t of teams) all[t].shared++;
 			for (let a = 0; a < teams.length; a++)
 				for (let b = a + 1; b < teams.length; b++) {
@@ -43,6 +41,13 @@
 		}
 		links = [...pairs].filter(([, p]) => p >= least).map(([key, p]) => ({ source: all[Math.floor(key / 100_000)], target: all[key % 100_000], people: p }));
 		const linked = new Set(links.flatMap((l) => [l.source, l.target]));
+		const kept = new Set([...pairs].filter(([, p]) => p >= least).map(([k]) => k));
+		// People behind at least one link that's shown.
+		let counted = 0;
+		for (const teams of people) {
+			if (teams.length > limit) continue;
+			if (teams.some((a, i) => teams.slice(i + 1).some((b) => kept.has(a * 100_000 + b)))) counted++;
+		}
 		nodes = all.filter((n) => linked.has(n));
 		const most = Math.max(1, ...nodes.map((n) => n.shared));
 		for (const n of nodes) n.r = 2 + 16 * Math.sqrt(n.shared / most);
@@ -310,11 +315,11 @@
 		</p>
 		<label class="limit">
 			<span>Leave out people on more than <strong>{maxTeams}</strong> teams</span>
-			<input type="range" min="2" max={biggestTeam} bind:value={maxTeams} oninput={rebuild} />
+			<input type="range" min="2" max={biggestTeam} bind:value={maxTeams} onchange={rebuild} />
 		</label>
 		<label class="limit">
 			<span>Only link orgs with at least <strong>{minPeople}</strong> {minPeople === 1 ? 'person' : 'people'} in common</span>
-			<input type="range" min="1" max="6" bind:value={minPeople} oninput={rebuild} />
+			<input type="range" min="1" max="6" bind:value={minPeople} onchange={rebuild} />
 		</label>
 		<form onsubmit={onSearch}>
 			<input list="people-orgs" bind:value={query} placeholder="Find an org" aria-label="Find an org" />

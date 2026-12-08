@@ -4,7 +4,7 @@
 	import ChartTabs from '#lib/components/ChartTabs.svelte';
 	import Meta from '#lib/components/Meta.svelte';
 	import { count, money } from '#lib/format.ts';
-	import { shortMoney, squarify } from '#lib/charts.ts';
+	import { shortMoney, squarify, tipAt } from '#lib/charts.ts';
 	import type { FamilyOrg } from '#lib/server/charts.ts';
 
 	let { data } = $props();
@@ -73,7 +73,7 @@
 
 	let focus = $state.raw<TNode>(root);
 	let hovered = $state.raw<TNode | null>(null);
-	let tip = $state<{ x: number; y: number } | null>(null);
+	let tip = $state<string | null>(null);
 
 	const path = $derived.by(() => {
 		const list: TNode[] = [];
@@ -136,7 +136,7 @@
 	}
 	function onMove(e: PointerEvent, n: TNode) {
 		const box = (e.currentTarget as SVGElement).ownerSVGElement!.parentElement!.getBoundingClientRect();
-		tip = { x: e.clientX - box.left, y: e.clientY - box.top };
+		tip = tipAt(e.clientX - box.left, e.clientY - box.top, box);
 		hovered = n;
 	}
 	const fmt = $derived(MEASURES[measure]);
@@ -219,7 +219,7 @@
 		{/if}
 	</svg>
 	{#if hovered && tip}
-		<p class="tip" style="left: {Math.min(tip.x + 12, W - 260)}px; top: {tip.y + 12}px">
+		<p class="tip" style={tip}>
 			<strong>{hovered.name}</strong><br />
 			{fmt.fmt(hovered.value)}{#if hovered.children.length} with {count(hovered.size - 1)} sub-orgs{/if}
 		</p>

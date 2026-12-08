@@ -3,7 +3,7 @@
 	import ChartTabs from '#lib/components/ChartTabs.svelte';
 	import Meta from '#lib/components/Meta.svelte';
 	import { count, merchantHref, money } from '#lib/format.ts';
-	import { shortMoney } from '#lib/charts.ts';
+	import { shortMoney, tipAt } from '#lib/charts.ts';
 	import type { GrantOrg } from '#lib/server/charts.ts';
 
 	let { data } = $props();
@@ -40,7 +40,7 @@
 	const X = { org: 230, outcome: 540, merchant: 860 };
 
 	let only = $state<GrantOrg | null>(null);
-	let hover = $state<{ text: string; x: number; y: number } | null>(null);
+	let hover = $state<{ text: string; style: string } | null>(null);
 	let hot = $state<SNode | SLink | null>(null);
 
 	const shown = $derived(only ? [only] : data.orgs);
@@ -110,8 +110,8 @@
 	}
 
 	function show(e: PointerEvent, text: string, target: SNode | SLink) {
-		const box = (e.currentTarget as SVGElement).ownerSVGElement!.getBoundingClientRect();
-		hover = { text, x: e.clientX - box.left, y: e.clientY - box.top };
+		const box = (e.currentTarget as SVGElement).ownerSVGElement!.parentElement!.getBoundingClientRect();
+		hover = { text, style: tipAt(e.clientX - box.left, e.clientY - box.top, box) };
 		hot = target;
 	}
 	function hide() {
@@ -179,7 +179,7 @@
 			{/if}
 		{/each}
 	</svg>
-	{#if hover}<p class="tip" style="left: {hover.x + 12}px; top: {hover.y + 12}px">{hover.text}</p>{/if}
+	{#if hover}<p class="tip" style={hover.style}>{hover.text}</p>{/if}
 </div>
 
 <p class="muted key">
@@ -192,7 +192,7 @@
 	<table>
 		<thead><tr><th>Org</th><th class="num">Grants</th><th class="num">Given</th><th class="num">Spent</th><th class="num">Came back</th><th class="num">Still on cards</th></tr></thead>
 		<tbody>
-			{#each data.orgs as o (o.name)}
+			{#each data.orgs as o, i (i)}
 				<tr>
 					<td>{#if o.slug}<a href="/org/{o.slug}">{o.name}</a>{:else}{o.name}{/if}</td>
 					<td class="num">{count(o.grants)}</td>
