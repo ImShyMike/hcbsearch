@@ -5,6 +5,9 @@
 	import { filterToken } from '#lib/search/query.ts';
 	import Ago from '#lib/components/Ago.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import ActivityCalendar from '#lib/components/ActivityCalendar.svelte';
+	import FlowChart from '#lib/components/FlowChart.svelte';
+	import WorldMap from '#lib/components/WorldMap.svelte';
 	let { data } = $props();
 
 	const LABELS: Record<string, string> = {
@@ -66,6 +69,14 @@
 <PageHeader title="Stats" {figures}>
 	{#snippet facts()}Updated <Ago at={data.at} serverNow={data.at} />{/snippet}
 </PageHeader>
+
+<h2>Where the money comes from and goes</h2>
+<FlowChart
+	inflows={data.incoming.map((t) => ({ type: t.type, cents: t.total, count: t.n }))}
+	outflows={data.outgoing.map((t) => ({ type: t.type, cents: t.total, count: t.n }))}
+	center="Public organizations"
+	href={(type) => search(filterToken('type', type))}
+/>
 
 <div class="cols">
 	<section>
@@ -134,6 +145,12 @@
 		</tbody>
 	</table>
 </div>
+
+<h2>Transactions per day</h2>
+<ActivityCalendar days={data.days.days} end={data.days.end} href={(d) => search(`on:${d}`)} />
+
+<h2>Where organizations are</h2>
+<WorldMap rows={data.map} href={(r) => orgsWhere('country', r.name)} />
 
 <div class="cols">
 	<section>

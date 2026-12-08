@@ -69,3 +69,11 @@ export async function merchantSpend(scope: Fragment, limit = 24): Promise<{ merc
 	const merchants = rows.slice(0, limit).map(({ name, spent, swipes }) => ({ name, spent, swipes }));
 	return { merchants, rest: rows.slice(limit).reduce((n, r) => n + r.spent, 0), others: Math.max(0, rows.length - limit) };
 }
+
+export interface CountryRow {
+	/** ISO 3166-1 alpha-2 */
+	code: string;
+	name: string;
+	orgs: number;
+	raised: number;
+}

@@ -1,5 +1,6 @@
 // Totals across every organization, for the stats page.
 import { sql } from './db.ts';
+import { daily, type CountryRow } from './viz.ts';
 
 // Types counted as money coming in or going out. Bank account rows and HCB
 // transfers are left out: many are moves between accounts or between orgs
@@ -19,7 +20,7 @@ export const OUT_TYPES = [
 
 async function compute() {
 	const live = sql`t.source = 'ledger' and t.deleted_at is null and not o.stale`;
-	const [[totals], types, years, top, categories, countries, grants] = await Promise.all([
+	const [[totals], types, years, top, categories, countries, grants, map, days] = await Promise.all([
 		sql<{ orgs: number; balance: number; txns: number; first: string | null }[]>`
 			select (select count(*)::int from orgs where not stale and not coalesce(demo_mode, false)) as orgs,
 				(select coalesce(sum(balance_cents), 0)::float8 from orgs where not stale) as balance,
@@ -64,7 +65,14 @@ async function compute() {
 				coalesce(sum(b.cents), 0)::float8 as back, sum(g.balance_cents)::float8 as balance
 			from card_grants g left join back b on b.grant_id = g.id
 			group by 1 order by 2 desc
-		`
+		`,
+		sql<CountryRow[]>`
+			select country_code as code, mode() within group (order by country) as name, count(*)::int as orgs,
+				coalesce(sum(total_raised_cents), 0)::float8 as raised
+			from orgs where not stale and not coalesce(demo_mode, false) and country_code is not null
+			group by 1 order by 3 desc
+		`,
+		daily(sql`t.source = 'ledger'`)
 	]);
 	const byType = new Map(types.map((t) => [t.type, t]));
 	const pick = (list: string[], sign: number) =>
@@ -81,6 +89,8 @@ async function compute() {
 		categories: [...categories],
 		countries: [...countries],
 		grants: [...grants],
+		map: [...map],
+		days,
 		at: new Date()
 	};
 }
