@@ -11,6 +11,7 @@
 
 	const PAGES: QuickItem[] = [
 		{ label: 'Search transactions', detail: '', href: '/' },
+		{ label: 'Browse', detail: '', href: '/?mode=transactions' },
 		{ label: 'Feed', detail: '', href: '/feed' },
 		{ label: 'Transfers between orgs', detail: '', href: '/transfers' },
 		{ label: 'Rankings', detail: '', href: '/rankings' },
@@ -279,6 +280,7 @@
 	}
 	.open kbd {
 		margin-left: 0.5rem;
+		white-space: nowrap;
 	}
 	dialog {
 		width: min(640px, calc(100vw - 2rem));

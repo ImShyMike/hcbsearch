@@ -34,6 +34,7 @@
 	// Home only shows in the phone menu; elsewhere the site name links there.
 	const links = [
 		{ href: '/', label: 'Home', phone: true },
+		{ href: '/?mode=transactions', label: 'Browse' },
 		{ href: '/feed', label: 'Feed' },
 		{ href: '/merchants', label: 'Merchants' },
 		{ href: '/transfers', label: 'Transfers' },
@@ -42,8 +43,9 @@
 	];
 	function here(href: string) {
 		const path = page.url.pathname;
-		// Searches are on / too, so only the bare front page counts as Home.
+		// Searches are on / too, so only the bare front page counts as Home, and any search or list is Browse.
 		if (href === '/') return path === '/' && !page.url.search;
+		if (href.startsWith('/?')) return path === '/' && !!page.url.search;
 		// A merchant's own page sits under /merchant/, next to the list at /merchants.
 		return path === href || path.startsWith(href + '/') || (href === '/merchants' && path.startsWith('/merchant/'));
 	}
@@ -263,13 +265,16 @@
 			opacity: 0.6;
 		}
 	}
+	/* Too narrow for the counts to fit whole next to the links. */
+	@media (max-width: 1220px) {
+		.tagline {
+			display: none;
+		}
+	}
 	@media (max-width: 720px) {
 		.bar {
 			gap: 0.9rem;
 			padding-inline: 1rem;
-		}
-		.tagline {
-			display: none;
 		}
 	}
 	/* Phones: the links move into a menu under the header. */

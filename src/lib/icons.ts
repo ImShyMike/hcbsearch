@@ -14,6 +14,7 @@ import Globe from '@lucide/svelte/icons/globe';
 import HandHeart from '@lucide/svelte/icons/hand-heart';
 import HeartPulse from '@lucide/svelte/icons/heart-pulse';
 import Landmark from '@lucide/svelte/icons/landmark';
+import LayoutList from '@lucide/svelte/icons/layout-list';
 import MessageSquare from '@lucide/svelte/icons/message-square';
 import Network from '@lucide/svelte/icons/network';
 import Percent from '@lucide/svelte/icons/percent';
@@ -115,6 +116,7 @@ export const HOME_ICON: Icon = House;
 
 export const PAGE_ICONS: Record<string, Icon> = {
 	'/': Search,
+	'/?mode=transactions': LayoutList,
 	'/feed': Activity,
 	'/merchants': Store,
 	'/transfers': Network,
