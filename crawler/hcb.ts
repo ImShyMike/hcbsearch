@@ -199,6 +199,16 @@ export async function getHtml(url: string, headers: Record<string, string> = {})
 	return { html: await res.text() };
 }
 
+// HCB counts requests in fixed 5 minute windows that start on the clock (12:00, 12:05, ...) and its
+// 429s carry no Retry-After, so without one we wait for the next window.
+const WINDOW = 5 * 60 * 1000;
+
+export function retryAfter(header: string | null, now = Date.now()): number {
+	const seconds = Number(header);
+	if (header && Number.isFinite(seconds) && seconds > 0) return seconds * 1000;
+	return WINDOW - (now % WINDOW) + 1000;
+}
+
 async function request(
 	path: string,
 	params: Record<string, string | number>,
@@ -219,7 +229,7 @@ async function request(
 				})
 			);
 			if (res.status === 429) {
-				const wait = Number(res.headers.get('retry-after') ?? 60) * 1000;
+				const wait = retryAfter(res.headers.get('retry-after'));
 				console.warn(`429 from HCB, pausing ${wait / 1000}s`);
 				limiter.pause(wait);
 				continue;

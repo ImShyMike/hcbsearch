@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { Limiter } from './hcb';
+import { Limiter, retryAfter } from './hcb';
 
 const run = (l: Limiter) => l.run(async () => Date.now());
 
@@ -25,5 +25,17 @@ describe('Limiter', () => {
 		await Promise.all([run(l), run(l)]);
 		expect(l.takeUnflushed()).toHaveLength(2);
 		expect(l.takeUnflushed()).toHaveLength(0);
+	});
+});
+
+describe('retryAfter', () => {
+	test('uses the header when there is one', () => {
+		expect(retryAfter('30')).toBe(30_000);
+	});
+
+	test('otherwise waits for the next 5 minute window', () => {
+		const at = Date.UTC(2026, 11, 8, 12, 3, 20);
+		expect(retryAfter(null, at)).toBe(100_000 + 1000);
+		expect(retryAfter('', Date.UTC(2026, 11, 8, 12, 5))).toBe(300_000 + 1000);
 	});
 });
