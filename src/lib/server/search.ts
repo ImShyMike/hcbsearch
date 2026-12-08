@@ -22,6 +22,10 @@ export const RECURRING = sql`exists (select 1 from objects d where d.txn_id = t.
 
 const OR_KEYS: FilterKey[] = ['org', 'user', 'type', 'to', 'from', 'tag', 'category', 'grant', 'grant-status', 'card', 'memo', 'merchant', 'sponsor'];
 
+/** A card grant's swipes plus the ledger rows that funded it and returned the rest. */
+export const grantScope = (id: string) =>
+	sql`(t.card_grant_id = ${id} or t.id = (select g.funding_txn_id from card_grants g where g.id = ${id}) or t.id = (select g.return_txn_id from card_grants g where g.id = ${id}))`;
+
 const like = (s: string) => `%${s.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 
 function filterCondition(f: Filter): Fragment {
@@ -58,8 +62,7 @@ function filterCondition(f: Filter): Fragment {
 		case 'category':
 			return sql`(t.category_slug = ${v.toLowerCase()} or t.category_label ilike ${like(v)})`;
 		case 'grant':
-			// A grant's swipes plus the ledger row that funded it.
-			return sql`(t.card_grant_id = ${v} or t.id = (select g.funding_txn_id from card_grants g where g.id = ${v}) or t.id = (select g.return_txn_id from card_grants g where g.id = ${v}))`;
+			return grantScope(v);
 		case 'card':
 			return sql`t.card_id = ${v}`;
 		case 'grant-status': {

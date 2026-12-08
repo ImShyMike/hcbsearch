@@ -104,7 +104,7 @@ export const GET: RequestHandler = async ({ url }) => {
 			items: grants.map((g) => ({
 				label: g.purpose || 'Card grant',
 				detail: [g.recipient && `to ${g.recipient}`, money(g.amount), g.org].filter(Boolean).join(', '),
-				href: `/?q=${encodeURIComponent(`grant:${g.id}`)}`
+				href: `/grant/${g.id}`
 			}))
 		});
 	if (txns.length)

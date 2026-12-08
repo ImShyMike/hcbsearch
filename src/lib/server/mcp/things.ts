@@ -123,7 +123,7 @@ export function registerThings(k: Kit) {
 				spending_rows: sums.n,
 				spent_usd: usd(sums.spent),
 				spending: items.map((i) => compact({ at: i.at, kind: i.kind, memo: i.memo, amount_usd: usd(i.amount_cents), transaction: i.txn_id })),
-				url: k.link(`/?q=${encodeURIComponent(`grant:${g.id}`)}`)
+				url: k.link(`/grant/${g.id}`)
 			});
 		}
 	);

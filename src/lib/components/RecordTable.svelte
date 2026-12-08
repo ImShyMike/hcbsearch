@@ -29,7 +29,7 @@
 				<td class="date">{day(r.happened_at)}</td>
 				{#if showOrg}<td><a href="/org/{r.org_slug}">{r.org_name}</a></td>{/if}
 				<td>
-					<span class="what"><I />{r.name ?? label(r)}</span>
+					{#if r.kind === 'card'}<a class="what" href="/card/{r.id}"><I />{r.name ?? label(r)}</a>{:else}<span class="what"><I />{r.name ?? label(r)}</span>{/if}
 					<div class="meta">
 						{#if r.name}{label(r)}{/if}{#if r.user_id}{r.name ? ', ' : ''}<UserLink id={r.user_id} name={r.user_name} photo={r.user_photo} />{/if}{#if r.other_slug}, from <a href="/org/{r.other_slug}">{r.other_name}</a>{/if}{#if r.txn_id}, <a href="/txn/{r.txn_id}">transaction</a>{/if}
 						<code>{r.id}</code>

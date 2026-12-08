@@ -27,7 +27,7 @@
 				<td class="date">{day(g.created_at)}</td>
 				{#if showOrg}<td><a href="/org/{g.org_slug}">{g.org_name}</a></td>{/if}
 				<td>
-					<a class="what" href="/?q={encodeURIComponent(`grant:${g.id}`)}">{g.purpose || 'Card grant'}</a>
+					<a class="what" href="/grant/{g.id}">{g.purpose || 'Card grant'}</a>
 					<div class="meta">
 						{#if g.user_id || g.recipient}to <UserLink id={g.user_id} name={g.user_name ?? g.recipient} photo={g.user_photo} />{/if}
 						<a href="https://hcb.hackclub.com/grants/{g.id}/spending" rel="noopener" target="_blank">HCB<ExternalLink class="after" size={12} /></a>

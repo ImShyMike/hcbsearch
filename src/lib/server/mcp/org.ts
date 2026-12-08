@@ -19,7 +19,7 @@ export const grantRow = (k: Kit, g: GrantRow) =>
 		balance_usd: usd(g.balance_cents),
 		created_at: day(g.created_at),
 		org: g.org_slug,
-		url: k.link(`/?q=${encodeURIComponent(`grant:${g.id}`)}`)
+		url: k.link(`/grant/${g.id}`)
 	});
 
 export const cardRow = (r: RecordRow) =>
@@ -199,7 +199,7 @@ export function registerOrg(k: Kit) {
 			return {
 				org: orgRef(k, org),
 				more: cards.length > limit,
-				rows: cards.slice(0, limit).map((c) => ({ ...cardRow(c), transactions_url: k.link(`/?q=${encodeURIComponent(`card:${c.id}`)}`) }))
+				rows: cards.slice(0, limit).map((c) => ({ ...cardRow(c), url: k.link(`/card/${c.id}`) }))
 			};
 		}
 	);

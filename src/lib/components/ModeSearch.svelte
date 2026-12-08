@@ -75,7 +75,7 @@
 				{#each result.rows as c (c.id)}
 					<tr class={toneClass(c.status, 'card')}>
 						<td>
-							{c.name || (c.type ? `${c.type.charAt(0).toUpperCase()}${c.type.slice(1)} card` : 'Card')}
+							<a href="/card/{c.id}">{c.name || (c.type ? `${c.type.charAt(0).toUpperCase()}${c.type.slice(1)} card` : 'Card')}</a>
 							<div class="meta">{[c.name && c.type, c.status].filter(Boolean).join(', ')}</div>
 						</td>
 						<td>{#if c.user_id}<a href="/user/{c.user_id}">{c.user_name ?? c.user_id}</a>{:else}{c.user_name ?? ''}{/if}</td>
@@ -91,7 +91,7 @@
 				{#each result.rows as g (g.id)}
 					<tr class={toneClass(g.status, 'grant')}>
 						<td>
-							<a href="/?q={encodeURIComponent(`grant:${g.id}`)}">{g.purpose || 'Card grant'}</a>
+							<a href="/grant/{g.id}">{g.purpose || 'Card grant'}</a>
 							<div class="meta">{[g.recipient && !g.purpose?.includes(g.recipient) && `to ${g.recipient}`, g.status].filter(Boolean).join(', ')}</div>
 						</td>
 						<td><a href="/org/{g.org_slug}">{g.org_name}</a></td>

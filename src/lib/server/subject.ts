@@ -42,7 +42,7 @@ export interface CardSubject {
 
 export type Subject = GrantSubject | CardSubject;
 
-async function grant(id: string): Promise<GrantSubject | null> {
+export async function grant(id: string): Promise<GrantSubject | null> {
 	const [g] = await sql<Omit<GrantSubject, 'kind'>[]>`
 		select g.id, g.purpose, g.recipient, g.recipient_photo, g.status, g.created_at,
 			g.amount_cents::float8 as amount, g.balance_cents::float8 as balance,
@@ -57,7 +57,7 @@ async function grant(id: string): Promise<GrantSubject | null> {
 	return g ? { kind: 'grant', ...g } : null;
 }
 
-async function card(id: string): Promise<CardSubject | null> {
+export async function card(id: string): Promise<CardSubject | null> {
 	const [c] = await sql<Omit<CardSubject, 'kind'>[]>`
 		select c.id, c.name, c.status, c.raw ->> 'type' as type, c.happened_at as issued_at,
 			c.user_id, coalesce(u.full_name, c.user_name) as user_name, u.photo as user_photo,

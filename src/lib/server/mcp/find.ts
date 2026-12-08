@@ -90,7 +90,7 @@ const cardHit = (k: Kit, c: CardHit) =>
 		org: c.org_slug,
 		issued_at: day(c.issued_at),
 		spent_usd: usd(c.spent),
-		transactions_url: k.link(`/?q=${encodeURIComponent(`card:${c.id}`)}`)
+		url: k.link(`/card/${c.id}`)
 	});
 
 const grantHit = (k: Kit, g: GrantHit) =>
@@ -103,7 +103,7 @@ const grantHit = (k: Kit, g: GrantHit) =>
 		balance_usd: usd(g.balance),
 		created_at: day(g.created_at),
 		org: g.org_slug,
-		url: k.link(`/?q=${encodeURIComponent(`grant:${g.id}`)}`)
+		url: k.link(`/grant/${g.id}`)
 	});
 
 export const merchantRow = (k: Kit, m: MerchantRow) => ({
@@ -137,7 +137,17 @@ function idFromInput(raw: string): { path: string } | { ids: string[] } {
 }
 
 const kindOf = (path: string) =>
-	path.startsWith('/org/') ? 'organization' : path.startsWith('/user/') ? 'person' : path.startsWith('/txn/') ? 'transaction' : path.includes('grant%3A') ? 'card grant' : path.includes('card%3A') ? 'card' : 'page';
+	path.startsWith('/org/')
+		? 'organization'
+		: path.startsWith('/user/')
+			? 'person'
+			: path.startsWith('/txn/')
+				? 'transaction'
+				: path.startsWith('/grant/') || path.includes('grant%3A')
+					? 'card grant'
+					: path.startsWith('/card/') || path.includes('card%3A')
+						? 'card'
+						: 'page';
 
 export function registerFind(k: Kit) {
 	k.tool(
@@ -345,5 +355,7 @@ async function exists(path: string) {
 	if (kind === 'txn') return (await sql`select 1 from transactions where id = ${id}`).length > 0;
 	if (kind === 'org') return (await sql`select 1 from orgs where id = ${id} or slug = ${id}`).length > 0;
 	if (kind === 'user') return (await sql`select 1 from users where id = ${id}`).length > 0;
+	if (kind === 'grant') return (await sql`select 1 from card_grants where id = ${id}`).length > 0;
+	if (kind === 'card') return (await sql`select 1 from objects where id = ${id} and kind = 'card'`).length > 0;
 	return true;
 }

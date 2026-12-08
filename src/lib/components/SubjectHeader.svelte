@@ -67,7 +67,7 @@
 			{:else if subject.user_name}Belongs to {subject.user_name} ·
 			{/if}
 			{#if subject.issued_at}Issued <LocalTime at={subject.issued_at} withDate />{/if}
-			{#if subject.grant_id} · <a href="/?q={encodeURIComponent(`grant:${subject.grant_id}`)}">Its card grant</a>{/if}
+			{#if subject.grant_id} · <a href="/grant/{subject.grant_id}">Its card grant</a>{/if}
 		{/snippet}
 	</PageHeader>
 {/if}
