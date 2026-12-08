@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Rss from '@lucide/svelte/icons/rss';
+	import FeedLink from '#lib/components/FeedLink.svelte';
 	import Meta from '#lib/components/Meta.svelte';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
@@ -85,7 +85,6 @@
 	const tabs = $derived(
 		[
 			{ key: 'transactions', label: 'Transactions', count: data.txns, show: true },
-			{ key: 'charts', label: 'Charts', count: null, show: data.txns > 0 },
 			{ key: 'grants', label: 'Card grants', count: data.grantTotal, show: data.grantTotal > 0 },
 			{ key: 'cards', label: 'Cards', count: data.cards.length, show: data.cards.length > 0 },
 			{ key: 'payments', label: 'Payments', count: data.paymentTotal, show: data.paymentTotal > 0 },
@@ -114,7 +113,7 @@
 		{#if org.country}{org.country} · {/if}
 		<a href={hcbOrgUrl(org.slug)} rel="noopener" target="_blank">View on HCB<ExternalLink class="after" size={13} /></a>
 		{#if org.website} · <a href={org.website} rel="noopener nofollow" target="_blank">Website<ExternalLink class="after" size={13} /></a>{/if}
-		· <a href="/org/{org.slug}/feed.atom" title="New transactions in a feed reader or Slack's /feed"><Rss size={13} />Feed</a>
+		· <FeedLink href="/org/{org.slug}/feed.atom" title="New transactions in a feed reader or Slack's /feed" />
 	{/snippet}
 	{#if org.description}<p class="description">{org.description}</p>{/if}
 	{#if messageBlocks.length}
@@ -133,6 +132,26 @@
 	{#if org.stale}<p class="notice"><TriangleAlert />No longer listed publicly on HCB. What's below may be out of date.</p>{/if}
 	{#if !org.txn_crawled_at}<p class="notice"><TriangleAlert />This organization's transactions aren't here yet.</p>{/if}
 </PageHeader>
+
+{#if data.flows && (data.flows.in.length || data.flows.out.length)}
+	<section class="charts">
+		<h2>Where the money comes from and goes</h2>
+		<FlowChart
+			inflows={data.flows.in}
+			outflows={data.flows.out}
+			center={org.name}
+			href={(type, side) => `/org/${org.slug}?q=${encodeURIComponent(`type:${type} is:${side === 'in' ? 'income' : 'expense'}`)}`}
+		/>
+		{#if data.spend?.merchants.length}
+			<h2>Where card money goes</h2>
+			<SpendTreemap {...data.spend} href={(name) => `/org/${org.slug}?q=${encodeURIComponent(filterToken('merchant', name))}`} />
+		{/if}
+		{#if data.days?.days.length}
+			<h2>Transactions per day</h2>
+			<ActivityCalendar days={data.days.days} end={data.days.end} href={(d) => `/org/${org.slug}?q=${encodeURIComponent(`on:${d}`)}`} />
+		{/if}
+	</section>
+{/if}
 
 <Tabs {tabs} label="{org.name} sections" />
 
@@ -271,20 +290,6 @@
 			</li>
 		{/each}
 	</ul>
-{:else if data.tab === 'charts' && data.days && data.flows}
-	<h2>Where the money comes from and goes</h2>
-	<FlowChart
-		inflows={data.flows.in}
-		outflows={data.flows.out}
-		center={org.name}
-		href={(type, side) => `/org/${org.slug}?q=${encodeURIComponent(`type:${type} is:${side === 'in' ? 'income' : 'expense'}`)}`}
-	/>
-	{#if data.spend?.merchants.length}
-		<h2>Where card money goes</h2>
-		<SpendTreemap {...data.spend} href={(name) => `/org/${org.slug}?q=${encodeURIComponent(filterToken('merchant', name))}`} />
-	{/if}
-	<h2>Transactions per day</h2>
-	<ActivityCalendar days={data.days.days} end={data.days.end} href={(d) => `/org/${org.slug}?q=${encodeURIComponent(`on:${d}`)}`} />
 {:else if data.tab === 'activity'}
 	<p class="muted">The 30 newest events.</p>
 	<ActivityList rows={data.activity} show={['user', 'txn']} />
@@ -304,7 +309,7 @@
 	<RecordTable rows={data.offLedger} />
 {/if}
 
-{#if data.tab !== 'transactions' && !tabs.find((t) => t.current)?.count && data.tab !== 'activity' && data.tab !== 'charts'}
+{#if data.tab !== 'transactions' && !tabs.find((t) => t.current)?.count && data.tab !== 'activity'}
 	<p class="empty">Nothing here.</p>
 {/if}
 

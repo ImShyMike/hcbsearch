@@ -6,7 +6,7 @@ import { findOrg, orgCashflow, orgFamily, orgMembers, orgMonthlyDonors, orgTxnCo
 import { daily, flows, merchantSpend } from '#lib/server/viz.ts';
 import type { PageServerLoad } from './$types';
 
-const ORG_TABS = ['transactions', 'charts', 'grants', 'cards', 'payments', 'donors', 'sponsors', 'members', 'activity', 'suborgs', 'records'] as const;
+const ORG_TABS = ['transactions', 'grants', 'cards', 'payments', 'donors', 'sponsors', 'members', 'activity', 'suborgs', 'records'] as const;
 
 export const load: PageServerLoad = async ({ params, url }) => {
 	const org = await findOrg(params.slug);
@@ -34,7 +34,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		tab === 'sponsors' ? orgInvoices(org.id) : [],
 		orgDonorCount(org.id),
 		tab === 'donors' ? orgDonors(org.id) : { donors: [], donations: [] },
-		tab === 'charts' ? Promise.all([daily(sql`t.org_id = ${org.id}`), flows(sql`t.org_id = ${org.id}`), merchantSpend(sql`t.org_id = ${org.id}`)]) : null
+		Promise.all([daily(sql`t.org_id = ${org.id}`), flows(sql`t.org_id = ${org.id}`), merchantSpend(sql`t.org_id = ${org.id}`)])
 	]);
 
 	return {
@@ -53,9 +53,9 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		...grants,
 		...payments,
 		activity,
-		days: charts?.[0] ?? null,
-		flows: charts?.[1] ?? null,
-		spend: charts?.[2] ?? null,
+		days: charts[0],
+		flows: charts[1],
+		spend: charts[2],
 		...family,
 		unit: periods.unit,
 		months: periods.months
