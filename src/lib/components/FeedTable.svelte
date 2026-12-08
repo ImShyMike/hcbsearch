@@ -41,6 +41,11 @@
 		font-weight: 400;
 	}
 	@media (max-width: 720px) {
+		/* Not table rows anymore, so their padding and tint fill the whole row. */
+		table,
+		tbody {
+			display: block;
+		}
 		thead {
 			display: none;
 		}
@@ -52,6 +57,16 @@
 			row-gap: 0.35rem;
 			padding: 0.55rem 0.5rem;
 			border-bottom: 1px solid var(--border);
+		}
+		/* The cells drop their backgrounds here, so the row carries the tint. */
+		tbody tr:global(.tone-in) {
+			background: var(--row-in);
+		}
+		tbody tr:global(.tone-out) {
+			background: var(--row-out);
+		}
+		tbody tr:global(.tone-wait) {
+			background: var(--row-wait);
 		}
 		tbody tr::after {
 			content: '';
