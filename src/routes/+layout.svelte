@@ -226,6 +226,10 @@
 		.brand {
 			margin-right: auto;
 		}
+		/* The search box fills the bar here, so it needs the full gap before the theme button. */
+		.flip {
+			margin-left: -0.25rem;
+		}
 		.menu {
 			display: grid;
 		}
