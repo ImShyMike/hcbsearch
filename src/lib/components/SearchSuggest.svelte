@@ -5,6 +5,7 @@
 	import type { QuickGroup } from '../../routes/api/quick/+server.ts';
 	import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
 	import User from '@lucide/svelte/icons/user';
+	import Avatar from './Avatar.svelte';
 	import { FILTER_ICONS, MODE_ICONS, typeIcon } from '#lib/icons.ts';
 	import { filterToken, statusKey, type FilterKey } from '#lib/search/query.ts';
 	import { count } from '#lib/format.ts';
@@ -36,6 +37,8 @@
 		label: string;
 		detail: string;
 		icon?: Icon;
+		/** An org's logo or a person's photo, shown in place of the icon. */
+		avatar?: { src: string | null; kind: 'org' | 'user' };
 		href?: string;
 		fill?: string;
 		/** Where the cursor goes after filling. */
@@ -305,7 +308,7 @@
 						.filter((g) => g.title in GROUP_ICONS)
 						.map((g) => ({
 							title: g.title,
-							items: g.items.slice(0, PER_GROUP).map((i) => ({ label: i.label, detail: i.detail, icon: GROUP_ICONS[g.title], href: i.href }))
+							items: g.items.slice(0, PER_GROUP).map((i) => ({ label: i.label, detail: i.detail, icon: GROUP_ICONS[g.title], avatar: i.avatar, href: i.href }))
 						})),
 					...keys
 				]);
@@ -393,7 +396,7 @@
 							onclick={() => choose(s)}
 							onmousemove={() => (active = i)}
 						>
-							<span class="label">{#if s.icon}<s.icon />{/if}{s.label}</span>
+							<span class="label">{#if s.avatar}<Avatar src={s.avatar.src} name={s.label} kind={s.avatar.kind} size={16} />{:else if s.icon}<s.icon />{/if}{s.label}</span>
 							{#if s.detail}<span class="detail">{s.detail}</span>{/if}
 						</div>
 					{/each}
