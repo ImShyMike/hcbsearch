@@ -343,9 +343,14 @@ export async function search(params: SearchParams, scope: Fragment[] = []) {
 					or (t.type = 'transfer' and exists (select 1 from card_grants g where g.return_txn_id = t.id)) as canceled,
 				t.type = 'donation' and ${RECURRING} as recurring,
 				t.occurred_at, t.org_id, o.slug as org_slug, o.name as org_name, o.logo as org_logo
-			from ${from} where ${where}
+			from (
+				select t.id as page_id from ${from} where ${where}
+				order by ${order}
+				limit ${size} offset ${(params.page - 1) * size}
+			) p
+			join transactions t on t.id = p.page_id join orgs o on o.id = t.org_id
+			-- The page is picked first, so the flags above are looked up for its rows only, not worked out for every match.
 			order by ${order}
-			limit ${size} offset ${(params.page - 1) * size}
 		`,
 		everything ? browseSummary(where) : summarize(where, typed)
 	]);
