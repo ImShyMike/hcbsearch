@@ -20,7 +20,7 @@ export const isSortKey = (s: string | null): s is SortKey => s !== null && s in 
 // HCB marks monthly donations on its donation records, not on the transaction.
 export const RECURRING = sql`exists (select 1 from objects d where d.txn_id = t.id and d.kind = 'donation' and (d.raw->>'recurring')::boolean)`;
 
-const OR_KEYS: FilterKey[] = ['org', 'user', 'type', 'status', 'to', 'from', 'tag', 'category', 'grant', 'grant-status', 'card', 'memo', 'merchant', 'sponsor'];
+export const OR_KEYS: FilterKey[] = ['org', 'user', 'type', 'status', 'to', 'from', 'tag', 'category', 'grant', 'grant-status', 'card', 'memo', 'merchant', 'sponsor'];
 
 /** A card grant's swipes plus the ledger rows that funded it and returned the rest. */
 export const grantScope = (id: string) =>

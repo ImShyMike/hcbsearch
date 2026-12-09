@@ -5,7 +5,8 @@
 	import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
 	import User from '@lucide/svelte/icons/user';
 	import { FILTER_ICONS, MODE_ICONS, typeIcon } from '#lib/icons.ts';
-	import { filterToken } from '#lib/search/query.ts';
+	import { filterToken, statusKey, type FilterKey } from '#lib/search/query.ts';
+	import { count } from '#lib/format.ts';
 	import { FILTERS, type FilterSpec } from '#lib/search/syntax.ts';
 	import { isSearchMode, type SearchMode } from '#lib/search/modes.ts';
 
@@ -14,11 +15,14 @@
 		placeholder = '',
 		mode = 'transactions',
 		scoped = false,
+		scope = '/',
 		typeToSearch = false
 	}: {
 		value?: string;
 		placeholder?: string;
 		mode?: SearchMode;
+		/** The page whose transactions the box searches, like /org/hq: values come from those. */
+		scope?: string;
 		/** A search inside one page (an org, a card...): no in:, and no names to jump to. */
 		scoped?: boolean;
 		/** The page's main search: typing anywhere on the page types here. */
@@ -45,6 +49,22 @@
 		'Card grants': MODE_ICONS.grants
 	};
 	const PER_GROUP = 4;
+	const PER_VALUES = 8;
+
+	// Filters whose values come from the transactions the rest of the search finds.
+	const LIVE: FilterKey[] = ['type', 'status', 'category', 'org', 'user', 'tag', 'merchant', 'to', 'from'];
+	// Few enough values to fetch them all once, then narrow down while typing.
+	const FEW: FilterKey[] = ['type', 'status', 'category'];
+	/** Statuses and types match as words: "manual sub" finds manual_submission_required. */
+	const WORDS: FilterKey[] = ['type', 'status'];
+	const VALUE_ICONS: Partial<Record<FilterKey, Icon>> = { org: MODE_ICONS.orgs, user: User };
+	interface Value {
+		value: string;
+		label: string;
+		count: number;
+		token: string;
+	}
+	const valueCache = new Map<string, Promise<Value[]>>();
 
 	const specs = $derived(FILTERS[mode].filter((f) => !(scoped && f.key === 'in')));
 	// Names that finish an org: or user: filter come from the quick search.
@@ -126,6 +146,57 @@
 		return (await res.json()).groups;
 	}
 
+	function values(key: FilterKey, typed: string, context: string): Promise<Value[]> {
+		const params = new URLSearchParams({ key, v: typed, q: context, in: scope });
+		const id = params.toString();
+		let hit = valueCache.get(id);
+		if (!hit) {
+			hit = fetch(`/api/values?${id}`).then((r) => (r.ok ? r.json().then((b) => b.values as Value[]) : []));
+			hit.catch(() => valueCache.delete(id));
+			if (valueCache.size > 200) valueCache.clear();
+			valueCache.set(id, hit);
+		}
+		return hit;
+	}
+
+	/** Values containing what's typed, ones that start with it first. */
+	function narrow(key: FilterKey, list: Value[], typed: string) {
+		const norm = (s: string) => (WORDS.includes(key) ? statusKey(s) : s.trim().toLowerCase());
+		const p = norm(typed);
+		if (!p) return list;
+		const hits = list.filter((v) => norm(v.value).includes(p) || norm(v.label).includes(p));
+		const starts = (v: Value) => norm(v.label).startsWith(p) || norm(v.value).startsWith(p);
+		return [...hits.filter(starts), ...hits.filter((v) => !starts(v))];
+	}
+
+	function valueItems(key: FilterKey, neg: string, at: number, list: Value[]): Suggestion[] {
+		return list.slice(0, PER_VALUES).map((v) => {
+			const token = `${neg}${filterToken(key, v.token)}`;
+			const words = WORDS.includes(key);
+			return {
+				label: words ? token : v.label,
+				detail: `${count(v.count)} ${v.count === 1 ? 'transaction' : 'transactions'}`,
+				icon: key === 'type' ? typeIcon(v.value) : (VALUE_ICONS[key] ?? FILTER_ICONS[key]),
+				fill: replaceEnd(at, token),
+				syntax: words
+			};
+		});
+	}
+
+	/** Names from the quick search, for org: and user: values the search doesn't reach. */
+	async function namedItems(key: 'org' | 'user', f: { neg: string; partial: string; at: number }): Promise<Suggestion[]> {
+		const found = await quick(f.partial);
+		const g = found.find((g) => g.title === NAMED[key]);
+		// Private orgs only have pages here, not HCB slugs an org: filter could use.
+		const usable = (g?.items ?? []).filter((i) => key !== 'org' || i.href.startsWith('/org/'));
+		return usable.slice(0, PER_GROUP).map((i) => ({
+			label: i.label,
+			detail: i.detail,
+			icon: GROUP_ICONS[NAMED[key]],
+			fill: replaceEnd(f.at, `${f.neg}${filterToken(key, key === 'org' ? i.href.replace('/org/', '') : i.label)}`)
+		}));
+	}
+
 	function show(next: { title: string; items: Suggestion[] }[]) {
 		groups = next.filter((g) => g.items.length);
 		active = -1;
@@ -138,6 +209,34 @@
 		if (!q.trim() || /\s$/.test(q)) return show(allFilters());
 
 		const f = filterAtEnd(q);
+		if (f && mode === 'transactions' && LIVE.includes(f.spec.key as FilterKey)) {
+			const key = f.spec.key as FilterKey;
+			const context = q.slice(0, f.at).trim();
+			const title = `${key}:`;
+			const few = FEW.includes(key);
+			const asked = q;
+			// What's already known shows right away; the server's answer for the typed text follows.
+			const local = valueCache.get(new URLSearchParams({ key, v: few ? '' : f.partial, q: context, in: scope }).toString());
+			if (!local) {
+				const all = valueCache.get(new URLSearchParams({ key, v: '', q: context, in: scope }).toString());
+				all?.then((list) => q === asked && show([{ title, items: valueItems(key, f.neg, f.at, narrow(key, list, f.partial)) }]));
+			}
+			timer = setTimeout(
+				async () => {
+					try {
+						const list = narrow(key, await values(key, few ? '' : f.partial, context), f.partial);
+						if (q !== asked) return;
+						let items = valueItems(key, f.neg, f.at, list);
+						if (!items.length && (key === 'org' || key === 'user') && f.partial.length >= 2) items = await namedItems(key, f);
+						if (q === asked) show([{ title, items }]);
+					} catch (e) {
+						if ((e as Error).name !== 'AbortError') show([]);
+					}
+				},
+				local ? 0 : 120
+			);
+			return;
+		}
 		if (f) {
 			const p = f.partial.toLowerCase();
 			const { key } = f.spec;
@@ -162,21 +261,7 @@
 			if (!NAMED[key] || p.length < 2) return show([]);
 			timer = setTimeout(async () => {
 				try {
-					const found = await quick(f.partial);
-					const g = found.find((g) => g.title === NAMED[key]);
-					// Private orgs only have pages here, not HCB slugs an org: filter could use.
-					const usable = (g?.items ?? []).filter((i) => key !== 'org' || i.href.startsWith('/org/'));
-					show([
-						{
-							title: `${key}:`,
-							items: usable.slice(0, PER_GROUP).map((i) => ({
-								label: i.label,
-								detail: i.detail,
-								icon: GROUP_ICONS[NAMED[key]],
-								fill: replaceEnd(f.at, `${f.neg}${filterToken(key as 'org' | 'user', key === 'org' ? i.href.replace('/org/', '') : i.label)}`)
-							}))
-						}
-					]);
+					show([{ title: `${key}:`, items: await namedItems(key as 'org' | 'user', f) }]);
 				} catch (e) {
 					if ((e as Error).name !== 'AbortError') show([]);
 				}
