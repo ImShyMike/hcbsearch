@@ -5,6 +5,7 @@
 	import { categoryLabel, count, money, toneClass } from '#lib/format.ts';
 	import { isPlainText } from '#lib/search/query.ts';
 	import Avatar from './Avatar.svelte';
+	import OrgFlags from './OrgFlags.svelte';
 	import LocalTime from './LocalTime.svelte';
 	import SyntaxHelp from './SyntaxHelp.svelte';
 	import SearchSuggest from './SearchSuggest.svelte';
@@ -42,9 +43,12 @@
 				{#each result.rows as o ((o.private ? 'p:' : '') + o.slug)}
 					<tr>
 						<td>
-							<a href={o.private ? `/private/${o.slug}` : `/org/${o.slug}`}><Avatar src={o.logo} name={o.name} kind="org" label={o.name} /></a>
-							{#if o.private}<div class="meta">Transparency mode off</div>
-							{:else if o.frozen || !o.listed}<div class="meta">{[o.frozen && 'Frozen', !o.listed && 'Not in HCB\'s directory'].filter(Boolean).join(', ')}</div>{/if}
+							<a href={o.private ? `/private/${o.slug}` : `/org/${o.slug}`}><Avatar src={o.logo} name={o.name} kind="org" label={o.name} /></a><OrgFlags
+								frozen={o.frozen}
+								listed={o.listed}
+								demo={o.demo}
+								private={o.private}
+							/>
 						</td>
 						<td class="muted">{o.category ? categoryLabel(o.category) : ''}</td>
 						<td class="muted">{o.country ?? ''}</td>

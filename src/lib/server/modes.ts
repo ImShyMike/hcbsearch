@@ -18,6 +18,7 @@ export interface OrgHit {
 	txns: number | null;
 	frozen: boolean;
 	listed: boolean;
+	demo: boolean;
 	/** Not public on HCB, so only known by name from its transfers: its page is /private/<slug>. */
 	private: boolean;
 }
@@ -143,12 +144,12 @@ async function orgs(q: string, filters: ModeFilter[], offset: number, limit = PA
 		: sql``;
 	const [rows, [{ total }]] = await Promise.all([
 		sql<OrgHit[]>`
-			select h.slug, h.name, h.logo, h.category, h.country, h.balance, h.txns, h.frozen, h.listed, h.private from (
+			select h.slug, h.name, h.logo, h.category, h.country, h.balance, h.txns, h.frozen, h.listed, h.demo, h.private from (
 				select o.slug, o.name, o.logo, o.category, o.country, o.balance_cents::float8 as balance, o.txn_total as txns,
-					coalesce(o.frozen, false) as frozen, o.listed, false as private
+					coalesce(o.frozen, false) as frozen, o.listed, coalesce(o.demo_mode, false) as demo, false as private
 				from orgs o where ${where}
 				union all
-				select p.slug, p.name, null, null, null, null, p.transfers, false, true, true
+				select p.slug, p.name, null, null, null, null, p.transfers, false, true, false, true
 				from private_orgs p where ${named}
 			) h
 			order by ${rank} h.balance desc nulls last, h.txns desc nulls last, h.name
