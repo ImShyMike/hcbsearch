@@ -37,7 +37,12 @@ export interface Filter {
 	key: FilterKey;
 	value: string;
 	neg: boolean;
+	/** The value was in quotes: for names, that means the whole name rather than part of it. */
+	exact?: boolean;
 }
+
+/** Filters on names, where from:"acme" means exactly Acme and from:acme also finds Acme Labs. */
+export const EXACT_KEYS: FilterKey[] = ['user', 'to', 'from', 'tag'];
 
 export interface ParsedQuery {
 	terms: Term[];
@@ -93,7 +98,7 @@ export function parseQuery(input: string): ParsedQuery {
 			}
 			const err = validate(key, value);
 			if (err) out.errors.push(err);
-			else out.filters.push({ key, value, neg });
+			else out.filters.push(m[2].startsWith('"') && EXACT_KEYS.includes(key) ? { key, value, neg, exact: true } : { key, value, neg });
 			continue;
 		}
 		// Filters for organizations, cards or card grants, typed into a transaction search.
@@ -334,9 +339,10 @@ export function modeFilters(mode: OtherMode, q: string) {
 	return { text: words.join(' '), filters, errors };
 }
 
-/** Quotes a filter value if it needs it, for building query strings. */
+/** Quotes a filter value if it needs it, for building query strings. Names are always quoted, so they match whole. */
 export function filterToken(key: FilterKey, value: string): string {
-	return `${key}:${/[\s"]/.test(value) ? `"${value.replace(/"/g, '')}"` : value}`;
+	const quote = /[\s"]/.test(value) || (EXACT_KEYS.includes(key) && !/^usr_/.test(value));
+	return `${key}:${quote ? `"${value.replace(/"/g, '')}"` : value}`;
 }
 
 /** Adds a filter to a query string unless the exact token is already there. */

@@ -15,7 +15,7 @@ export const SYNTAX = `Free words match the memo, person, recipient, donor or or
 Filters (key:value, quote values with spaces, put - in front to leave matches out):
 - org:hq (slug, name or org_ ID), user:"zach latta" (name or usr_ ID), memo:uber
 - merchant:jlcpcb (card transactions at a merchant, any spelling), sponsor:"jane street" (paid invoices from a sponsor)
-- to:airtable (recipient), from:acme (donor, sponsor or sending org)
+- to:airtable (recipient), from:acme (donor, sponsor or sending org). In quotes, user:, to:, from: and tag: match the whole name: from:"acme" skips Acme Labs, from:acme doesn't
 - type:card_charge, transfer, donation, invoice, ach_transfer, check, wire_transfer, wise_transfer, paypal_transfer, card_grant, reimbursed_expense, hcb_fee, bank_account...
 - status:returned (or failed, refunded, reversed, voided, pending, in_transit, submitted...): HCB's status for transfers, checks, check deposits, donations, invoices and fees
 - amount:50, amount:>50, amount:<10, amount:10..100 (dollars, sign ignored)

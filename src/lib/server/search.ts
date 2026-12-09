@@ -42,11 +42,12 @@ function filterCondition(f: Filter): Fragment {
 				? sql`t.id in (select d.txn_id from objects d where d.kind = 'invoice' and d.raw->'sponsor'->>'id' = ${v})`
 				: sql`t.type = 'invoice' and lower(trim(t.donor)) = ${v.trim().toLowerCase()}`;
 		case 'user':
-			return v.startsWith('usr_') ? sql`t.user_id = ${v}` : sql`t.user_name ilike ${like(v)}`;
+			if (v.startsWith('usr_')) return sql`t.user_id = ${v}`;
+			return f.exact ? sql`lower(t.user_name) = ${v.toLowerCase()}` : sql`t.user_name ilike ${like(v)}`;
 		case 'to':
-			return sql`t.beneficiary ilike ${like(v)}`;
+			return f.exact ? sql`lower(t.beneficiary) = ${v.toLowerCase()}` : sql`t.beneficiary ilike ${like(v)}`;
 		case 'from':
-			return sql`t.donor ilike ${like(v)}`;
+			return f.exact ? sql`lower(t.donor) = ${v.toLowerCase()}` : sql`t.donor ilike ${like(v)}`;
 		case 'org':
 			if (v.startsWith('org_')) return sql`t.org_id = ${v}`;
 			// An exact slug wins; otherwise match on the org's name.
@@ -60,7 +61,9 @@ function filterCondition(f: Filter): Fragment {
 		case 'status':
 			return sql`t.status = ${statusKey(v)}`;
 		case 'tag':
-			return sql`exists (select 1 from unnest(t.tags) tag where tag ilike ${like(v)})`;
+			return f.exact
+				? sql`exists (select 1 from unnest(t.tags) tag where lower(tag) = ${v.toLowerCase()})`
+				: sql`exists (select 1 from unnest(t.tags) tag where tag ilike ${like(v)})`;
 		case 'category':
 			return sql`(t.category_slug = ${v.toLowerCase()} or t.category_label ilike ${like(v)})`;
 		case 'grant':

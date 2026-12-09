@@ -28,12 +28,13 @@ const COLUMNS: Partial<Record<FilterKey, Column>> = {
 	status: { value: sql`t.status`, label: sql`t.status`, word: true },
 	org: { value: sql`o.slug`, label: sql`o.name` },
 	user: { value: sql`t.user_id`, label: sql`t.user_name` },
-	tag: { value: sql`tag`, label: sql`tag`, from: sql`cross join unnest(t.tags) tag` },
+	// Names group however they're capitalized, like the quoted filters they turn into.
+	tag: { value: sql`lower(tag)`, label: sql`tag`, from: sql`cross join unnest(t.tags) tag` },
 	category: { value: sql`t.category_slug`, label: sql`t.category_label` },
 	// Every spelling of a merchant shares a key, and merchant: matches on it.
 	merchant: { value: sql`t.merchant_key`, label: sql`t.merchant` },
-	to: { value: sql`t.beneficiary`, label: sql`t.beneficiary` },
-	from: { value: sql`t.donor`, label: sql`t.donor` }
+	to: { value: sql`lower(t.beneficiary)`, label: sql`t.beneficiary` },
+	from: { value: sql`lower(t.donor)`, label: sql`t.donor` }
 };
 
 export const VALUE_KEYS = Object.keys(COLUMNS) as FilterKey[];
@@ -90,18 +91,18 @@ export async function filterValues(key: FilterKey, typed: string, query: string,
 	out = out.slice(0, 30);
 	if (key === 'merchant') return out.map((r) => ({ ...r, token: r.label }));
 	if (key === 'user') {
-		// user: matches part of a name, so a name that's in other people's names takes the ID instead.
+		// A picked name is quoted, so it matches that whole name: only a name two people share takes the ID instead.
 		const names = out.map((r) => r.label);
 		const shared = new Set(
 			(
 				await sql<{ name: string }[]>`
 					select n as name from unnest(${names}::text[]) n
-					where (select count(*) from users u
-						where u.full_name ilike '%' || replace(replace(replace(n, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%') > 1
+					where (select count(*) from users u where lower(u.full_name) = lower(n)) > 1
 				`
 			).map((r) => r.name)
 		);
 		return out.map((r) => ({ ...r, token: r.label === r.value || shared.has(r.label) ? r.value : r.label }));
 	}
+	if (key === 'to' || key === 'from' || key === 'tag') return out.map((r) => ({ ...r, token: r.label }));
 	return out.map((r) => ({ ...r, token: r.value }));
 }

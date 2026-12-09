@@ -98,9 +98,9 @@ export const FILTERS: Record<SearchMode, FilterSpec[]> = {
 		{ key: 'memo', example: 'memo:uber', hint: 'Memo only' },
 		{ key: 'merchant', example: 'merchant:jlcpcb', hint: 'Card transactions at a merchant, however its name is spelled' },
 		{ key: 'org', example: 'org:hq', hint: 'Organization slug, name or org_ ID' },
-		{ key: 'user', example: 'user:"zach latta"', hint: 'User name or usr_ ID' },
-		{ key: 'to', example: 'to:airtable', hint: 'Recipient' },
-		{ key: 'from', example: 'from:acme', hint: 'Donor, sponsor or sending organization' },
+		{ key: 'user', example: 'user:"zach latta"', hint: 'User name or usr_ ID. In quotes, the whole name' },
+		{ key: 'to', example: 'to:airtable', hint: 'Recipient. In quotes, the whole name' },
+		{ key: 'from', example: 'from:acme', hint: 'Donor, sponsor or sending organization. In quotes, the whole name' },
 		{ key: 'sponsor', example: 'sponsor:"jane street"', hint: 'Paid invoices from a sponsor, by its exact name' },
 		{
 			key: 'type',
@@ -125,7 +125,7 @@ export const FILTERS: Record<SearchMode, FilterSpec[]> = {
 			values: IS_VALUES.map((value) => ({ value, hint: IS_HINTS[value] }))
 		},
 		{ key: 'has', example: 'has:receipt', hint: 'receipt, comments or tag', values: plain(['receipt', 'comments', 'tag']) },
-		{ key: 'tag', example: 'tag:food', hint: "A tag, from HCB's CSV export (small orgs only)" },
+		{ key: 'tag', example: 'tag:food', hint: "A tag, from HCB's CSV export (small orgs only). In quotes, the whole tag" },
 		{ key: 'category', example: 'category:shipping-postage', hint: "A category, from HCB's CSV export (small orgs only)" },
 		{ key: 'card', example: 'card:crd_0Xh1rE', hint: 'Transactions on one card' },
 		{ key: 'grant', example: 'grant:3OIn1m', hint: "A card grant's spending, by the ID in its HCB link" },

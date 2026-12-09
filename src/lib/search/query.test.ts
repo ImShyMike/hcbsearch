@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { addFilter, dateSpanDays, filterTokens, isPlainText, modeFilters, parseAmount, parseBalance, parseCount, parseDateRange, parseQuery, statusKey, tokenize, withoutToken } from './query';
+import { addFilter, dateSpanDays, filterToken, filterTokens, isPlainText, modeFilters, parseAmount, parseBalance, parseCount, parseDateRange, parseQuery, statusKey, tokenize, withoutToken } from './query';
 
 describe('tokenize', () => {
 	test('keeps quoted runs together', () => {
@@ -16,7 +16,7 @@ describe('parseQuery', () => {
 		expect(q.errors).toEqual([]);
 		expect(q.terms).toEqual([{ text: 'uber', neg: false }]);
 		expect(q.filters).toEqual([
-			{ key: 'user', value: 'zach latta', neg: false },
+			{ key: 'user', value: 'zach latta', neg: false, exact: true },
 			{ key: 'org', value: 'hq', neg: false },
 			{ key: 'amount', value: '>50', neg: false },
 			{ key: 'after', value: '2026-11-01', neg: false }
@@ -64,6 +64,19 @@ describe('parseQuery', () => {
 	test('category takes a slug or a quoted label', () => {
 		expect(parseQuery('category:shipping-postage').filters).toEqual([{ key: 'category', value: 'shipping-postage', neg: false }]);
 		expect(parseQuery('category:"Bank fees"').filters).toEqual([{ key: 'category', value: 'Bank fees', neg: false }]);
+	});
+	test('a quoted name matches the whole name', () => {
+		expect(parseQuery('from:"Acme"').filters).toEqual([{ key: 'from', value: 'Acme', neg: false, exact: true }]);
+		expect(parseQuery('from:acme').filters).toEqual([{ key: 'from', value: 'acme', neg: false }]);
+		expect(parseQuery('-tag:"food"').filters).toEqual([{ key: 'tag', value: 'food', neg: true, exact: true }]);
+		// Only names: a quoted memo or category still matches part of the text.
+		expect(parseQuery('memo:"check to"').filters).toEqual([{ key: 'memo', value: 'check to', neg: false }]);
+	});
+	test('names are written quoted, so a clicked name matches whole', () => {
+		expect(filterToken('from', 'Acme')).toBe('from:"Acme"');
+		expect(filterToken('user', 'usr_abc')).toBe('user:usr_abc');
+		expect(filterToken('type', 'donation')).toBe('type:donation');
+		expect(addFilter('type:donation', 'to', 'Airtable')).toBe('type:donation to:"Airtable"');
 	});
 	test('a quoted phrase is one term', () => {
 		expect(parseQuery('"grant to"').terms).toEqual([{ text: 'grant to', neg: false }]);
