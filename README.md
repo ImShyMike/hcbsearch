@@ -1,9 +1,9 @@
-<a href="https://hcbsearch.shymike.dev">
-    <h1 align="center">
+<h1 align="center">
+    <a href="https://hcbsearch.shymike.dev">
         <img alt="HCB Search's logo" src="./static/icon-192.png" />
         <br/>HCB Search
-    </h1>
-</a>
+    </a>
+</h1>
 <h3 align="center">Search, charts, insights and stats for HCB data</h3>
 
 ---
