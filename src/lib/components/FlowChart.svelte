@@ -25,8 +25,9 @@
 			check: 'Checks',
 			ach_transfer: 'ACH transfers',
 			hcb_fee: 'Fee refunds',
-			// HCB leaves check deposits without a type.
-			other: 'Check deposits'
+			check_deposit: 'Check deposits',
+			// Money HCB sends without a type.
+			other: 'No type'
 		},
 		out: {
 			card_charge: 'Card spending',
