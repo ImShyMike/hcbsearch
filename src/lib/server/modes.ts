@@ -95,7 +95,9 @@ function orgFilter(f: ModeFilter): Fragment {
 	switch (f.key) {
 		case 'is':
 			// Public orgs are never private ones: those come from private_orgs instead.
-			return v === 'frozen' ? sql`coalesce(o.frozen, false)` : v === 'private' ? sql`false` : sql`not o.listed`;
+			if (v === 'frozen') return sql`coalesce(o.frozen, false)`;
+			if (v === 'demo') return sql`coalesce(o.demo_mode, false)`;
+			return v === 'private' ? sql`false` : sql`not o.listed`;
 		case 'category':
 			return ['none', 'unknown'].includes(v) ? sql`o.category is null` : sql`o.category = ${v.replace(/[\s-]+/g, '_')}`;
 		case 'country':
@@ -117,6 +119,12 @@ export function privateFilters(filters: ModeFilter[]) {
 	return { only: priv.some((f) => !f.neg), none: priv.some((f) => f.neg), others: filters.length > priv.length };
 }
 
+/** Orgs an org search can find: demo accounts stay out unless it asks for them with is:demo. */
+export function searchableOrgs(filters: ModeFilter[]) {
+	const demo = filters.some((f) => f.key === 'is' && f.value.toLowerCase() === 'demo' && !f.neg);
+	return demo ? sql`not o.stale` : sql`not o.stale and not coalesce(o.demo_mode, false)`;
+}
+
 /** The org search's filters as SQL on `o`, for the search_orgs tool too. */
 export const orgFilters = (filters: ModeFilter[]) => combine(filters, orgFilter);
 
@@ -124,7 +132,7 @@ async function orgs(q: string, filters: ModeFilter[], offset: number, limit = PA
 	const match = q
 		? sql`(o.name ilike ${like(q)} or o.slug ilike ${like(q)} or o.description ilike ${like(q)})`
 		: sql`true`;
-	const where = sql`not o.stale and not coalesce(o.demo_mode, false) and ${match} and ${orgFilters(filters)}`;
+	const where = sql`${searchableOrgs(filters)} and ${match} and ${orgFilters(filters)}`;
 	// Private orgs (transparency mode off) have only a name: they turn up by name, or all of them with is:private,
 	// and never with other filters, which they have nothing to match.
 	const { only, none, others } = privateFilters(filters);

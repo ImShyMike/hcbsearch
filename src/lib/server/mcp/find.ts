@@ -3,7 +3,7 @@
 import * as z from 'zod';
 import { sql } from '../db.ts';
 import { search, type ResultRow, type SearchResult } from '../search.ts';
-import { orgFilters, preview, privateFilters, searchMode, type CardHit, type GrantHit, type UserHit } from '../modes.ts';
+import { orgFilters, preview, privateFilters, searchableOrgs, searchMode, type CardHit, type GrantHit, type UserHit } from '../modes.ts';
 import { modeFilters } from '../../search/query.ts';
 import { merchants, type MerchantRow } from '../merchants.ts';
 import { resolveId } from '../resolve.ts';
@@ -217,7 +217,7 @@ export function registerFind(k: Kit) {
 				.max(200)
 				.default('')
 				.describe(
-					'Words to match, plus filters: is:frozen, is:unlisted, is:private (only organizations with transparency mode off, known from their transfers; -is:private leaves them out), balance:>1000, raised:10000.. or raised:500..2000 (dollars), transactions:<10, category:, country:"United States", continent:Europe (or Asia, Africa, Oceania, "North America", "South America"). Put - in front of a filter to leave matches out, e.g. -is:frozen'
+					'Words to match, plus filters: is:frozen, is:unlisted, is:private (only organizations with transparency mode off, known from their transfers; -is:private leaves them out), is:demo (demo accounts on HCB, not set up yet; left out otherwise), balance:>1000, raised:10000.. or raised:500..2000 (dollars), transactions:<10, category:, country:"United States", continent:Europe (or Asia, Africa, Oceania, "North America", "South America"). Put - in front of a filter to leave matches out, e.g. -is:frozen'
 				),
 			category: z.string().max(60).optional().describe('e.g. hackathon, hack_club, robotics_team, nonprofit, climate'),
 			country: z.string().max(60).optional().describe('Country name, e.g. United States'),
@@ -229,7 +229,7 @@ export function registerFind(k: Kit) {
 		}),
 		async ({ query, category, country, frozen, listed, sort, page, page_size }) => {
 			const { text: q, filters, errors } = modeFilters('orgs', query);
-			let where = sql`not o.stale and not coalesce(o.demo_mode, false) and ${orgFilters(filters)}`;
+			let where = sql`${searchableOrgs(filters)} and ${orgFilters(filters)}`;
 			if (q) where = sql`${where} and (o.name ilike ${like(q)} or o.slug ilike ${like(q)} or o.description ilike ${like(q)})`;
 			if (category) where = sql`${where} and o.category = ${category.toLowerCase().replace(/[\s-]+/g, '_')}`;
 			if (country) where = sql`${where} and o.country ilike ${country.replace(/[\\%_]/g, (c) => '\\' + c)}`;

@@ -165,7 +165,7 @@ describe('modeFilters', () => {
 		});
 	});
 	test('bad values and other modes\' filters are errors', () => {
-		expect(modeFilters('orgs', 'is:sleepy').errors).toEqual(['is: takes frozen, unlisted or private']);
+		expect(modeFilters('orgs', 'is:sleepy').errors).toEqual(['is: takes frozen, unlisted, private or demo']);
 		expect(modeFilters('orgs', 'is:private').errors).toEqual([]);
 		// Transactions take it too: transfers with private organizations.
 		expect(parseQuery('is:private').errors).toEqual([]);

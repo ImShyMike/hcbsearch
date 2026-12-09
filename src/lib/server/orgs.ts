@@ -11,6 +11,7 @@ export interface OrgRow {
 	website: string | null;
 	logo: string | null;
 	frozen: boolean | null;
+	demo_mode: boolean | null;
 	stale: boolean;
 	listed: boolean;
 	balance_cents: number | null;
@@ -31,7 +32,7 @@ export interface OrgRow {
 /** An org by its slug or `org_` ID. */
 export async function findOrg(slugOrId: string): Promise<OrgRow | null> {
 	const [org] = await sql<OrgRow[]>`
-		select id, slug, name, category, website, logo, frozen, stale, listed, description, country,
+		select id, slug, name, category, website, logo, frozen, demo_mode, stale, listed, description, country,
 			balance_cents::float8 as balance_cents, total_raised_cents::float8 as total_raised_cents,
 			incoming_balance_cents::float8 as incoming_balance_cents, fee_balance_cents::float8 as fee_balance_cents,
 			txn_total, txn_crawled_at, objects_crawled_at, created_at,

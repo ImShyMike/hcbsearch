@@ -248,7 +248,7 @@ export interface ModeFilter {
 	range?: AmountRange;
 }
 
-export const ORG_IS = ['frozen', 'unlisted', 'private'];
+export const ORG_IS = ['frozen', 'unlisted', 'private', 'demo'];
 export const CARD_STATUSES = ['active', 'frozen', 'canceled', 'inactive'];
 export const CARD_TYPES = ['virtual', 'physical'];
 

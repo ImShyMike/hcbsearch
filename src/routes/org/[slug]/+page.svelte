@@ -129,7 +129,8 @@
 		{/if}
 	{/if}
 	{#if org.frozen}<p class="notice"><Snowflake />This organization's funds are frozen.</p>{/if}
-	{#if !org.listed && !org.stale}<p class="notice"><TriangleAlert />Public on HCB but not listed in its directory.</p>{/if}
+	{#if org.demo_mode && !org.stale}<p class="notice"><TriangleAlert />A demo account on HCB, not set up yet.</p>
+	{:else if !org.listed && !org.stale}<p class="notice"><TriangleAlert />Public on HCB but not listed in its directory.</p>{/if}
 	{#if org.stale}<p class="notice"><TriangleAlert />No longer listed publicly on HCB. What's below may be out of date.</p>{/if}
 	{#if !org.txn_crawled_at}<p class="notice"><TriangleAlert />This organization's transactions aren't here yet.</p>{/if}
 </PageHeader>

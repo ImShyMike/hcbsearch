@@ -58,7 +58,8 @@ const IS_HINTS: Record<string, string> = {
 const ORG_IS_HINTS: Record<string, string> = {
 	frozen: 'Funds frozen by HCB',
 	unlisted: "Public but not in HCB's directory",
-	private: 'Transparency mode off, known only from transfers'
+	private: 'Transparency mode off, known only from transfers',
+	demo: "Demo accounts HCB hasn't set up yet, hidden otherwise"
 };
 
 const plain = (values: readonly string[]): FilterValue[] => values.map((value) => ({ value }));
