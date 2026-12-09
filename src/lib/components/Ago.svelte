@@ -6,6 +6,7 @@
 	// was made), so a skewed local clock doesn't matter.
 	import { clockNow, syncClock, wakeAt } from '#lib/clock.ts';
 	import { agoLabel, msUntilAgoChanges } from '#lib/format.ts';
+	import { hoverTime } from '#lib/timecard.svelte.ts';
 
 	let { at, serverNow }: { at: Date | string | null; serverNow: Date | string } = $props();
 
@@ -32,4 +33,4 @@
 	});
 </script>
 
-{#if at}<time datetime={new Date(at).toISOString()} title={new Date(at).toLocaleString()}>{live ?? rendered}</time>{:else}never{/if}
+{#if at}<time datetime={new Date(at).toISOString()} {...hoverTime(at)}>{live ?? rendered}</time>{:else}never{/if}

@@ -15,6 +15,7 @@
 	import SyntaxHelp from './SyntaxHelp.svelte';
 	import SearchSuggest from './SearchSuggest.svelte';
 	import LocalTime from './LocalTime.svelte';
+	import { hoverTime } from '#lib/timecard.svelte.ts';
 
 	let {
 		result,
@@ -76,8 +77,9 @@
 	const appliedLabel = (a: (typeof applied)[number]) =>
 		`${a.filter.neg ? 'not ' : ''}${a.filter.key}: ${a.filter.key === 'type' ? typeLabel(a.filter.value) : a.filter.value}`;
 
-	// Only show the time under the date when it's from about the same day; a
-	// transfer created days before it settled would read wrong otherwise.
+	// A row shows its local day and time when that moment is from about the same day as
+	// HCB's date; a transfer created days before it settled would read wrong otherwise,
+	// so those keep HCB's date alone.
 	const sameDay = (r: { date: string | null; occurred_at: Date | null }) =>
 		r.date !== null &&
 		r.occurred_at !== null &&
@@ -198,9 +200,13 @@
 						{#each result.rows as r (r.id)}
 							{@const I = typeIcon(r.type)}
 							<tr class={[txnClass(r), r.id === highlight && 'at']} id={r.id === highlight ? `t-${r.id}` : undefined}>
-								<td class="date">
-									{date(r.date)}
-									{#if sameDay(r)}<span class="time"><LocalTime at={r.occurred_at!} /></span>{/if}
+								<td class="date" {...sameDay(r) ? hoverTime(r.occurred_at) : {}}>
+									{#if sameDay(r)}
+										<LocalTime at={r.occurred_at!} dateOnly hover={false} />
+										<span class="time"><LocalTime at={r.occurred_at!} hover={false} /></span>
+									{:else}
+										{date(r.date)}
+									{/if}
 								</td>
 								{#if !hide.includes('org')}<td class="org"><a href="/org/{r.org_slug}"><Avatar src={r.org_logo} name={r.org_name} kind="org" label={r.org_name} /></a></td>{/if}
 								<td class="memo">

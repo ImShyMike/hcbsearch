@@ -8,7 +8,6 @@
 	import { date, hcbOrgUrl, hcbTxnUrl, merchantHref, money, signedMoney, typeLabel } from '#lib/format.ts';
 	let { data } = $props();
 	const t = $derived(data.txn);
-	const when = (d: Date) => new Date(d).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
 	const typeName = $derived(typeLabel(t.type).replace(/^./, (c) => c.toUpperCase()));
 	const figures = $derived([
 		{ label: 'Amount', value: signedMoney(t.amount_cents), income: t.amount_cents > 0 },
@@ -20,7 +19,7 @@
 <Meta title={t.memo || t.id} image="/og/txn/{t.id}" index={false} />
 
 {#if t.deleted_at}
-	<p class="notice">HCB no longer lists this transaction. It was last seen {when(t.last_seen_at)} and marked removed {when(t.deleted_at)}.</p>
+	<p class="notice">HCB no longer lists this transaction. It was last seen <LocalTime at={t.last_seen_at} withDate /> and marked removed <LocalTime at={t.deleted_at} withDate />.</p>
 {/if}
 
 {#if data.grant?.return_txn_id && data.grant.funding_txn_id === t.id}
@@ -176,7 +175,7 @@
 	<dd><code>{t.id}</code>{#if t.card_id}, card <code>{t.card_id}</code>{/if}</dd>
 
 	<dt>Seen here</dt>
-	<dd>first {when(t.first_seen_at)}, last {when(t.last_seen_at)}</dd>
+	<dd>first <LocalTime at={t.first_seen_at} withDate />, last <LocalTime at={t.last_seen_at} withDate /></dd>
 </dl>
 
 {#if data.records.length}

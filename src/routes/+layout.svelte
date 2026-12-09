@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import CommandPalette from '#lib/components/CommandPalette.svelte';
+	import TimeCard from '#lib/components/TimeCard.svelte';
 	import { setLucideProps } from '@lucide/svelte/context';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
@@ -95,6 +96,7 @@
 <main id="content">
 	{@render children()}
 </main>
+<TimeCard />
 <footer class="site">
 	<div class="bar">
 		<span>Not affiliated with <a href="https://hcb.hackclub.com" rel="noopener" target="_blank">HCB<ExternalLink class="after" size={13} /></a>.</span>
