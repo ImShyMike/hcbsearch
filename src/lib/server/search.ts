@@ -251,29 +251,12 @@ export async function pageOf(params: SearchParams, scope: Fragment[], id: string
 	return row ? Math.ceil(row.n / (params.size ?? PAGE_SIZE)) : null;
 }
 
-export async function search(params: SearchParams, scope: Fragment[] = []) {
-	const parsed = parseQuery(params.q);
-	const size = params.size ?? PAGE_SIZE;
-	const where = buildWhere(parsed, scope);
-	const from = sql`transactions t join orgs o on o.id = t.org_id`;
-	const order = orderBy(params);
-	// Statuses differ per type, so they're only worth listing once the search picks a type.
-	const typed = parsed.filters.some((f) => f.key === 'type' && !f.neg);
+const FROM = sql`transactions t join orgs o on o.id = t.org_id`;
 
-	const [rows, [totals], byOrg, byType, byUser, byMonth, byStatus] = await Promise.all([
-		sql<ResultRow[]>`
-			select t.id, t.date::text, t.amount_cents::float8 as amount_cents, t.memo, t.type, t.status, t.pending, t.user_id, t.user_name,
-				(select u.photo from users u where u.id = t.user_id) as user_photo,
-				t.beneficiary, t.donor, t.tags, t.category_slug, t.category_label, t.receipt_count, t.receipts_missing, t.comment_count,
-				t.deleted_at is not null as deleted, t.source = 'feed' as feed,
-				(t.type = 'card_grant' and exists (select 1 from card_grants g where g.funding_txn_id = t.id and g.return_txn_id is not null))
-					or (t.type = 'transfer' and exists (select 1 from card_grants g where g.return_txn_id = t.id)) as canceled,
-				t.type = 'donation' and ${RECURRING} as recurring,
-				t.occurred_at, t.org_id, o.slug as org_slug, o.name as org_name, o.logo as org_logo
-			from ${from} where ${where}
-			order by ${order}
-			limit ${size} offset ${(params.page - 1) * size}
-		`,
+/** A search's totals and the facets down its side. Statuses differ per type, so they're only listed once it picks a type. */
+async function summarize(where: Fragment, typed: boolean) {
+	const from = FROM;
+	const [[totals], byOrg, byType, byUser, byMonth, byStatus] = await Promise.all([
 		sql<{ count: number; feed: number; net: number; income: number; expense: number }[]>`
 			select count(*)::int as count,
 				(count(*) filter (where t.source = 'feed'))::int as feed,
@@ -312,6 +295,60 @@ export async function search(params: SearchParams, scope: Fragment[] = []) {
 			`
 			: []
 	]);
+	return { totals, facets: { org: [...byOrg], type: [...byType], status: [...byStatus], user: [...byUser], month: [...byMonth] } };
+}
+
+type Summary = Awaited<ReturnType<typeof summarize>>;
+
+// Browsing everything adds up every transaction, the same for everyone, so it's kept for a few minutes.
+// A stale one is served while a fresh one loads, so only the first visit after a restart waits.
+const BROWSE_FRESH_FOR = 5 * 60_000;
+let browse: { at: number; summary: Summary } | null = null;
+let browseLoading: Promise<Summary> | null = null;
+
+function loadBrowse(where: Fragment) {
+	browseLoading ??= summarize(where, false)
+		.then((summary) => {
+			browse = { at: Date.now(), summary };
+			return summary;
+		})
+		.finally(() => {
+			browseLoading = null;
+		});
+	return browseLoading;
+}
+
+async function browseSummary(where: Fragment): Promise<Summary> {
+	if (!browse) return loadBrowse(where);
+	if (Date.now() - browse.at > BROWSE_FRESH_FOR) loadBrowse(where).catch((err) => console.error('browse totals:', err));
+	return browse.summary;
+}
+
+export async function search(params: SearchParams, scope: Fragment[] = []) {
+	const parsed = parseQuery(params.q);
+	const size = params.size ?? PAGE_SIZE;
+	const where = buildWhere(parsed, scope);
+	const from = FROM;
+	const order = orderBy(params);
+	const typed = parsed.filters.some((f) => f.key === 'type' && !f.neg);
+	const everything = !parsed.terms.length && !parsed.filters.length && !scope.length;
+
+	const [rows, { totals, facets }] = await Promise.all([
+		sql<ResultRow[]>`
+			select t.id, t.date::text, t.amount_cents::float8 as amount_cents, t.memo, t.type, t.status, t.pending, t.user_id, t.user_name,
+				(select u.photo from users u where u.id = t.user_id) as user_photo,
+				t.beneficiary, t.donor, t.tags, t.category_slug, t.category_label, t.receipt_count, t.receipts_missing, t.comment_count,
+				t.deleted_at is not null as deleted, t.source = 'feed' as feed,
+				(t.type = 'card_grant' and exists (select 1 from card_grants g where g.funding_txn_id = t.id and g.return_txn_id is not null))
+					or (t.type = 'transfer' and exists (select 1 from card_grants g where g.return_txn_id = t.id)) as canceled,
+				t.type = 'donation' and ${RECURRING} as recurring,
+				t.occurred_at, t.org_id, o.slug as org_slug, o.name as org_name, o.logo as org_logo
+			from ${from} where ${where}
+			order by ${order}
+			limit ${size} offset ${(params.page - 1) * size}
+		`,
+		everything ? browseSummary(where) : summarize(where, typed)
+	]);
 
 	return {
 		params,
@@ -319,7 +356,7 @@ export async function search(params: SearchParams, scope: Fragment[] = []) {
 		rows: [...rows],
 		totals,
 		pages: Math.max(1, Math.ceil(totals.count / size)),
-		facets: { org: [...byOrg], type: [...byType], status: [...byStatus], user: [...byUser], month: [...byMonth] }
+		facets
 	};
 }
 
