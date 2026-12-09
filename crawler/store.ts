@@ -688,6 +688,65 @@ export async function linkGrantReturns(grantIds: string[] | null = null) {
 	return linked;
 }
 
+/**
+ * Links a grant's own money rows on its spending page (the funding, each top-up, the return) to the
+ * same rows on the organization's ledger, which carry the same memo and the opposite amount. The
+ * funding row then becomes the grant's funding_txn_id, replacing any guess from pairGrantFunding.
+ * Local only, no HCB requests.
+ */
+export async function linkGrantLedger(grantIds: string[] | null = null) {
+	const items = await sql<{ grant_id: string; n: number; org_id: string; at: Date; amount_cents: string; memo: string }[]>`
+		select i.grant_id, i.n, g.org_id, i.at, i.amount_cents, i.memo
+		from card_grant_items i join card_grants g on g.id = i.grant_id
+		where i.kind = 'Card grant' and i.txn_id is null and i.memo is not null and i.amount_cents <> 0
+			${grantIds ? sql`and g.id = any(${grantIds})` : sql``}
+	`;
+	let linked = 0;
+	if (items.length) {
+		const orgIds = [...new Set(items.map((i) => i.org_id))];
+		const txns = await sql<{ id: string; org_id: string; date: Date; amount_cents: string; memo: string }[]>`
+			select t.id, t.org_id, t.date, t.amount_cents, t.memo from transactions t
+			where t.org_id = any(${orgIds}) and t.source = 'ledger' and t.deleted_at is null
+				and (t.memo ilike 'Grant to %' or t.memo ilike 'Topup of grant to %' or t.memo ilike 'Returning canceled grant%')
+				and not exists (select 1 from card_grant_items i where i.txn_id = t.id)
+		`;
+		const byOrg = new Map<string, (typeof txns)[number][]>();
+		for (const t of txns) (byOrg.get(t.org_id) ?? byOrg.set(t.org_id, []).get(t.org_id)!).push(t);
+		for (const orgId of orgIds) {
+			const cands = byOrg.get(orgId);
+			if (!cands) continue;
+			const its = items.filter((i) => i.org_id === orgId);
+			// Money into the grant is money out of the organization, and back again for a return.
+			const pairs = pairByTime(
+				its.map((i) => ({ at: i.at.getTime(), amount: -Number(i.amount_cents), name: i.memo })),
+				cands.map((t) => ({ id: t.id, at: t.date.getTime(), amount: Number(t.amount_cents), text: t.memo })),
+				{ before: DAY, after: 3 * DAY, requireName: true, exactName: true }
+			);
+			for (const [i, id] of pairs) await sql`update card_grant_items set txn_id = ${id} where grant_id = ${its[i].grant_id} and n = ${its[i].n}`;
+			linked += pairs.size;
+		}
+	}
+	// A grant's first funding row, where its spending page lists one, settles which ledger row funded it.
+	const first = sql`
+		select distinct on (i.grant_id) i.grant_id, i.txn_id from card_grant_items i
+		where i.kind = 'Card grant' and i.memo ilike 'Grant to %' and i.txn_id is not null
+			${grantIds ? sql`and i.grant_id = any(${grantIds})` : sql``}
+		order by i.grant_id, i.at, i.n desc
+	`;
+	// A grant paired with another's funding row by an earlier guess gives it up, then pairs again.
+	const freed = await sql<{ org_id: string }[]>`
+		update card_grants g set funding_txn_id = null from (${first}) f
+		where g.funding_txn_id = f.txn_id and g.id <> f.grant_id
+		returning g.org_id
+	`;
+	await sql`
+		update card_grants g set funding_txn_id = f.txn_id from (${first}) f
+		where g.id = f.grant_id and g.funding_txn_id is distinct from f.txn_id
+	`;
+	for (const orgId of new Set(freed.map((f) => f.org_id))) await pairGrantFunding(orgId);
+	return linked;
+}
+
 /** Replaces a grant's spending rows, then pairs its card charges with swipes (see matchGrantItems). */
 export async function storeGrantItems(grant: { id: string; org_id: string; balance_cents: number }, items: GrantItemRow[]) {
 	const rows = items.map((it, n) => ({ grant_id: grant.id, n, ...it, txn_id: null as string | null }));
@@ -700,6 +759,7 @@ export async function storeGrantItems(grant: { id: string; org_id: string; balan
 		`;
 	});
 	const r = await matchGrantItems(grant.id);
+	await linkGrantLedger([grant.id]);
 	await linkGrantReturns([grant.id]);
 	return { items: rows.length, ...r };
 }
@@ -749,7 +809,8 @@ export async function matchGrantItems(grantId: string) {
 	const matched = [...pairs].map(([i, id]) => ({ ...charges[i], txn_id: id }));
 	const ids = matched.map((m) => m.txn_id);
 	await sql.begin(async (tx) => {
-		await tx`update card_grant_items set txn_id = null where grant_id = ${grant.id} and txn_id is not null`;
+		// Only the spending rows: the grant's own funding rows are linked by linkGrantLedger.
+		await tx`update card_grant_items set txn_id = null where grant_id = ${grant.id} and txn_id is not null and kind is distinct from 'Card grant'`;
 		await tx`
 			update transactions t set card_grant_id = null, ${feedCounts}
 			where t.card_grant_id = ${grant.id} and not (t.id = any(${ids}::text[]))

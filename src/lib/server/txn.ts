@@ -71,7 +71,7 @@ export async function loadTxn(id: string) {
 	const [records, activity, grants, payments, merchant] = await Promise.all([
 		txnRecords(txn.id, txn.linked_id),
 		activityFor({ txn: txn.id }),
-		// The grant this swipe was spent from, or the grant this ledger row funded or returned.
+		// The grant this swipe was spent from, or the grant this ledger row funded, topped up or returned.
 		sql<
 			{
 				id: string;
@@ -96,6 +96,7 @@ export async function loadTxn(id: string) {
 			left join transactions f on f.id = g.funding_txn_id
 			left join transactions r on r.id = g.return_txn_id
 			where g.id = (select card_grant_id from transactions where id = ${txn.id}) or g.funding_txn_id = ${txn.id} or g.return_txn_id = ${txn.id}
+				or g.id = (select grant_id from card_grant_items where txn_id = ${txn.id} and kind = 'Card grant' limit 1)
 			limit 1
 		`,
 		sql<{ status: string | null; name: string | null; purpose: string | null; created_at: Date }[]>`

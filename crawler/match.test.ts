@@ -96,6 +96,18 @@ test('pairByTime: a topped-up grant pairs with the funding row that names its re
 	expect(pairs.get(0)).toBe('funding');
 });
 
+test("pairByTime: exactName tells a grant's funding from its top-up", () => {
+	const pairs = pairByTime(
+		[{ at: t0, amount: 4000, name: 'Grant to Grace Hopper' }],
+		[
+			{ id: 'topup', at: t0, amount: 4000, text: 'Topup of grant to Grace Hopper' },
+			{ id: 'funding', at: t0 + DAY, amount: 4000, text: 'Grant to Grace Hopper' }
+		],
+		{ before: DAY, after: 3 * DAY, requireName: true, exactName: true }
+	);
+	expect(pairs.get(0)).toBe('funding');
+});
+
 test('pairByTime: atMost keeps two grants to one person from crossing', () => {
 	// Grants of $17 and $32, first funded with $10 and $30.
 	const pairs = pairByTime(

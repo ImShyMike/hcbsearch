@@ -9,12 +9,12 @@
 //   bun crawler/cli.ts merchants            redo card swipes' merchant names
 //   bun crawler/cli.ts grants               pair every grant's spending rows with swipes again
 //   bun crawler/cli.ts deposits             fetch check deposits stored before HCB linked them
-//   bun crawler/cli.ts funding              pair grants with their funding rows again
+//   bun crawler/cli.ts funding              link grants' funding and top-ups to their ledger rows again
 
 import { sql } from '../src/lib/server/db';
 import { EXPAND, HttpError, getOne, limiter, startRequestLog } from './hcb';
 import { transactionShape } from './shapes';
-import { linkGrantCards, markLedgerDups, markNeverSettled, matchGrantItems, namePrivateOrgs, pairGrantCards, pairGrantFunding, refreshMerchantNames, upsertTransactions } from './store';
+import { linkGrantCards, markLedgerDups, markNeverSettled, linkGrantLedger, matchGrantItems, namePrivateOrgs, pairGrantCards, pairGrantFunding, refreshMerchantNames, upsertTransactions } from './store';
 import { crawlOrgFull, crawlOrgList, crawlOrgObjects, discover, gateReport, linkGrantReturns, linkTransfers, pool } from './tasks';
 
 async function findOrgs(refs: string[]) {
@@ -61,8 +61,10 @@ async function rematchGrants() {
 	console.log('grant cards:', await pairGrantCards());
 }
 
-// Pairs grants left without a funding row, as the crawler does after each grants read.
+// Links grants' funding and top-up rows to the ledger, then pairs grants still without a funding row,
+// as the crawler does after each read of a grant's spending and of an org's grants.
 async function repairFunding() {
+	console.log(`${await linkGrantLedger()} funding, top-up and return rows linked to the ledger`);
 	const orgs = await sql<{ id: string; slug: string }[]>`
 		select distinct o.id, o.slug from orgs o join card_grants g on g.org_id = o.id where g.funding_txn_id is null
 	`;
