@@ -11,6 +11,8 @@
 		pick?: boolean;
 		tone?: Tone;
 		strong?: boolean;
+		/** No name beside it, for a bar the chart's caption already names. */
+		bare?: boolean;
 	}
 	export interface SankeyLink {
 		from: string;
@@ -34,6 +36,7 @@
 		height = 820,
 		left = 250,
 		right = 210,
+		min = 640,
 		onpick
 	}: {
 		columns: SankeyNode[][];
@@ -45,6 +48,8 @@
 		left?: number;
 		/** Room for the last column's names. */
 		right?: number;
+		/** The narrowest it draws; below that it scrolls sideways. */
+		min?: number;
 		onpick?: (id: string) => void;
 	} = $props();
 
@@ -186,6 +191,7 @@
 		role="img"
 		aria-label={label}
 		style:max-width="{width + 60}px"
+		style:min-width="{min}px"
 		style:height="{height + 8}px"
 		data-sveltekit-preload-code="hover"
 	>
@@ -222,7 +228,7 @@
 				onpointerleave={hide}
 				onclick={() => n.pick && onpick?.(n.id)}
 			/>
-			<text
+			{#if !n.bare}<text
 				x={n.col !== 0 ? n.x + NODE + 6 : n.x - 6}
 				y={n.y + n.h / 2}
 				text-anchor={n.col !== 0 ? 'start' : 'end'}
@@ -234,7 +240,7 @@
 			>
 				{#if n.href}<a href={n.href}>{n.label}</a>{:else}{n.label}{/if}
 				<tspan class="v">{shortMoney(n.value)}</tspan>
-			</text>
+			</text>{/if}
 		{/each}
 	</svg>
 	{#if tip}<p class="tip" style={tip.style}>{tip.text}</p>{/if}
@@ -248,7 +254,6 @@
 	svg {
 		display: block;
 		width: 100%;
-		min-width: 640px;
 		font-size: 12px;
 	}
 	.band {
