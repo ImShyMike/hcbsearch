@@ -2,6 +2,7 @@
 //
 //   uber user:"zach latta" org:hq amount:>50 after:2026-11-01 -type:transfer
 import { SEARCH_MODES, type SearchMode } from './modes';
+import { ACTIVITY_GROUPS } from '../activity';
 
 export const FILTER_KEYS = [
 	'memo',
@@ -239,7 +240,9 @@ export const MODE_FILTERS = {
 	orgs: ['is', 'category', 'country', 'continent', 'balance', 'raised', 'transactions'],
 	users: ['org'],
 	cards: ['status', 'type'],
-	grants: ['status', 'amount']
+	grants: ['status', 'amount'],
+	records: ['org', 'user', 'type', 'status', 'amount', 'after', 'before', 'on'],
+	activity: ['org', 'user', 'kind', 'after', 'before', 'on']
 } as const satisfies Record<Exclude<SearchMode, 'transactions'>, readonly string[]>;
 
 export type OtherMode = keyof typeof MODE_FILTERS;
@@ -249,13 +252,31 @@ export interface ModeFilter {
 	key: ModeFilterKey;
 	value: string;
 	neg: boolean;
+	/** The value was in quotes: for user:, the whole name. */
+	exact?: boolean;
 	/** For balance:, raised:, transactions: and amount:. */
 	range?: AmountRange;
+	/** For after:, before: and on:. */
+	dates?: DateRange;
 }
 
 export const ORG_IS = ['frozen', 'unlisted', 'private', 'demo'];
 export const CARD_STATUSES = ['active', 'frozen', 'canceled', 'inactive'];
 export const CARD_TYPES = ['virtual', 'physical'];
+/** What a record is, by the same names as transaction types. */
+export const RECORD_TYPES = [
+	'ach_transfer',
+	'wire_transfer',
+	'wise_transfer',
+	'paypal_transfer',
+	'check',
+	'check_deposit',
+	'transfer',
+	'invoice',
+	'payment',
+	'reimbursed_expense'
+];
+export const ACTIVITY_KINDS = Object.keys(ACTIVITY_GROUPS);
 
 const oneOf = (key: string, values: string[]) => `${key}: takes ${values.slice(0, -1).join(', ')} or ${values.at(-1)}`;
 
@@ -265,11 +286,23 @@ function checkModeFilter(mode: OtherMode, f: ModeFilter): string | null {
 		case 'is':
 			return ORG_IS.includes(v) ? null : oneOf('is', ORG_IS);
 		case 'status':
-			return mode === 'cards'
-				? CARD_STATUSES.includes(v) ? null : oneOf('status', CARD_STATUSES)
-				: GRANT_STATUSES.includes(v) ? null : oneOf('status', GRANT_STATUSES);
+			// Records keep whatever status HCB gave them, so any word goes there.
+			if (mode === 'cards') return CARD_STATUSES.includes(v) ? null : oneOf('status', CARD_STATUSES);
+			if (mode === 'grants') return GRANT_STATUSES.includes(v) ? null : oneOf('status', GRANT_STATUSES);
+			return null;
 		case 'type':
+			if (mode === 'records') return RECORD_TYPES.includes(v) ? null : oneOf('type', RECORD_TYPES);
 			return CARD_TYPES.includes(v) ? null : oneOf('type', CARD_TYPES);
+		case 'kind':
+			return ACTIVITY_KINDS.includes(v) ? null : oneOf('kind', ACTIVITY_KINDS);
+		case 'after':
+		case 'before':
+		case 'on': {
+			const dates = parseDateRange(f.value);
+			if (!dates) return `${f.key}:${f.value} isn't a date (use YYYY-MM-DD, YYYY-MM or YYYY)`;
+			f.dates = dates;
+			return null;
+		}
 		case 'balance':
 		case 'raised':
 		case 'amount': {
@@ -332,6 +365,7 @@ export function modeFilters(mode: OtherMode, q: string) {
 			continue;
 		}
 		const f: ModeFilter = { key: key as ModeFilterKey, value, neg };
+		if (m[2].startsWith('"')) f.exact = true;
 		const err = checkModeFilter(mode, f);
 		if (err) errors.push(err);
 		else filters.push(f);

@@ -18,7 +18,7 @@ The best way for a model to use the data: read-only tools that return JSON, no s
 
 ## Pages
 
-- [Search](${o}/?q=pizza): transactions matching a query, with totals by organization, type and month. Add &mode=orgs, users, cards or grants for other kinds.
+- [Search](${o}/?q=pizza): transactions matching a query, with totals by organization, type and month. Add &mode=orgs, users, cards or grants for other kinds, &mode=records for payments and invoices that never became a transaction, or &mode=activity for the activity feed.
 - [Organization](${o}/org/hq): /org/<slug>, the same slug as hcb.hackclub.com/<slug>. Tabs with ?tab=charts, grants, cards, payments, donors, sponsors, members, activity, suborgs or records (payments that failed or never reached the ledger).
 - [Transaction](${o}/txn/txn_brHJXOA): /txn/<txn_ ID>, with its linked records.
 - Person, card and card grant: /user/<usr_ ID>, /card/<crd_ ID> and /grant/<grant ID>, with their spending and transactions.

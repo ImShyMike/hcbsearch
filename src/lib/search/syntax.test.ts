@@ -19,6 +19,8 @@ test('inMode', () => {
 	expect(inMode('in:people sam')).toEqual({ mode: 'users', q: 'sam' });
 	expect(inMode('status:active IN:Cards')).toEqual({ mode: 'cards', q: 'status:active' });
 	expect(inMode('in:transactions "grant to"')).toEqual({ mode: 'transactions', q: '"grant to"' });
+	expect(inMode('acme in:records')).toEqual({ mode: 'records', q: 'acme' });
+	expect(inMode('in:events kind:team')).toEqual({ mode: 'activity', q: 'kind:team' });
 	expect(inMode('in:nowhere')).toBeNull();
 	expect(inMode('pizza')).toBeNull();
 });

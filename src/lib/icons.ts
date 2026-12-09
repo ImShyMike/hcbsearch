@@ -9,6 +9,7 @@ import ChartColumn from '@lucide/svelte/icons/chart-column';
 import CircleDashed from '@lucide/svelte/icons/circle-dashed';
 import CreditCard from '@lucide/svelte/icons/credit-card';
 import FileText from '@lucide/svelte/icons/file-text';
+import FileX from '@lucide/svelte/icons/file-x';
 import Gift from '@lucide/svelte/icons/gift';
 import Globe from '@lucide/svelte/icons/globe';
 import HandHeart from '@lucide/svelte/icons/hand-heart';
@@ -61,6 +62,8 @@ const TYPES: Record<string, Icon> = {
 	hcb_fee: Percent,
 	bank_account_transaction: Landmark,
 	ach_transfer: Send,
+	// HCB's Payments, mostly to contractors.
+	payment: Send,
 	invoice: FileText,
 	check: Signature,
 	check_deposit: ArrowDownToLine,
@@ -107,7 +110,9 @@ export const MODE_ICONS: Record<SearchMode, Icon> = {
 	orgs: Building,
 	users: Users,
 	cards: CreditCard,
-	grants: Gift
+	grants: Gift,
+	records: FileX,
+	activity: Activity
 };
 
 /** The site's own pages. */

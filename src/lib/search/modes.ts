@@ -1,12 +1,15 @@
 // What the search box searches. Transactions is the default and keeps the
-// full filter syntax; the others match plain text on names.
+// full filter syntax; the others match plain text on names. Records are payments
+// and invoices that never became a transaction; activity is HCB's activity feed.
 
 export const SEARCH_MODES = {
 	transactions: { label: 'Transactions', placeholder: 'Search every public HCB transaction' },
 	orgs: { label: 'Organizations', placeholder: 'Search organizations by name or description' },
 	users: { label: 'Users', placeholder: 'Search people by name' },
 	cards: { label: 'Cards', placeholder: 'Search cards by name or owner' },
-	grants: { label: 'Card grants', placeholder: 'Search card grants by recipient, purpose or status' }
+	grants: { label: 'Card grants', placeholder: 'Search card grants by recipient, purpose or status' },
+	records: { label: 'Records', placeholder: 'Search payments and invoices that never became a transaction' },
+	activity: { label: 'Activity', placeholder: 'Search activity by person or organization' }
 } as const;
 
 export type SearchMode = keyof typeof SEARCH_MODES;

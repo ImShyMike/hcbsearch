@@ -31,21 +31,30 @@ export function parseCursor(s: string | null): FeedCursor | null {
 
 export const cursorOf = (row: FeedRow) => `${row.created_at.toISOString()}_${row.id}`;
 
+/** Feed rows, as `a` with its org as `o`: add the where. */
+export const feedSelect = sql`
+	select a.id, a.key, a.created_at, o.slug as org_slug, o.name as org_name,
+		a.user_id, u.full_name as user_name, u.photo as user_photo,
+		t.id as txn_id, t.memo as txn_memo, t.amount_cents::float8 as amount_cents
+	from activities a
+	left join orgs o on o.id = a.org_id
+	left join users u on u.id = a.user_id
+	left join transactions t on t.id = a.txn_id
+`;
+
+/** Events of orgs that are still public, and events with no org. */
+export const feedVisible = sql`(o.id is null or not o.stale)`;
+
+/** The kinds of event in a group, as SQL on `a`. */
+export const kindIs = (kind: ActivityGroup) =>
+	sql`(${ACTIVITY_GROUPS[kind].prefixes.map((p) => sql`a.key like ${p.replace(/_/g, '\\_') + '%'}`).reduce((x, y) => sql`${x} or ${y}`)})`;
+
 export async function feedRows({ kind = null, before = null, limit }: { kind?: ActivityGroup | null; before?: FeedCursor | null; limit: number }) {
-	const kindWhere = kind
-		? sql`(${ACTIVITY_GROUPS[kind].prefixes.map((p) => sql`a.key like ${p.replace(/_/g, '\\_') + '%'}`).reduce((x, y) => sql`${x} or ${y}`)})`
-		: sql`true`;
+	const kindWhere = kind ? kindIs(kind) : sql`true`;
 	const beforeWhere = before ? sql`(a.created_at, a.id) < (${before.at}, ${before.id})` : sql`true`;
 
 	const rows = await sql<FeedRow[]>`
-		select a.id, a.key, a.created_at, o.slug as org_slug, o.name as org_name,
-			a.user_id, u.full_name as user_name, u.photo as user_photo,
-			t.id as txn_id, t.memo as txn_memo, t.amount_cents::float8 as amount_cents
-		from activities a
-		left join orgs o on o.id = a.org_id
-		left join users u on u.id = a.user_id
-		left join transactions t on t.id = a.txn_id
-		where (o.id is null or not o.stale) and ${kindWhere} and ${beforeWhere}
+		${feedSelect} where ${feedVisible} and ${kindWhere} and ${beforeWhere}
 		order by a.created_at desc, a.id desc
 		limit ${limit}
 	`;

@@ -1,6 +1,7 @@
 // Every filter the search box takes, per search mode: the syntax help table and the box's
 // suggestions both read this, so they can't disagree.
-import { GRANT_STATUSES, IS_VALUES, ORG_IS, CARD_STATUSES, CARD_TYPES, tokenize } from './query';
+import { GRANT_STATUSES, IS_VALUES, ORG_IS, CARD_STATUSES, CARD_TYPES, RECORD_TYPES, tokenize } from './query';
+import { ACTIVITY_GROUPS, type ActivityGroup } from '../activity';
 import { SEARCH_MODES, type SearchMode } from './modes';
 
 export interface FilterValue {
@@ -80,17 +81,29 @@ const IN_ALIASES: Record<string, SearchMode> = {
 	cards: 'cards',
 	card: 'cards',
 	grants: 'grants',
-	grant: 'grants'
+	grant: 'grants',
+	records: 'records',
+	record: 'records',
+	activity: 'activity',
+	activities: 'activity',
+	events: 'activity'
 };
 
 const IN_FILTER: FilterSpec = {
 	key: 'in',
 	example: 'in:orgs',
-	hint: 'What to search: transactions, orgs, users, cards or grants',
+	hint: 'What to search: transactions, orgs, users, cards, grants, records or activity',
 	values: (Object.keys(SEARCH_MODES) as SearchMode[]).map((m) => ({ value: m, hint: SEARCH_MODES[m].label }))
 };
 
 const GRANT_STATUS_VALUES = plain(GRANT_STATUSES);
+
+const DAYS = ['2026-11-01', '2026-11', '2026'];
+const DATE_FILTERS = {
+	after: { key: 'after', example: 'after:2026-11-01', hint: 'On or after a day, month or year', examples: DAYS },
+	before: { key: 'before', example: 'before:2026', hint: 'On or before a day, month or year', examples: DAYS },
+	on: { key: 'on', example: 'on:2026-11', hint: 'On a day, month or year', examples: DAYS }
+} satisfies Record<string, FilterSpec>;
 
 export const FILTERS: Record<SearchMode, FilterSpec[]> = {
 	transactions: [
@@ -115,9 +128,9 @@ export const FILTERS: Record<SearchMode, FilterSpec[]> = {
 			values: plain(TXN_STATUSES)
 		},
 		{ key: 'amount', example: 'amount:>50', hint: 'Dollars, ignoring sign: 50, >50, <50 or 10..100', examples: ['>50', '<10', '10..100'] },
-		{ key: 'after', example: 'after:2026-11-01', hint: 'On or after a day, month or year', examples: ['2026-11-01', '2026-11', '2026'] },
-		{ key: 'before', example: 'before:2026', hint: 'On or before a day, month or year', examples: ['2026-11-01', '2026-11', '2026'] },
-		{ key: 'on', example: 'on:2026-11', hint: 'On a day, month or year', examples: ['2026-11-01', '2026-11', '2026'] },
+		DATE_FILTERS.after,
+		DATE_FILTERS.before,
+		DATE_FILTERS.on,
 		{
 			key: 'is',
 			example: 'is:pending',
@@ -166,6 +179,36 @@ export const FILTERS: Record<SearchMode, FilterSpec[]> = {
 		IN_FILTER,
 		{ key: 'status', example: 'status:active', hint: GRANT_STATUSES.join(', '), values: GRANT_STATUS_VALUES },
 		{ key: 'amount', example: 'amount:>100', hint: 'Amount given, in dollars', examples: ['>100', '10..50'] }
+	],
+	records: [
+		IN_FILTER,
+		{ key: 'org', example: 'org:hq', hint: 'Organization slug, name or org_ ID' },
+		{ key: 'user', example: 'user:"acme"', hint: 'Who sent it, by name or usr_ ID. In quotes, the whole name' },
+		{ key: 'type', example: 'type:check', hint: 'ach_transfer, check, wire_transfer, invoice and more', values: plain(RECORD_TYPES) },
+		{
+			key: 'status',
+			example: 'status:rejected',
+			hint: "HCB's status, like rejected, canceled, returned or open",
+			values: plain(['rejected', 'canceled', 'failed', 'returned', 'stopped', 'open', 'void'])
+		},
+		{ key: 'amount', example: 'amount:>50', hint: 'Dollars: 50, >50, <50 or 10..100', examples: ['>50', '<10', '10..100'] },
+		DATE_FILTERS.after,
+		DATE_FILTERS.before,
+		DATE_FILTERS.on
+	],
+	activity: [
+		IN_FILTER,
+		{ key: 'org', example: 'org:hq', hint: 'Organization slug, name or org_ ID' },
+		{ key: 'user', example: 'user:"acme"', hint: 'Who did it, by name or usr_ ID. In quotes, the whole name' },
+		{
+			key: 'kind',
+			example: 'kind:comments',
+			hint: 'What happened: card, money, reimbursements, comments, team or orgs',
+			values: (Object.keys(ACTIVITY_GROUPS) as ActivityGroup[]).map((value) => ({ value, hint: ACTIVITY_GROUPS[value].label }))
+		},
+		DATE_FILTERS.after,
+		DATE_FILTERS.before,
+		DATE_FILTERS.on
 	]
 };
 

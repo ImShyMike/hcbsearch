@@ -27,7 +27,10 @@
 <Meta title="Feed" index={false} />
 
 <PageHeader title="Feed">
-	{#snippet facts()}What's happening in public organizations, newest first. HCB's activity history starts in May 2024.{/snippet}
+	{#snippet facts()}
+		What's happening in public organizations, newest first. HCB's activity history starts in May 2024.
+		<a href="/?mode=activity">Search it</a> by person, organization or date.
+	{/snippet}
 </PageHeader>
 
 <Tabs {tabs} label="Kind of event" />

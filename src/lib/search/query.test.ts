@@ -158,7 +158,7 @@ describe('modeFilters', () => {
 			text: 'robotics',
 			filters: [
 				{ key: 'category', value: 'robotics_team', neg: false },
-				{ key: 'country', value: 'United States', neg: false }
+				{ key: 'country', value: 'United States', neg: false, exact: true }
 			],
 			errors: []
 		});
@@ -183,8 +183,8 @@ describe('modeFilters', () => {
 		// Transactions take it too: transfers with private organizations.
 		expect(parseQuery('is:private').errors).toEqual([]);
 		expect(modeFilters('orgs', 'status:active org:hq').errors).toEqual([
-			'status: only works when searching transactions, cards or card grants',
-			'org: only works when searching transactions or users'
+			'status: only works when searching transactions, cards, card grants or records',
+			'org: only works when searching transactions, users, records or activity'
 		]);
 		expect(modeFilters('cards', 'status:frozen type:virtual').errors).toEqual([]);
 		expect(modeFilters('cards', 'status:expired').errors).toEqual(['status: takes active, frozen, canceled or inactive']);
@@ -192,6 +192,35 @@ describe('modeFilters', () => {
 		expect(modeFilters('users', 'sam org:hq').filters).toEqual([{ key: 'org', value: 'hq', neg: false }]);
 		expect(modeFilters('users', 'is:frozen').errors).toEqual(['is: only works when searching transactions or organizations']);
 		expect(modeFilters('orgs', 'raised:lots').errors).toEqual(["raised:lots isn't a valid amount (try raised:>1000 or raised:10..100)"]);
+	});
+	test('records take record types and any status', () => {
+		expect(modeFilters('records', 'acme type:check status:"pending void" -org:hq amount:>50 after:2026-11')).toEqual({
+			text: 'acme',
+			filters: [
+				{ key: 'type', value: 'check', neg: false },
+				{ key: 'status', value: 'pending void', neg: false, exact: true },
+				{ key: 'org', value: 'hq', neg: true },
+				{ key: 'amount', value: '>50', neg: false, range: { min: 5001, max: null } },
+				{ key: 'after', value: '2026-11', neg: false, dates: { start: '2026-11-01', end: '2026-11-30' } }
+			],
+			errors: []
+		});
+		expect(modeFilters('records', 'type:virtual').errors).toEqual([
+			'type: takes ach_transfer, wire_transfer, wise_transfer, paypal_transfer, check, check_deposit, transfer, invoice, payment or reimbursed_expense'
+		]);
+		expect(modeFilters('records', 'kind:comments').errors).toEqual(['kind: only works when searching activity']);
+	});
+	test('activity takes kinds, people and dates', () => {
+		expect(modeFilters('activity', 'user:"acme labs" kind:comments on:2026-02').filters).toEqual([
+			{ key: 'user', value: 'acme labs', neg: false, exact: true },
+			{ key: 'kind', value: 'comments', neg: false },
+			{ key: 'on', value: '2026-02', neg: false, dates: { start: '2026-02-01', end: '2026-02-28' } }
+		]);
+		expect(modeFilters('activity', 'kind:sleepy').errors).toEqual(['kind: takes card, money, reimbursements, comments, team or orgs']);
+		expect(modeFilters('activity', 'on:2026-13').errors).toEqual(["on:2026-13 isn't a date (use YYYY-MM-DD, YYYY-MM or YYYY)"]);
+		expect(modeFilters('activity', 'type:check').errors).toEqual([
+			'type: only works when searching transactions, cards or records'
+		]);
 	});
 	test('transaction searches point at the right mode', () => {
 		expect(parseQuery('is:frozen').errors).toEqual(['is:frozen only works when searching organizations']);

@@ -12,7 +12,7 @@ export const date = (d: string | null) => (d ? dateFmt.format(new Date(d + 'T00:
 
 export const count = (n: number) => n.toLocaleString('en-US');
 
-const TYPE_LABELS: Record<string, string> = { card_charge: 'card transaction', card_force_capture: 'card transaction', hcb_fee: 'HCB fee', ach_transfer: 'ACH transfer' };
+const TYPE_LABELS: Record<string, string> = { card_charge: 'card transaction', card_force_capture: 'card transaction', hcb_fee: 'HCB fee', ach_transfer: 'ACH transfer', paypal_transfer: 'PayPal transfer' };
 export const typeLabel = (t: string | null) => (t && TYPE_LABELS[t]) ?? (t ?? 'unknown').replace(/_/g, ' ');
 
 /** HCB's own page for a transaction. Needs an HCB sign-in. */

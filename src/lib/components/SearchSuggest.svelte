@@ -161,7 +161,8 @@
 	async function quick(text: string, only?: SearchMode): Promise<QuickGroup[]> {
 		controller?.abort();
 		controller = new AbortController();
-		const kind = only && only !== 'transactions' ? `only=${only}` : 'scope=names';
+		// Words in records and activity match people and organizations, so those get names too.
+		const kind = only && only !== 'transactions' && only !== 'records' && only !== 'activity' ? `only=${only}` : 'scope=names';
 		const res = await fetch(`/api/quick?${kind}&q=${encodeURIComponent(text)}`, { signal: controller.signal });
 		return (await res.json()).groups;
 	}

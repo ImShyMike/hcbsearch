@@ -3,6 +3,9 @@ import type { Fragment } from 'postgres';
 import { sql } from './db';
 import type { SearchMode } from '../search/modes';
 import { modeFilters, type AmountRange, type ModeFilter, type OtherMode } from '../search/query';
+import { searchRecords, type RecordHit } from './record-hits';
+import { feedSelect, feedVisible, kindIs, type FeedRow } from './feed';
+import type { ActivityGroup } from '../activity';
 
 const PAGE_SIZE = 50;
 
@@ -63,7 +66,9 @@ type Hits =
 	| { mode: 'orgs'; rows: OrgHit[] }
 	| { mode: 'users'; rows: UserHit[] }
 	| { mode: 'cards'; rows: CardHit[] }
-	| { mode: 'grants'; rows: GrantHit[] };
+	| { mode: 'grants'; rows: GrantHit[] }
+	| { mode: 'records'; rows: RecordHit[] }
+	| { mode: 'activity'; rows: FeedRow[] };
 
 export type ModeResult = Hits & { q: string; page: number; total: number; pages: number; errors: string[] };
 
@@ -75,7 +80,7 @@ const inRange = (column: Fragment, r: AmountRange) =>
 			: sql`${column} <= ${r.max}`;
 
 // Repeating one of these matches any of the values, like status:active status:frozen.
-const ANY_OF = new Set(['category', 'country', 'continent', 'status', 'type', 'org']);
+const ANY_OF = new Set(['category', 'country', 'continent', 'status', 'type', 'org', 'user', 'kind']);
 
 /** All the filters together. A left out (-key:) filter also keeps rows with nothing there. */
 function combine(filters: ModeFilter[], cond: (f: ModeFilter) => Fragment): Fragment {
@@ -258,17 +263,67 @@ async function grants(q: string, filters: ModeFilter[], offset: number, limit = 
 	return { mode: 'grants' as const, rows: [...rows], total };
 }
 
+async function records(q: string, filters: ModeFilter[], offset: number, limit = PAGE_SIZE) {
+	return { mode: 'records' as const, ...(await searchRecords(q, filters, offset, limit)) };
+}
+
+/** An activity filter as SQL on `a`. Names become lists of IDs first, so the indexes on activities get used. */
+function activityFilter(f: ModeFilter): Fragment {
+	const v = f.value;
+	switch (f.key) {
+		case 'org':
+			return v.startsWith('org_') ? sql`a.org_id = ${v}` : sql`a.org_id = any(array(select x.id from orgs x where ${orgIs(v)}))`;
+		case 'user':
+			if (v.startsWith('usr_')) return sql`a.user_id = ${v}`;
+			return sql`a.user_id = any(array(select u.id from users u where ${
+				f.exact ? sql`lower(u.full_name) = ${v.toLowerCase()}` : sql`u.full_name ilike ${like(v)}`
+			}))`;
+		case 'kind':
+			return kindIs(v.toLowerCase() as ActivityGroup);
+		case 'after':
+			return sql`a.created_at >= ${f.dates!.start}::date`;
+		case 'before':
+			return sql`a.created_at < ${f.dates!.end}::date + 1`;
+		default:
+			return sql`a.created_at >= ${f.dates!.start}::date and a.created_at < ${f.dates!.end}::date + 1`;
+	}
+}
+
+/** HCB's activity feed. Events have no text of their own, so words match the person or the organization. */
+async function activity(q: string, filters: ModeFilter[], offset: number, limit = PAGE_SIZE) {
+	let where = sql`${feedVisible} and ${combine(filters, activityFilter)}`;
+	for (const w of q.split(/\s+/).filter(Boolean)) {
+		where = sql`${where} and (
+			a.user_id = any(array(select u.id from users u where u.full_name ilike ${like(w)}))
+			or a.org_id = any(array(select x.id from orgs x where x.name ilike ${like(w)} or x.slug = ${w.toLowerCase()}))
+		)`;
+	}
+	const [rows, [{ total }]] = await Promise.all([
+		sql<FeedRow[]>`${feedSelect} where ${where} order by a.created_at desc, a.id desc limit ${limit} offset ${offset}`,
+		sql<{ total: number }[]>`select count(*)::int as total from activities a left join orgs o on o.id = a.org_id where ${where}`
+	]);
+	return { mode: 'activity' as const, rows: [...rows], total };
+}
+
 /** Runs one mode's search. Filters with errors are left out, and the errors come back with the rows. */
 async function run(mode: OtherMode, q: string, offset: number, limit: number) {
 	const { text, filters, errors } = modeFilters(mode, q);
-	const hits =
-		mode === 'orgs'
-			? await orgs(text, filters, offset, limit)
-			: mode === 'users'
-				? await users(text, filters, offset, limit, !q.trim())
-				: mode === 'cards'
-					? await cards(text, filters, offset, limit)
-					: await grants(text, filters, offset, limit);
+	const hits = await (() => {
+		switch (mode) {
+			case 'orgs':
+				return orgs(text, filters, offset, limit);
+			case 'users':
+				return users(text, filters, offset, limit, !q.trim());
+			case 'cards':
+				return cards(text, filters, offset, limit);
+			case 'grants':
+				return grants(text, filters, offset, limit);
+			case 'records':
+				return records(text, filters, offset, limit);
+			case 'activity':
+				return activity(text, filters, offset, limit);
+		}
+	})();
 	return { ...hits, errors };
 }
 
@@ -280,14 +335,21 @@ export async function searchMode(mode: OtherMode, q: string, page: number, size 
 export interface Preview {
 	orgs: OrgHit[];
 	users: UserHit[];
-	counts: Record<Exclude<SearchMode, 'transactions'>, number>;
+	/** Activity has no count here: words that match many organizations take too long to count on every search. */
+	counts: Record<Exclude<SearchMode, 'transactions' | 'activity'>, number> & { activity: null };
 }
 
 /** The best few organizations and people for a plain-text search, and how many of each kind match. */
 export async function preview(q: string, take = 4): Promise<Preview> {
 	// Names only: a search that is all filters has no names to show.
 	const words = modeFilters('users', q).text;
-	if (!words) return { orgs: [], users: [], counts: { orgs: 0, users: 0, cards: 0, grants: 0 } };
-	const [o, u, c, g] = await Promise.all([orgs(words, [], 0, take), users(words, [], 0, take), cards(words, [], 0, 0), grants(words, [], 0, 0)]);
-	return { orgs: o.rows, users: u.rows, counts: { orgs: o.total, users: u.total, cards: c.total, grants: g.total } };
+	if (!words) return { orgs: [], users: [], counts: { orgs: 0, users: 0, cards: 0, grants: 0, records: 0, activity: null } };
+	const [o, u, c, g, r] = await Promise.all([
+		orgs(words, [], 0, take),
+		users(words, [], 0, take),
+		cards(words, [], 0, 0),
+		grants(words, [], 0, 0),
+		records(words, [], 0, 0)
+	]);
+	return { orgs: o.rows, users: u.rows, counts: { orgs: o.total, users: u.total, cards: c.total, grants: g.total, records: r.total, activity: null } };
 }

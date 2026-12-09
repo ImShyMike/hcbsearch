@@ -9,14 +9,20 @@
 	import LocalTime from './LocalTime.svelte';
 	import SyntaxHelp from './SyntaxHelp.svelte';
 	import SearchSuggest from './SearchSuggest.svelte';
+	import RecordTable from './RecordTable.svelte';
+	import FeedTable from './FeedTable.svelte';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 
 	let { result }: { result: ModeResult } = $props();
-	const noun = $derived(
-		{ orgs: ['organization', 'organizations'], users: ['user', 'users'], cards: ['card', 'cards'], grants: ['card grant', 'card grants'] }[
-			result.mode
-		]
-	);
+	const NOUNS = {
+		orgs: ['organization', 'organizations'],
+		users: ['user', 'users'],
+		cards: ['card', 'cards'],
+		grants: ['card grant', 'card grants'],
+		records: ['record', 'records'],
+		activity: ['event', 'events']
+	};
+	const noun = $derived(NOUNS[result.mode]);
 </script>
 
 <form method="GET" action="/" class="searchbar">
@@ -34,7 +40,13 @@
 
 <p class="summary"><strong>{count(result.total)}</strong> {result.total === 1 ? noun[0] : noun[1]}</p>
 
-{#if result.rows.length}
+{#if result.rows.length && result.mode === 'records'}
+	<RecordTable rows={result.rows} showOrg />
+{:else if result.rows.length && result.mode === 'activity'}
+	<FeedTable rows={result.rows} />
+{/if}
+
+{#if result.rows.length && result.mode !== 'records' && result.mode !== 'activity'}
 	<div class="scroll">
 	<table>
 		{#if result.mode === 'orgs'}
@@ -85,7 +97,7 @@
 					</tr>
 				{/each}
 			</tbody>
-		{:else}
+		{:else if result.mode === 'grants'}
 			<thead><tr><th>Grant</th><th>Organization</th><th>Created</th><th class="num">Amount</th><th class="num">Left</th></tr></thead>
 			<tbody>
 				{#each result.rows as g (g.id)}
@@ -104,7 +116,9 @@
 		{/if}
 	</table>
 	</div>
+{/if}
 
+{#if result.rows.length}
 	{#if result.pages > 1}
 		<Pager page={result.page} pages={result.pages} href={(page) => modeHref(result.mode, result.q, page)} />
 	{/if}

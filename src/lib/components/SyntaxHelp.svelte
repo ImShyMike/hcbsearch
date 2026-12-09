@@ -10,14 +10,18 @@
 		orgs: ['robotics', 'Name or description'],
 		users: ['sam', 'Name'],
 		cards: ['jane', 'Card name or owner'],
-		grants: ['stickers', 'Recipient or purpose']
+		grants: ['stickers', 'Recipient or purpose'],
+		records: ['acme', 'Who it was for, its purpose, or the organization'],
+		activity: ['acme', 'Person or organization name']
 	};
 	const REPEAT: Record<SearchMode, string> = {
 		transactions: 'org:, user:, type:, to:, from:, memo:, merchant:, sponsor:, tag: or category:',
 		orgs: 'category:, country: or continent:',
 		users: 'org:',
 		cards: 'status: or type:',
-		grants: 'status:'
+		grants: 'status:',
+		records: 'org:, user:, type: or status:',
+		activity: 'org:, user: or kind:'
 	};
 </script>
 
