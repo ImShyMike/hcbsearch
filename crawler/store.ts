@@ -888,6 +888,8 @@ export async function linkGrantCards() {
 		update card_grant_items i set txn_id = null
 		from transactions t
 		where t.id = i.txn_id and t.card_grant_id is distinct from i.grant_id
+			-- The grant's own funding rows sit on the org's ledger, not on the grant (see linkGrantLedger).
+			and i.kind is distinct from 'Card grant'
 	`;
 	const swipes = await sql`
 		update transactions t set card_grant_id = g.id
