@@ -101,6 +101,7 @@
 		<div class="end">
 			<a href="/mcp">MCP</a>
 			<a href="/status">Status</a>
+			<a href="https://github.com/ImShyMike/hcbsearch" rel="noopener" target="_blank">GitHub<ExternalLink class="after" size={13} /></a>
 		</div>
 	</div>
 </footer>
