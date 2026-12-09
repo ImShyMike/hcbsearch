@@ -11,7 +11,7 @@
 	import { typeIcon } from '#lib/icons.ts';
 	import type { SearchResult } from '#lib/server/search.ts';
 	import { addFilter, dateSpanDays, filterTokens, tokenize, withoutToken, type FilterKey } from '#lib/search/query.ts';
-	import { count, date, money, signedMoney, txnClass, typeLabel } from '#lib/format.ts';
+	import { count, date, money, signedMoney, statusTone, txnClass, typeLabel } from '#lib/format.ts';
 	import SyntaxHelp from './SyntaxHelp.svelte';
 	import SearchSuggest from './SearchSuggest.svelte';
 	import LocalTime from './LocalTime.svelte';
@@ -87,6 +87,7 @@
 		[
 			{ title: 'Organization', key: 'org' as FilterKey, items: result.facets.org, show: !hide.includes('org') },
 			{ title: 'Type', key: 'type' as FilterKey, items: result.facets.type, show: true },
+			{ title: 'Status', key: 'status' as FilterKey, items: result.facets.status, show: result.facets.status.length > 1 },
 			{ title: 'User', key: 'user' as FilterKey, items: result.facets.user, show: !hide.includes('user') },
 			// Not worth picking from inside a single week or month.
 			{ title: 'Month', key: 'on' as FilterKey, items: result.facets.month, show: result.facets.month.length > 1 && (dateSpanDays(p.q) ?? Infinity) > 31 }
@@ -160,6 +161,8 @@
 									{#if g.key === 'type'}
 										{@const I = typeIcon(f.value)}
 										<span class="label"><I />{typeLabel(f.value)}</span>
+									{:else if g.key === 'status'}
+										<span class="label">{f.value.replace(/_/g, ' ')}</span>
 									{:else}
 										<span class="label">{f.label || f.value}</span>
 									{/if}
@@ -203,7 +206,7 @@
 								<td class="memo">
 									<I /><a href="/txn/{r.id}">{r.memo || '(no memo)'}</a>
 									<div class="meta">
-										{r.deleted ? 'removed from HCB, ' : ''}{r.feed ? 'from the activity feed, ' : ''}{r.canceled ? 'canceled grant, ' : ''}{typeLabel(r.type)}{#if r.recurring}, monthly{/if}{#if r.pending}, pending{/if}{#if r.beneficiary}, to {r.beneficiary}{/if}{#if r.donor}, from {r.donor}{/if}{#if r.tags.length}, tagged {r.tags.join(', ')}{/if}{#if r.category_slug && r.category_label}, <a href={filterHref('category', r.category_slug)}>{r.category_label}</a>{/if}{#if r.receipt_count}, {r.receipt_count} {r.receipt_count === 1 ? 'receipt' : 'receipts'}{:else if r.receipts_missing}, missing receipt{/if}{#if r.comment_count}, {r.comment_count} {r.comment_count === 1 ? 'comment' : 'comments'}{/if}
+										{r.deleted ? 'removed from HCB, ' : ''}{r.feed ? 'from the activity feed, ' : ''}{r.canceled ? 'canceled grant, ' : ''}{typeLabel(r.type)}{#if r.recurring}, monthly{/if}{#if r.pending}, pending{/if}{#if r.status && statusTone(r.status) && !(r.pending && r.status === 'pending')}, <a href={filterHref('status', r.status)}>{r.status.replace(/_/g, ' ')}</a>{/if}{#if r.beneficiary}, to {r.beneficiary}{/if}{#if r.donor}, from {r.donor}{/if}{#if r.tags.length}, tagged {r.tags.join(', ')}{/if}{#if r.category_slug && r.category_label}, <a href={filterHref('category', r.category_slug)}>{r.category_label}</a>{/if}{#if r.receipt_count}, {r.receipt_count} {r.receipt_count === 1 ? 'receipt' : 'receipts'}{:else if r.receipts_missing}, missing receipt{/if}{#if r.comment_count}, {r.comment_count} {r.comment_count === 1 ? 'comment' : 'comments'}{/if}
 									</div>
 								</td>
 								{#if !hide.includes('user')}

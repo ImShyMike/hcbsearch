@@ -17,12 +17,13 @@ Filters (key:value, quote values with spaces, put - in front to leave matches ou
 - merchant:jlcpcb (card transactions at a merchant, any spelling), sponsor:"jane street" (paid invoices from a sponsor)
 - to:airtable (recipient), from:acme (donor, sponsor or sending org)
 - type:card_charge, transfer, donation, invoice, ach_transfer, check, wire_transfer, wise_transfer, paypal_transfer, card_grant, reimbursed_expense, hcb_fee, bank_account...
+- status:returned (or failed, refunded, reversed, voided, pending, in_transit, submitted...): HCB's status for transfers, checks, check deposits, donations, invoices and fees
 - amount:50, amount:>50, amount:<10, amount:10..100 (dollars, sign ignored)
 - after:2026-11-01, before:2026, on:2026-11 (inclusive; a year, month or day)
 - is:pending, is:settled, is:income, is:expense, is:anonymous, is:recurring (monthly donations), is:missing-receipt, is:canceled (canceled card grants), is:feed (spending seen only in the activity feed, mostly card grant spending), is:deleted (rows HCB removed, hidden otherwise), is:never-settled (card transactions still pending a month later that never reached a ledger or card grant, mostly declined; hidden otherwise), is:private (transfers with organizations that have transparency mode off)
 - has:receipt, has:comments, has:tag, tag:food, category:shipping-postage (list_tags gives the ones in use)
 - grant:<card grant ID>, grant-status:active (or invited, returned, expired, converted, frozen, fraudulent), card:crd_...
-Repeating org, user, type, to, from, memo, merchant, sponsor, tag or category matches any of the values; everything else must all match.
+Repeating org, user, type, status, to, from, memo, merchant, sponsor, tag or category matches any of the values; everything else must all match.
 Example: org:hq type:card_charge amount:>100 after:2026-01 -merchant:amazon`;
 
 export function txnRow(k: Kit, r: ResultRow) {
@@ -32,6 +33,7 @@ export function txnRow(k: Kit, r: ResultRow) {
 		amount_usd: usd(r.amount_cents),
 		memo: r.memo,
 		type: r.type,
+		status: r.status,
 		org: r.org_slug,
 		person: r.user_name,
 		user_id: r.user_id,

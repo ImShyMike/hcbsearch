@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { addFilter, dateSpanDays, filterTokens, isPlainText, modeFilters, parseAmount, parseBalance, parseCount, parseDateRange, parseQuery, tokenize, withoutToken } from './query';
+import { addFilter, dateSpanDays, filterTokens, isPlainText, modeFilters, parseAmount, parseBalance, parseCount, parseDateRange, parseQuery, statusKey, tokenize, withoutToken } from './query';
 
 describe('tokenize', () => {
 	test('keeps quoted runs together', () => {
@@ -50,6 +50,12 @@ describe('parseQuery', () => {
 	test('card takes a card id', () => {
 		expect(parseQuery('card:crd_0Xh1rE').filters).toEqual([{ key: 'card', value: 'crd_0Xh1rE', neg: false }]);
 	});
+	test('status takes any word', () => {
+		expect(parseQuery('status:"in transit"').filters).toEqual([{ key: 'status', value: 'in transit', neg: false }]);
+		expect(parseQuery('status:>5').errors).toHaveLength(1);
+		expect(statusKey(' In-Transit')).toBe('in_transit');
+	});
+
 	test('grant-status takes a status', () => {
 		expect(parseQuery('-grant-status:Active').filters).toEqual([{ key: 'grant-status', value: 'Active', neg: true }]);
 		expect(parseQuery('grant-status:pending').errors).toHaveLength(1);
@@ -164,7 +170,7 @@ describe('modeFilters', () => {
 		// Transactions take it too: transfers with private organizations.
 		expect(parseQuery('is:private').errors).toEqual([]);
 		expect(modeFilters('orgs', 'status:active org:hq').errors).toEqual([
-			'status: only works when searching cards or card grants',
+			'status: only works when searching transactions, cards or card grants',
 			'org: only works when searching transactions or users'
 		]);
 		expect(modeFilters('cards', 'status:frozen type:virtual').errors).toEqual([]);

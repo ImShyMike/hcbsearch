@@ -100,7 +100,7 @@
 	</dd>
 
 	{#if t.user_id}
-		<dt>User</dt>
+		<dt>{t.type === 'check_deposit' ? 'Deposited by' : 'User'}</dt>
 		<dd><a href="/user/{t.user_id}">{t.user_name ?? t.user_id}</a></dd>
 	{/if}
 

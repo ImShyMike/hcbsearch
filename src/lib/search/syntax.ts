@@ -37,6 +37,9 @@ export const TXN_TYPES = [
 	'bank_account_transaction'
 ];
 
+// The ones worth searching for; any other status HCB sends works too.
+const TXN_STATUSES = ['pending', 'in_transit', 'submitted', 'failed', 'returned', 'refunded', 'reversed', 'voided'];
+
 const IS_HINTS: Record<string, string> = {
 	pending: "Hasn't settled yet",
 	settled: 'Settled',
@@ -103,6 +106,12 @@ export const FILTERS: Record<SearchMode, FilterSpec[]> = {
 			example: 'type:donation',
 			hint: 'card_charge, transfer, donation, invoice, ach_transfer, card_grant and more',
 			values: plain(TXN_TYPES)
+		},
+		{
+			key: 'status',
+			example: 'status:returned',
+			hint: "HCB's status for the transfer, deposit or donation, like failed, returned or refunded",
+			values: plain(TXN_STATUSES)
 		},
 		{ key: 'amount', example: 'amount:>50', hint: 'Dollars, ignoring sign: 50, >50, <50 or 10..100', examples: ['>50', '<10', '10..100'] },
 		{ key: 'after', example: 'after:2026-11-01', hint: 'On or after a day, month or year', examples: ['2026-11-01', '2026-11', '2026'] },

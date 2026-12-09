@@ -1,6 +1,6 @@
 import type { Fragment } from 'postgres';
 import { sql } from './db';
-import { parseAmount, parseDateRange, parseQuery, type Filter, type FilterKey, type ParsedQuery } from '../search/query';
+import { parseAmount, parseDateRange, parseQuery, statusKey, type Filter, type FilterKey, type ParsedQuery } from '../search/query';
 import { merchantKey } from '../merchant-name';
 
 export const PAGE_SIZE = 50;
@@ -20,7 +20,7 @@ export const isSortKey = (s: string | null): s is SortKey => s !== null && s in 
 // HCB marks monthly donations on its donation records, not on the transaction.
 export const RECURRING = sql`exists (select 1 from objects d where d.txn_id = t.id and d.kind = 'donation' and (d.raw->>'recurring')::boolean)`;
 
-const OR_KEYS: FilterKey[] = ['org', 'user', 'type', 'to', 'from', 'tag', 'category', 'grant', 'grant-status', 'card', 'memo', 'merchant', 'sponsor'];
+const OR_KEYS: FilterKey[] = ['org', 'user', 'type', 'status', 'to', 'from', 'tag', 'category', 'grant', 'grant-status', 'card', 'memo', 'merchant', 'sponsor'];
 
 /** A card grant's swipes plus the ledger rows that funded it and returned the rest. */
 export const grantScope = (id: string) =>
@@ -57,6 +57,8 @@ function filterCondition(f: Filter): Fragment {
 			return ['unknown', 'none', 'other'].includes(v.toLowerCase())
 				? sql`t.type is null`
 				: sql`t.type = ${v.toLowerCase()}`;
+		case 'status':
+			return sql`t.status = ${statusKey(v)}`;
 		case 'tag':
 			return sql`exists (select 1 from unnest(t.tags) tag where tag ilike ${like(v)})`;
 		case 'category':
@@ -191,6 +193,7 @@ export interface ResultRow {
 	amount_cents: number;
 	memo: string | null;
 	type: string | null;
+	status: string | null;
 	pending: boolean;
 	user_id: string | null;
 	user_name: string | null;
@@ -250,10 +253,12 @@ export async function search(params: SearchParams, scope: Fragment[] = []) {
 	const where = buildWhere(parsed, scope);
 	const from = sql`transactions t join orgs o on o.id = t.org_id`;
 	const order = orderBy(params);
+	// Statuses differ per type, so they're only worth listing once the search picks a type.
+	const typed = parsed.filters.some((f) => f.key === 'type' && !f.neg);
 
-	const [rows, [totals], byOrg, byType, byUser, byMonth] = await Promise.all([
+	const [rows, [totals], byOrg, byType, byUser, byMonth, byStatus] = await Promise.all([
 		sql<ResultRow[]>`
-			select t.id, t.date::text, t.amount_cents::float8 as amount_cents, t.memo, t.type, t.pending, t.user_id, t.user_name,
+			select t.id, t.date::text, t.amount_cents::float8 as amount_cents, t.memo, t.type, t.status, t.pending, t.user_id, t.user_name,
 				(select u.photo from users u where u.id = t.user_id) as user_photo,
 				t.beneficiary, t.donor, t.tags, t.category_slug, t.category_label, t.receipt_count, t.receipts_missing, t.comment_count,
 				t.deleted_at is not null as deleted, t.source = 'feed' as feed,
@@ -294,7 +299,14 @@ export async function search(params: SearchParams, scope: Fragment[] = []) {
 				count(*)::int as count, sum(t.amount_cents)::float8 as cents
 			from ${from} where ${where} and t.date is not null
 			group by 1, 2 order by 1 desc limit 12
-		`
+		`,
+		typed
+			? sql<Facet[]>`
+				select t.status as value, t.status as label, count(*)::int as count, sum(t.amount_cents)::float8 as cents
+				from ${from} where ${where} and t.status is not null
+				group by 1, 2 order by count(*) desc limit 12
+			`
+			: []
 	]);
 
 	return {
@@ -303,7 +315,7 @@ export async function search(params: SearchParams, scope: Fragment[] = []) {
 		rows: [...rows],
 		totals,
 		pages: Math.max(1, Math.ceil(totals.count / size)),
-		facets: { org: [...byOrg], type: [...byType], user: [...byUser], month: [...byMonth] }
+		facets: { org: [...byOrg], type: [...byType], status: [...byStatus], user: [...byUser], month: [...byMonth] }
 	};
 }
 

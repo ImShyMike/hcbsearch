@@ -12,6 +12,7 @@ export const FILTER_KEYS = [
 	'from',
 	'org',
 	'type',
+	'status',
 	'amount',
 	'is',
 	'has',
@@ -71,6 +72,9 @@ export function tokenize(input: string): string[] {
 
 const unquote = (s: string) => s.replace(/"/g, '').trim();
 
+/** HCB writes statuses as in_transit; status:in-transit and status:"in transit" match too. */
+export const statusKey = (s: string) => s.trim().toLowerCase().replace(/[\s-]+/g, '_');
+
 export function parseQuery(input: string): ParsedQuery {
 	const out: ParsedQuery = { terms: [], filters: [], errors: [] };
 	for (let token of tokenize(input)) {
@@ -122,6 +126,8 @@ function validate(key: FilterKey, value: string): string | null {
 			return `is: takes ${IS_VALUES.join(', ')}`;
 		case 'grant-status':
 			return GRANT_STATUSES.includes(value.toLowerCase()) ? null : `grant-status: takes ${GRANT_STATUSES.join(', ')}`;
+		case 'status':
+			return /^[a-z][a-z _-]*$/i.test(value) ? null : `status:${value} isn't a status (try status:returned)`;
 		case 'has':
 			return HAS_VALUES.includes(value.toLowerCase()) ? null : 'has: takes receipt, comments or tag';
 		default:
