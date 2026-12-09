@@ -18,7 +18,8 @@ function version() {
 export default defineConfig({
 	plugins: [
 		sveltekit({
-			adapter: adapter(),
+			// `bun run start` builds each version into its own folder, so a running server's files never change.
+			adapter: adapter({ out: process.env.BUILD_OUT ?? 'build' }),
 			version: { name: version() },
 			// Everything a page loads comes from this site. SvelteKit adds a nonce for its own inline
 			// scripts, and app.html's script uses %sveltekit.nonce%. Styles stay 'unsafe-inline' since a

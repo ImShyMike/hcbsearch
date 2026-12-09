@@ -14,7 +14,7 @@
     "test": "bun test",
     "migrate": "bun crawler/migrate.ts",
     "crawl": "bun crawler/cli.ts",
-    "start": "vite build && bun scripts/start.ts",
+    "start": "bun scripts/start.ts build",
     "serve": "bun scripts/start.ts",
     "worker": "bun crawler/worker.ts"
   },
