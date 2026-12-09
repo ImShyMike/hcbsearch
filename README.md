@@ -132,6 +132,7 @@ bun run crawl link                 # pair transfers
 
 |Variable|Default|What?|
 |-|-|-|
+|`ORIGIN`|[http://localhost:5199](http://localhost:5199)|The address people reach the site at|
 |`DATABASE_URL`|hcbsearch|Postgres database url|
 |`HCB_MAX_REQUESTS`|850|Max requests to HCB per 5 minutes (HCB's max: 1,000)|
 |`HCB_CONCURRENCY`|8|Max in-flight requests|
