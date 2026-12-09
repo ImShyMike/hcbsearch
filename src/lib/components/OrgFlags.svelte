@@ -33,8 +33,9 @@
 		cursor: default;
 	}
 	.flag :global(svg) {
-		width: 0.95em;
-		height: 0.95em;
+		width: 1.05em;
+		height: 1.05em;
+		stroke-width: 2.5;
 	}
 	.flag:hover {
 		color: var(--text);
