@@ -213,6 +213,10 @@
 		align-items: center;
 		justify-content: center;
 	}
+	/* The slot already spaces it from the name. */
+	.face :global(.avatar) {
+		margin-right: 0;
+	}
 	.label {
 		flex: 1;
 		min-width: 0;

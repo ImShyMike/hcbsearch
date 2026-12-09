@@ -2,7 +2,8 @@
 	// Organizations linked by the people on both their teams, and where one person's money went.
 	import { goto } from '$app/navigation';
 	import Avatar from '#lib/components/Avatar.svelte';
-	import ChartTabs from '#lib/components/ChartTabs.svelte';
+	import ChartTabs, { pageLook } from '#lib/components/ChartTabs.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Meta from '#lib/components/Meta.svelte';
 	import PeopleFind from '#lib/components/PeopleFind.svelte';
 	import PersonFlow from '#lib/components/PersonFlow.svelte';
@@ -114,6 +115,8 @@
 	let allTeams = $state(false);
 	/** The money flow chart, over the network. */
 	let flowOpen = $state(false);
+	let flowW = $state(0);
+	let flowH = $state(0);
 	const moved = $derived(person ? person.money.moves.reduce((n, m) => n + m.amount, 0) : 0);
 	const movedFrom = $derived(person ? new Set(person.money.moves.map((m) => m.org_id)).size : 0);
 	let ready = false;
@@ -160,8 +163,9 @@
 		);
 	});
 
-	const goPerson = (id: string) => goto(`/charts/people?u=${encodeURIComponent(id)}`, { reset: false });
-	const leavePerson = () => goto('/charts/people', { reset: false });
+	const look = () => (pageLook() ? 'look=page' : '');
+	const goPerson = (id: string) => goto(`/charts/people?${[`u=${encodeURIComponent(id)}`, look()].filter(Boolean).join('&')}`, { reset: false });
+	const leavePerson = () => goto(`/charts/people${look() ? `?${look()}` : ''}`, { reset: false });
 
 	const flags = $derived.by(() => {
 		if (!person) return [];
@@ -434,10 +438,22 @@
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && flowOpen && (flowOpen = false)} />
 
+{#if pageLook()}
+	<PageHeader
+		title="People across orgs"
+		figures={[
+			{ label: 'Orgs linked', value: count(shown.orgs) },
+			{ label: 'People on more than one team', value: count(shown.people) },
+			{ label: 'Links', value: count(shown.links) }
+		]}
+	>
+		<p class="lede">Orgs linked by the people on both their teams. Find a person to see their orgs and where their money went.</p>
+	</PageHeader>
+{/if}
 <ChartTabs />
-<div class="layout">
+<div class="layout" class:page={pageLook()}>
 	<aside>
-		<h1>People across orgs</h1>
+		{#if !pageLook()}<h1>People across orgs</h1>{/if}
 		<PeopleFind orgs={ranked} logos={faces.orgs} onneed={(slugs) => need([], slugs)} onorg={(i) => choose(all[i], true)} onperson={goPerson} />
 
 		{#if person}
@@ -513,10 +529,12 @@
 				<p class="muted">Click a person to see where their money went.</p>
 				<button type="button" class="clear" onclick={() => choose(null)}>Clear</button>
 			{:else}
+				{#if !pageLook()}
 				<p class="muted">
 					{count(shown.orgs)} orgs linked by {count(shown.people)} people who are on more than one of their teams. Bigger dots have more of these
 					people. Find a person to see their orgs and where their money went.
 				</p>
+				{/if}
 				<h2>Most people shared</h2>
 				<ol class="list">
 					{#each biggest as n (n.i)}
@@ -581,7 +599,10 @@
 					</div>
 					<button type="button" class="tool" onclick={() => (flowOpen = false)}>Close</button>
 				</div>
-				<PersonFlow moves={person.money.moves} bind:org={flowOrg} width={900} height={600} />
+				<!-- Drawn at the space's own size, so it fills the panel at one pixel per unit. -->
+				<div class="flow-body" bind:clientWidth={flowW} bind:clientHeight={flowH}>
+					{#if flowW}<PersonFlow moves={person.money.moves} bind:org={flowOrg} width={Math.max(640, flowW - 8)} height={Math.max(420, flowH - 8)} />{/if}
+				</div>
 			</div>
 		{/if}
 	</div>
@@ -594,6 +615,15 @@
 		gap: 1rem;
 		height: calc(100dvh - 11rem);
 		min-height: 480px;
+	}
+	/* Like the site's other pages: the page scrolls, and the chart is one block of it. */
+	.layout.page {
+		height: 680px;
+		margin-top: 1rem;
+	}
+	.lede {
+		color: var(--muted);
+		margin: 0.6rem 0 0;
 	}
 	aside {
 		overflow-y: auto;
@@ -705,6 +735,10 @@
 		align-items: center;
 		justify-content: center;
 	}
+	/* The slot already spaces it from the name. */
+	.face :global(.avatar) {
+		margin-right: 0;
+	}
 	.face.big {
 		width: 26px;
 		height: 26px;
@@ -776,9 +810,15 @@
 	.flow {
 		position: absolute;
 		inset: 0;
-		overflow: auto;
+		display: flex;
+		flex-direction: column;
 		background: var(--bg);
 		padding: 0.9rem 1rem 1rem;
+	}
+	.flow-body {
+		flex: 1;
+		min-height: 0;
+		overflow: auto;
 	}
 	.flow-head {
 		display: flex;
