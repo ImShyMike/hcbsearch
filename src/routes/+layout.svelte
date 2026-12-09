@@ -92,7 +92,10 @@
 {#if data.stale.length}
 	<p class="stale"><TriangleAlert />{data.stale.join(' and ')} may be out of date. <a href="/status">Status</a></p>
 {/if}
-<main id="content" class:wide={page.url.pathname === '/transfers' || page.url.pathname.startsWith('/charts/')}>
+<main
+	id="content"
+	class:wide={(page.url.pathname === '/transfers' || page.url.pathname.startsWith('/charts/')) && page.url.searchParams.get('look') !== 'page'}
+>
 	{@render children()}
 </main>
 <footer class="site">

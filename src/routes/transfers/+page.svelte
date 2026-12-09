@@ -1,5 +1,6 @@
 <script lang="ts">
-	import ChartTabs from '#lib/components/ChartTabs.svelte';
+	import ChartTabs, { pageLook } from '#lib/components/ChartTabs.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Meta from '#lib/components/Meta.svelte';
 	import { onMount, untrack } from 'svelte';
 	import {
@@ -297,14 +298,28 @@
 
 <Meta title="Transfers between orgs" description="Money that moved between organizations on HCB." />
 
+{#if pageLook()}
+	<PageHeader
+		title="Transfers between orgs"
+		figures={[
+			{ label: 'Moved between orgs', value: money(nodes.reduce((n, x) => n + x.total, 0) / 2) },
+			{ label: 'Orgs', value: count(nodes.length) },
+			{ label: 'Transfers', value: count(transfers) }
+		]}
+	>
+		<p class="lede">Orgs that sent or got money from another org. Bigger dots are orgs that moved more money.</p>
+	</PageHeader>
+{/if}
 <ChartTabs />
-<div class="layout">
+<div class="layout" class:page={pageLook()}>
 	<aside>
-		<h1>Transfers between orgs</h1>
-		<p class="muted">
-			{count(nodes.length)} orgs that sent or got money from another org, over {count(transfers)} transfers. Bigger dots are orgs that
-			moved more money.
-		</p>
+		{#if !pageLook()}
+			<h1>Transfers between orgs</h1>
+			<p class="muted">
+				{count(nodes.length)} orgs that sent or got money from another org, over {count(transfers)} transfers. Bigger dots are orgs that
+				moved more money.
+			</p>
+		{/if}
 		<form onsubmit={onSearch}>
 			<input list="orgs" bind:value={query} placeholder="Find an org" aria-label="Find an org" />
 			<datalist id="orgs">
@@ -385,6 +400,15 @@
 		gap: 1rem;
 		height: calc(100dvh - 11rem);
 		min-height: 480px;
+	}
+	/* Like the site's other pages: the page scrolls, and the chart is one block of it. */
+	.layout.page {
+		height: 640px;
+		margin-top: 1rem;
+	}
+	.lede {
+		color: var(--muted);
+		margin: 0.6rem 0 0;
 	}
 	aside {
 		overflow-y: auto;

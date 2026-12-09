@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Card grant money: which orgs gave it, what happened to it, and where the spent part went.
-	import ChartTabs from '#lib/components/ChartTabs.svelte';
+	import ChartTabs, { pageLook } from '#lib/components/ChartTabs.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Meta from '#lib/components/Meta.svelte';
 	import Sankey, { type SankeyLink, type SankeyNode } from '#lib/components/Sankey.svelte';
 	import { count, merchantHref, money } from '#lib/format.ts';
@@ -56,14 +57,26 @@
 
 <Meta title="Where card grant money ends up" description="Card grant money on HCB: who gave it, what happened to it, and the shops it was spent at." />
 
+{#if pageLook()}
+	<PageHeader
+		title="Where card grant money ends up"
+		figures={[
+			{ label: `Given over ${count(data.orgs.reduce((n, o) => n + o.grants, 0))} card grants`, value: money(chart.total) },
+			{ label: 'Spent', value: money(data.orgs.reduce((n, o) => n + o.spent, 0)) },
+			{ label: 'Came back', value: money(data.orgs.reduce((n, o) => n + o.back, 0)), income: true },
+			{ label: 'Still on cards', value: money(data.orgs.reduce((n, o) => n + o.left, 0)) }
+		]}
+	/>
+{/if}
 <ChartTabs />
-<h1>Where card grant money ends up</h1>
-<p class="muted lede">
+{#if !pageLook()}<h1>Where card grant money ends up</h1>{/if}
+<p class="muted lede" class:page={pageLook()}>
 	{#if only}
 		{only.name} gave {money(only.given)} over {count(only.grants)} card grants.
 		<button type="button" class="link" onclick={() => (only = null)}>Show every org</button>
 	{:else}
-		{money(chart.total)} given out over {count(data.orgs.reduce((n, o) => n + o.grants, 0))} card grants. Click an org to see only its money.
+		{#if !pageLook()}{money(chart.total)} given out over {count(data.orgs.reduce((n, o) => n + o.grants, 0))} card grants.{/if} Click an org to see only
+		its money.
 	{/if}
 </p>
 
@@ -74,8 +87,7 @@
 	the cards. Shops come from each grant's spending list; an org's share at each shop is scaled to what its grants spent.
 </p>
 
-<details>
-	<summary>As a table</summary>
+{#snippet orgTable()}
 	<table>
 		<thead><tr><th>Org</th><th class="num">Grants</th><th class="num">Given</th><th class="num">Spent</th><th class="num">Came back</th><th class="num">Still on cards</th></tr></thead>
 		<tbody>
@@ -91,7 +103,36 @@
 			{/each}
 		</tbody>
 	</table>
-</details>
+{/snippet}
+
+{#if pageLook()}
+	<div class="tables">
+		<section>
+			<h2>Orgs that gave the most</h2>
+			{@render orgTable()}
+		</section>
+		<section>
+			<h2>Shops it was spent at</h2>
+			<table>
+				<thead><tr><th>Shop</th><th class="num">Transactions</th><th class="num">Spent</th></tr></thead>
+				<tbody>
+					{#each data.merchants as m, i (i)}
+						<tr>
+							<td><a href={merchantHref(m.name)}>{m.name}</a></td>
+							<td class="num">{count(m.swipes)}</td>
+							<td class="num">{money(m.spent)}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</section>
+	</div>
+{:else}
+	<details>
+		<summary>As a table</summary>
+		{@render orgTable()}
+	</details>
+{/if}
 
 <style>
 	h1 {
@@ -138,6 +179,27 @@
 	}
 	details {
 		margin-top: 1rem;
+	}
+	.lede.page {
+		margin-top: 1rem;
+	}
+	.tables {
+		display: grid;
+		grid-template-columns: 3fr 2fr;
+		gap: 2rem;
+		margin-top: 2rem;
+	}
+	.tables h2 {
+		font-size: 1.2rem;
+		margin: 0 0 0.6rem;
+	}
+	.tables table {
+		width: 100%;
+	}
+	@media (max-width: 860px) {
+		.tables {
+			grid-template-columns: 1fr;
+		}
 	}
 	.num {
 		text-align: right;
