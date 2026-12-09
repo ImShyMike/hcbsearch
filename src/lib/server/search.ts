@@ -150,7 +150,8 @@ export function buildWhere(q: ParsedQuery, scope: Fragment[] = []): Fragment {
 
 	for (const term of q.terms) {
 		const p = like(term.text);
-		const cond = sql`(t.search_text ilike ${p} or o.name ilike ${p})`;
+		// The org half as a list of ids, so both halves can use an index: "o.name ilike" there reads every transaction.
+		const cond = sql`(t.search_text ilike ${p} or t.org_id = any(array(select x.id from orgs x where x.name ilike ${p})))`;
 		parts.push(term.neg ? sql`not ${cond}` : cond);
 	}
 
