@@ -49,6 +49,24 @@
 	} = $props();
 
 	const NODE = 12;
+	/** The least room between two names in a column, so small rows keep a readable label. */
+	const ROW = 16;
+
+	/** Where each node of a column starts at a given scale, and where the column ends. */
+	function stack(list: SankeyNode[], scale: number, gap: number) {
+		const ys: number[] = [];
+		let y = 0;
+		let mid = -Infinity;
+		for (const n of list) {
+			const h = Math.max(1, n.value * scale);
+			// Far enough below the last one, and its middle far enough below the last middle.
+			y = Math.max(y, mid + ROW - h / 2);
+			ys.push(y);
+			mid = y + h / 2;
+			y += h + gap;
+		}
+		return { ys, end: y - gap };
+	}
 
 	interface Placed extends SankeyNode {
 		col: number;
@@ -70,16 +88,23 @@
 		const xs = columns.map((_, i) => (columns.length === 1 ? left : left + ((width - right - NODE - left) * i) / (columns.length - 1)));
 		// More room between nodes the more columns' names have to fit beside them.
 		const gaps = columns.map((list) => Math.min(16, Math.max(4, (height * 0.25) / Math.max(1, list.length))));
-		const scale = Math.min(...columns.map((list, i) => (height - gaps[i] * (list.length - 1)) / Math.max(1, list.reduce((n, x) => n + x.value, 0))));
+		// The biggest scale at which every column fits, found by halving (the row minimum makes it no simple sum).
+		const fits = (s: number) => columns.every((list, i) => stack(list, s, gaps[i]).end <= height);
+		let [lo, hi] = [0, Math.min(...columns.map((list) => height / Math.max(1, list.reduce((n, x) => n + x.value, 0))))];
+		for (let i = 0; i < 40; i++) {
+			const mid = (lo + hi) / 2;
+			if (fits(mid)) lo = mid;
+			else hi = mid;
+		}
+		const scale = lo;
 		const byId = new Map<string, Placed>();
 		columns.forEach((list, c) => {
-			const total = list.reduce((n, x) => n + Math.max(1, x.value * scale), 0) + gaps[c] * (list.length - 1);
-			let y = (height - total) / 2;
-			for (const n of list) {
-				const h = Math.max(1, n.value * scale);
-				byId.set(n.id, { ...n, col: c, x: xs[c], y, h, out: y, in: y });
-				y += h + gaps[c];
-			}
+			const { ys, end } = stack(list, scale, gaps[c]);
+			const top = (height - end) / 2;
+			list.forEach((n, i) => {
+				const y = top + ys[i];
+				byId.set(n.id, { ...n, col: c, x: xs[c], y, h: Math.max(1, n.value * scale), out: y, in: y });
+			});
 		});
 		const bands: Band[] = [];
 		for (const l of links) {
@@ -197,22 +222,19 @@
 				onpointerleave={hide}
 				onclick={() => n.pick && onpick?.(n.id)}
 			/>
-			{#if n.h >= 9 || n.col !== 0}
-				{@const after = n.col !== 0}
-				<text
-					x={after ? n.x + NODE + 6 : n.x - 6}
-					y={n.y + n.h / 2}
-					text-anchor={after ? 'start' : 'end'}
-					class:strong={n.strong}
-					class:off={off(n)}
-					role="presentation"
-					onpointermove={(e) => show(e, tipText, n)}
-					onpointerleave={hide}
-				>
-					{#if n.href}<a href={n.href}>{n.label}</a>{:else}{n.label}{/if}
-					<tspan class="v">{shortMoney(n.value)}</tspan>
-				</text>
-			{/if}
+			<text
+				x={n.col !== 0 ? n.x + NODE + 6 : n.x - 6}
+				y={n.y + n.h / 2}
+				text-anchor={n.col !== 0 ? 'start' : 'end'}
+				class:strong={n.strong}
+				class:off={off(n)}
+				role="presentation"
+				onpointermove={(e) => show(e, tipText, n)}
+				onpointerleave={hide}
+			>
+				{#if n.href}<a href={n.href}>{n.label}</a>{:else}{n.label}{/if}
+				<tspan class="v">{shortMoney(n.value)}</tspan>
+			</text>
 		{/each}
 	</svg>
 	{#if tip}<p class="tip" style={tip.style}>{tip.text}</p>{/if}

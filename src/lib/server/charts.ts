@@ -66,7 +66,7 @@ export interface GrantOrg {
  * cards), and where the spent part went. Merchants come from the grants' itemized spending, scaled to
  * each org's spending so the flows add up (itemized rows and balances disagree by about a percent).
  */
-export const grantMoney = every(10 * 60_000, async (topOrgs = 14, topMerchants = 16) => {
+export const grantMoney = every(10 * 60_000, async (topOrgs = 30, topMerchants = 30) => {
 	const [orgs, merchants, pairs] = await Promise.all([
 		sql<{ id: string; slug: string | null; name: string | null; grants: number; given: number; back: number; left: number }[]>`
 			with back as (

@@ -8,10 +8,12 @@
 	import Sankey, { type SankeyLink, type SankeyNode } from '#lib/components/Sankey.svelte';
 	import { count, merchantHref, money } from '#lib/format.ts';
 	import type { GrantOrg } from '#lib/server/charts.ts';
+	import { untrack } from 'svelte';
 
 	let { data } = $props();
 
-	let only = $state<GrantOrg | null>(null);
+	/** The org picked to see only its money, by slug. */
+	let only = $state<string | null>(null);
 	/** The chart over the whole screen. */
 	let big = $state(false);
 	let areaW = $state(0);
@@ -22,7 +24,36 @@
 			document.documentElement.style.overflow = '';
 		};
 	});
-	const shown = $derived(only ? [only] : data.orgs);
+	// The server sends the most orgs and shops the expanded chart shows; the normal one folds the rest away.
+	const nOrgs = $derived(big ? 30 : 14);
+	const nShops = $derived(big ? 30 : 16);
+	const foldAt = (at: number[], n: number) => [...at.slice(0, n), at.slice(n).reduce((a, b) => a + b, 0)];
+	function fold(orgs: GrantOrg[], n: number, shops: number): GrantOrg[] {
+		const keep = orgs.slice(0, n).map((o) => ({ ...o, at: foldAt(o.at, shops) }));
+		const tail = orgs.slice(n);
+		if (!tail.length) return keep;
+		const add = (f: (o: GrantOrg) => number) => tail.reduce((s, o) => s + f(o), 0);
+		const at = tail.reduce((acc, o) => acc.map((v, i) => v + o.at[i]), Array(data.merchants.length + 1).fill(0));
+		return [
+			...keep,
+			{
+				slug: null,
+				name: 'All other orgs',
+				grants: add((o) => o.grants),
+				given: add((o) => o.given),
+				back: add((o) => o.back),
+				left: add((o) => o.left),
+				spent: add((o) => o.spent),
+				at: foldAt(at, shops)
+			}
+		];
+	}
+	const onlyOrg = $derived(only ? (data.orgs.find((o) => o.slug === only) ?? null) : null);
+	const shown = $derived(onlyOrg ? [{ ...onlyOrg, at: foldAt(onlyOrg.at, nShops) }] : fold(data.orgs, nOrgs, nShops));
+	const merchants = $derived(data.merchants.slice(0, nShops));
+	// The tables below match the normal chart.
+	const tableOrgs = fold(untrack(() => data.orgs), 14, 16);
+	const tableShops = untrack(() => data.merchants.slice(0, 16));
 	const pct = (v: number, of: number) => (of > 0 ? `${Math.round((v / of) * 100)}%` : '');
 
 	const chart = $derived.by(() => {
@@ -38,10 +69,10 @@
 		).filter((o) => o.value > 0) as SankeyNode[];
 		for (const o of outcomes) o.tip = `${o.label}: ${money(o.value)} (${pct(o.value, total)})`;
 		const shops: SankeyNode[] = [
-			...data.merchants
+			...merchants
 				.map((m, i) => ({ id: `m${i}`, label: m.name, value: sum((o) => o.at[i]), href: merchantHref(m.name) }))
 				.sort((a, b) => b.value - a.value),
-			{ id: 'elsewhere', label: 'Everywhere else', value: sum((o) => o.at[data.merchants.length]) }
+			{ id: 'elsewhere', label: 'Everywhere else', value: sum((o) => o.at[merchants.length]) }
 		].filter((m) => m.value > 0);
 		const givers: SankeyNode[] = orgs.map((o, i) => ({
 			id: `o${i}`,
@@ -63,7 +94,7 @@
 
 	function pick(id: string) {
 		const o = shown[Number(id.slice(1))];
-		only = only ? null : o;
+		only = only ? null : o.slug;
 	}
 </script>
 
@@ -77,7 +108,9 @@
 		{ label: 'Came back', value: money(data.orgs.reduce((n, o) => n + o.back, 0)), income: true },
 		{ label: 'Still on cards', value: money(data.orgs.reduce((n, o) => n + o.left, 0)) }
 	]}
-/>
+>
+	<p class="lede">Card grants from each org, what happened to the money, and the shops it was spent at.</p>
+</PageHeader>
 <svelte:window onkeydown={(e) => e.key === 'Escape' && big && (big = false)} />
 
 <ChartTabs />
@@ -85,9 +118,9 @@
 	<div class="bar">
 		<div>
 			{#if big}<h2>Where card grant money ends up</h2>{/if}
-			<p class="muted lede">
-				{#if only}
-					{only.name} gave {money(only.given)} over {count(only.grants)} card grants.
+			<p class="muted hint">
+				{#if onlyOrg}
+					{onlyOrg.name} gave {money(onlyOrg.given)} over {count(onlyOrg.grants)} card grants.
 					<button type="button" class="link" onclick={() => (only = null)}>Show every org</button>
 				{:else}
 					Click an org to see only its money.
@@ -102,7 +135,7 @@
 	<div class="area" bind:clientWidth={areaW} bind:clientHeight={areaH}>
 		<Sankey
 			width={Math.max(640, (areaW || 1108) - 8)}
-			height={big ? Math.max(420, areaH - 8) : 720}
+			height={big ? Math.max(420, areaH - 8, Math.max(shown.length, merchants.length + 1) * 22) : 720}
 			columns={chart.columns}
 			links={chart.links}
 			onpick={pick}
@@ -120,7 +153,7 @@
 	<table>
 		<thead><tr><th>Org</th><th class="num">Grants</th><th class="num">Given</th><th class="num">Spent</th><th class="num">Came back</th><th class="num">Still on cards</th></tr></thead>
 		<tbody>
-			{#each data.orgs as o, i (i)}
+			{#each tableOrgs as o, i (i)}
 				<tr>
 					<td>{#if o.slug}<a href="/org/{o.slug}">{o.name}</a>{:else}{o.name}{/if}</td>
 					<td class="num">{count(o.grants)}</td>
@@ -144,7 +177,7 @@
 		<table>
 			<thead><tr><th>Shop</th><th class="num">Transactions</th><th class="num">Spent</th></tr></thead>
 			<tbody>
-				{#each data.merchants as m, i (i)}
+				{#each tableShops as m, i (i)}
 					<tr>
 						<td><a href={merchantHref(m.name)}>{m.name}</a></td>
 						<td class="num">{count(m.swipes)}</td>
@@ -162,6 +195,10 @@
 		font-size: 0.85rem;
 	}
 	.lede {
+		color: var(--muted);
+		margin: 0.6rem 0 0;
+	}
+	.hint {
 		margin: 0;
 	}
 	.frame {
@@ -200,10 +237,12 @@
 		display: flex;
 		flex-direction: column;
 	}
+	/* Scrolls when 30 rows need more room than the screen has. */
 	.frame.big .area {
 		flex: 1;
 		min-height: 0;
-		overflow: hidden;
+		overflow-x: hidden;
+		overflow-y: auto;
 	}
 	.link {
 		all: unset;
