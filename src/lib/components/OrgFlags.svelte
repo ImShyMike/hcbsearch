@@ -12,15 +12,15 @@
 	const flags = $derived(
 		[
 			priv && { icon: Lock, text: 'Transparency mode off' },
-			frozen && { icon: Snowflake, text: 'Frozen' },
-			demo && { icon: FlaskConical, text: 'Demo account' },
+			frozen && { icon: Snowflake, text: 'Frozen', ink: 'ink-ice' },
+			demo && { icon: FlaskConical, text: 'Demo account', ink: 'ink-wait' },
 			!priv && !demo && !listed && { icon: EyeOff, text: 'Unlisted' }
 		].filter((f) => !!f)
 	);
 </script>
 
 {#each flags as f (f.text)}
-	<span class="flag" role="img" aria-label={f.text}><f.icon aria-hidden="true" /><span class="tip" aria-hidden="true">{f.text}</span></span>
+	<span class="flag {f.ink ?? 'muted'}" role="img" aria-label={f.text}><f.icon aria-hidden="true" /><span class="tip" aria-hidden="true">{f.text}</span></span>
 {/each}
 
 <style>
@@ -28,7 +28,6 @@
 		position: relative;
 		display: inline-flex;
 		margin-left: 0.3rem;
-		color: var(--muted);
 		vertical-align: -0.1em;
 		cursor: default;
 	}
@@ -36,9 +35,8 @@
 		width: 1.05em;
 		height: 1.05em;
 		stroke-width: 2.5;
-	}
-	.flag:hover {
-		color: var(--text);
+		/* The flag's own color, over the muted one every icon gets. */
+		color: inherit;
 	}
 	/* Beside the icon rather than above it, so a table's scrolling box can't cut it off. */
 	.tip {

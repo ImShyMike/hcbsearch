@@ -128,7 +128,7 @@
 		<strong class="figure">{money(Math.abs(net))}</strong>
 		{net < 0 ? 'net out' : 'net in'} across {count(result.totals.count)}
 		{result.totals.count === 1 ? 'transaction' : 'transactions'}
-		<span class="muted">({money(moneyIn)} in, {money(moneyOut)} out)</span>
+		<span class="muted">(<span class="income">{money(moneyIn)}</span> in, {money(moneyOut)} out)</span>
 	</p>
 	{#if feedHidden}
 		<p class="muted">Card transactions from the activity feed are hidden. <a href={href({ q: withoutToken(p.q, '-is:feed') })}>Show them</a></p>

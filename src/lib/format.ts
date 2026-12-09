@@ -94,6 +94,18 @@ export function statusTone(status: string | null | undefined, kind?: string): To
 	return null;
 }
 
+/**
+ * The class for a status word: red when it didn't go through, amber while it's under way, green for live cards and
+ * grants, blue for frozen ones. Finished and ended states stay plain, so the words that need a look stand out.
+ */
+export function statusInk(status: string | null | undefined, kind?: string) {
+	const s = status?.toLowerCase().replace(/_/g, ' ');
+	if (s === 'active') return 'ink-good';
+	if (s === 'frozen') return 'ink-ice';
+	const tone = statusTone(status, kind);
+	return tone === 'bad' ? 'ink-bad' : tone === 'wait' ? 'ink-wait' : '';
+}
+
 /** The class for a transaction row: pending ones wait, then like HCB, green for money in and red for money out. */
 export function txnClass(t: { amount_cents: number | null; pending?: boolean }) {
 	if (t.pending) return 'tone-wait';

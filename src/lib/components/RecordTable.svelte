@@ -2,7 +2,7 @@
 	import UserLink from './UserLink.svelte';
 	import { typeIcon } from '#lib/icons.ts';
 	import type { RecordRow } from '#lib/server/records.ts';
-	import { date, money, toneClass, typeLabel } from '#lib/format.ts';
+	import { date, money, statusInk, toneClass, typeLabel } from '#lib/format.ts';
 
 	let { rows, showOrg = false }: { rows: RecordRow[]; showOrg?: boolean } = $props();
 
@@ -35,7 +35,7 @@
 						<code>{r.id}</code>
 					</div>
 				</td>
-				<td>{r.status?.replace(/_/g, ' ') ?? ''}</td>
+				<td class={statusInk(r.status, r.kind)}>{r.status?.replace(/_/g, ' ') ?? ''}</td>
 				<td class="num">{r.amount_cents === null ? '' : money(Math.abs(r.amount_cents))}</td>
 			</tr>
 		{/each}

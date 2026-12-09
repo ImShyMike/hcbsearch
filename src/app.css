@@ -23,6 +23,10 @@
 	--green: light-dark(#1a7f37, #4ac26b);
 	/* Something's missing, like a receipt HCB asks for. */
 	--red: light-dark(#cf222e, #ff7b72);
+	/* Still under way, like a pending payment or a demo account. */
+	--amber: light-dark(#875a00, #d29922);
+	/* Frozen funds. */
+	--ice: light-dark(#086c8d, #4cc3e8);
 	--warn-bg: light-dark(#fff8e1, #2a2312);
 	--warn-border: light-dark(#ecd58a, #6b5b26);
 	/* Row tints for statuses: something went wrong, or it's still under way. */
@@ -135,6 +139,23 @@ strong {
 
 .income {
 	color: var(--green);
+}
+
+/* Status words, from statusInk() in format.ts. Finished states like deposited stay plain. */
+.ink-good {
+	color: var(--green);
+}
+
+.ink-wait {
+	color: var(--amber);
+}
+
+.ink-bad {
+	color: var(--red);
+}
+
+.ink-ice {
+	color: var(--ice);
 }
 
 /* Same-width digits, so amounts line up in number columns. */

@@ -2,7 +2,7 @@
 	import UserLink from './UserLink.svelte';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import type { GrantRow } from '#lib/server/records.ts';
-	import { date, money, toneClass } from '#lib/format.ts';
+	import { date, money, statusInk, toneClass } from '#lib/format.ts';
 
 	let { rows, showOrg = false }: { rows: GrantRow[]; showOrg?: boolean } = $props();
 
@@ -33,7 +33,7 @@
 						<a href="https://hcb.hackclub.com/grants/{g.id}/spending" rel="noopener" target="_blank">HCB<ExternalLink class="after" size={12} /></a>
 					</div>
 				</td>
-				<td>{g.status ?? ''}</td>
+				<td class={statusInk(g.status, 'grant')}>{g.status ?? ''}</td>
 				<td class="num">{money(g.amount_cents)}</td>
 				<td class="num">{money(g.balance_cents)}</td>
 			</tr>
