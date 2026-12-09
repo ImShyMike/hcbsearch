@@ -283,15 +283,19 @@ Money in and out leave out transfers between public organizations and HCB moving
 	k.tool(
 		'data_freshness',
 		'How fresh the data is',
-		'How up to date this copy of HCB\'s public data is: organizations checked, how long ago ledgers were last read, and the newest activity seen. get_org gives the times for one organization.',
+		'When the data was last read from HCB: how long ago balances and ledgers were read, and the newest activity seen. get_org gives the times for one organization.',
 		z.object({}),
 		async () => {
-			const [row] = await sql<{ orgs: number; checked: number; median_s: number | null; oldest: Date | null; newest_activity: Date | null; txns: number }[]>`
+			const [row] = await sql<
+				{ orgs: number; checked: number; median_s: number | null; balance_median_s: number | null; oldest: Date | null; newest_activity: Date | null; txns: number }[]
+			>`
 				select count(*) filter (where not stale)::int as orgs,
 					count(*) filter (where not stale and txn_crawled_at is not null)::int as checked,
 					percentile_cont(0.5) within group (order by extract(epoch from now() - txn_crawled_at))
 						filter (where not stale and txn_crawled_at is not null) as median_s,
 					min(txn_crawled_at) filter (where not stale) as oldest,
+					percentile_cont(0.5) within group (order by extract(epoch from now() - greatest(last_seen_at, last_activity_at)))
+						filter (where not stale) as balance_median_s,
 					(select max(created_at) from activities) as newest_activity,
 					(select count(*)::int from transactions where deleted_at is null and source = 'ledger') as txns
 				from orgs
@@ -300,6 +304,7 @@ Money in and out leave out transfers between public organizations and HCB moving
 				public_orgs: row.orgs,
 				orgs_with_ledger_read: row.checked,
 				ledger_transactions: row.txns,
+				median_hours_since_balance_read: row.balance_median_s === null ? null : Math.round(row.balance_median_s / 360) / 10,
 				median_hours_since_ledger_read: row.median_s === null ? null : Math.round(row.median_s / 360) / 10,
 				oldest_ledger_read: row.oldest,
 				newest_activity_seen: row.newest_activity,

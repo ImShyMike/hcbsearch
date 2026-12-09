@@ -353,7 +353,7 @@ export function registerFind(k: Kit) {
 		z.object({ id_or_link: z.string().trim().min(1).max(500) }),
 		async ({ id_or_link }) => {
 			const path = await resolveLike(id_or_link);
-			if (!path) throw new Miss(`Nothing here matches "${id_or_link}". It may be on an organization with transparency mode off, or not crawled yet.`);
+			if (!path) throw new Miss(`Nothing here matches "${id_or_link}". It may be on an organization with transparency mode off, or too new to show up yet.`);
 			const id = decodeURIComponent(path.split('/')[2] ?? '');
 			return compact({ kind: kindOf(path), id: path.startsWith('/?') ? decodeURIComponent(path.split('%3A')[1] ?? '') : id, url: k.link(path) });
 		}

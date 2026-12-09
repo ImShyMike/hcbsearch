@@ -21,7 +21,7 @@ export function registerThings(k: Kit) {
 		z.object({ id: z.string().trim().regex(/^txn_[A-Za-z0-9]+$/, 'A txn_ ID; use resolve for other IDs and links') }),
 		async ({ id }) => {
 			const d = await loadTxn(id);
-			if (!d) throw new Miss(`No transaction ${id} here. It may be on an organization with transparency mode off, or not crawled yet.`);
+			if (!d) throw new Miss(`No transaction ${id} here. It may be on an organization with transparency mode off, or too new to show up yet.`);
 			const t = d.txn;
 			return compact({
 				id: t.id,

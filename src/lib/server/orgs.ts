@@ -22,6 +22,8 @@ export interface OrgRow {
 	txn_total: number | null;
 	txn_crawled_at: Date | null;
 	objects_crawled_at: Date | null;
+	/** When HCB last gave us the balance: hourly from the org list, or with the org's newest activity. */
+	balance_checked_at: Date;
 	created_at: Date | null;
 	description: string | null;
 	/** What the organization wrote about itself on HCB, in Markdown, when it says more than the description. */
@@ -35,7 +37,7 @@ export async function findOrg(slugOrId: string): Promise<OrgRow | null> {
 		select id, slug, name, category, website, logo, frozen, demo_mode, stale, listed, description, country,
 			balance_cents::float8 as balance_cents, total_raised_cents::float8 as total_raised_cents,
 			incoming_balance_cents::float8 as incoming_balance_cents, fee_balance_cents::float8 as fee_balance_cents,
-			txn_total, txn_crawled_at, objects_crawled_at, created_at,
+			txn_total, txn_crawled_at, objects_crawled_at, greatest(last_seen_at, last_activity_at) as balance_checked_at, created_at,
 			nullif(nullif(btrim(raw->>'public_message'), ''), coalesce(btrim(description), '')) as message
 		from orgs where slug = ${slugOrId} or id = ${slugOrId}
 	`;

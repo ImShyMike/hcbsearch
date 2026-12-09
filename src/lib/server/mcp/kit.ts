@@ -136,6 +136,7 @@ export function orgHead(k: Kit, o: OrgRow) {
 		created_at: day(o.created_at),
 		/** No longer public on HCB; what's here is from when it was. */
 		no_longer_public: o.stale,
+		balance_checked_at: o.balance_checked_at,
 		ledger_checked_at: o.txn_crawled_at,
 		records_checked_at: o.objects_crawled_at
 	});
