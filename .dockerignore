@@ -1,0 +1,13 @@
+.git
+.archive
+.impeccable
+.scratch
+.run
+.svelte-kit
+node_modules
+build
+builds
+.env
+.env.*
+Dockerfile
+compose.yaml

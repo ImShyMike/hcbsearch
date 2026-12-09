@@ -1,0 +1,30 @@
+services:
+  app:
+    build: .
+    ports:
+      - 3000:3000
+    environment:
+      DATABASE_URL: postgres://hcbsearch:hcbsearch@db:5432/hcbsearch
+      ORIGIN: http://localhost:3000
+    depends_on:
+      db:
+        condition: service_healthy
+    init: true
+    restart: unless-stopped
+
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: hcbsearch
+      POSTGRES_PASSWORD: hcbsearch
+      POSTGRES_DB: hcbsearch
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: [CMD, pg_isready, -U, hcbsearch]
+      interval: 5s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  db:

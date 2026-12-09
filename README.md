@@ -109,12 +109,22 @@ createdb hcbsearch
 
 ## Running
 
+Needs Postgres to be running
+
 ```sh
 bun run start                      # build, then serve the app and run the worker (again to restart)
 bun run serve                      # the same, on the newest build there is
 bun run dev                        # Vite dev server plus the worker
 WORKER=0 bun run dev               # web app only
 ```
+
+### With Docker
+
+```sh
+docker compose up -d               # spins up the app with its own Postgres
+```
+
+It should then be available at [http://localhost:3000](http://localhost:3000)
 
 ### One-off jobs
 
@@ -132,7 +142,7 @@ bun run crawl link                 # pair transfers
 
 |Variable|Default|What?|
 |-|-|-|
-|`ORIGIN`|[http://localhost:5199](http://localhost:5199)|The address people reach the site at|
+|`ORIGIN`|[http://localhost:3000](http://localhost:3000)|The address people reach the site at|
 |`DATABASE_URL`|hcbsearch|Postgres database url|
 |`HCB_MAX_REQUESTS`|850|Max requests to HCB per 5 minutes (HCB's max: 1,000)|
 |`HCB_CONCURRENCY`|8|Max in-flight requests|
