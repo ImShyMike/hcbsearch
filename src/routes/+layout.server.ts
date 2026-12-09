@@ -1,4 +1,5 @@
 import { sql } from '#lib/server/db.ts';
+import { siteTotals } from '#lib/server/totals.ts';
 import { viewFrom } from '#lib/view.ts';
 import type { LayoutServerLoad } from './$types';
 
@@ -15,20 +16,6 @@ async function pausedScrapers(): Promise<string[]> {
 	`;
 	cached = { at: Date.now(), paused: rows.map((r) => r.page) };
 	return cached.paused;
-}
-
-let totals: { at: number; orgs: number; txns: number } | null = null;
-
-/** Site-wide counts for the header, refreshed every 10 minutes. */
-async function siteTotals() {
-	if (totals && Date.now() - totals.at < 10 * 60_000) return totals;
-	const [r] = await sql<{ orgs: number; txns: number }[]>`
-		select
-			(select count(*) from orgs where not stale and not coalesce(demo_mode, false))::int as orgs,
-			(select count(*) from transactions where deleted_at is null and not ledger_dup and not never_settled)::int as txns
-	`;
-	totals = { at: Date.now(), ...r };
-	return totals;
 }
 
 export const load: LayoutServerLoad = async ({ cookies }) => {

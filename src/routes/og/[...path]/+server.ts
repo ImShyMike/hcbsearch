@@ -4,15 +4,15 @@ import { error } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.ts';
 import { merchantSummary } from '#lib/server/merchants.ts';
 import { drawCard, type Card } from '#lib/server/og.ts';
+import { siteTotals } from '#lib/server/totals.ts';
 import { categoryLabel, count, money } from '#lib/format.ts';
 import type { RequestHandler } from './$types';
 
 const figure = (label: string, value: number | null, format: (n: number) => string) => (value === null ? [] : [{ label, value: format(value) }]);
 
 async function siteCard(): Promise<Card> {
-	const [row] = await sql<{ orgs: number; txns: number }[]>`
-		select count(*)::int as orgs, coalesce(sum(txn_total), 0)::float8 as txns from orgs where not stale
-	`;
+	// The same counts as the site's header.
+	const row = await siteTotals();
 	return {
 		title: 'Public transactions of organizations on HCB',
 		subtitle: 'Not affiliated with HCB',
