@@ -75,7 +75,7 @@
 	inflows={data.flows.in}
 	outflows={data.flows.out}
 	center="Public organizations"
-	href={(type) => search(filterToken('type', type))}
+	href={(type, side) => search(`${filterToken('type', type)} is:${side === 'in' ? 'income' : 'expense'}`)}
 />
 <p class="muted small note">
 	Leaves out transfers between public organizations and moves between HCB's own bank accounts. What comes in minus what goes

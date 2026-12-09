@@ -82,8 +82,8 @@
 	const narrow = $derived(width < 560);
 
 	const share = (n: Node) => Math.round((n.cents / (n.side === 'in' ? totalIn : totalOut)) * 100);
-	// Untyped rows and Other have no type to search by.
-	const link = (n: Node) => (href && n.type && n.type !== 'other' ? href(n.type, n.side) : undefined);
+	// Other is a mix of kinds, so it has no one search. Untyped rows search as type:other.
+	const link = (n: Node) => (href && n.type ? href(n.type, n.side) : undefined);
 	const tip = (n: Node) =>
 		`${n.label}: ${money(n.cents)}, ${share(n)}% of money ${n.side}, ${count(n.count)} transaction${n.count === 1 ? '' : 's'}`;
 	const id = (n: Node) => `${n.side}:${n.type}`;
