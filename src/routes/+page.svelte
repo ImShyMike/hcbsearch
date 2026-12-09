@@ -18,6 +18,34 @@
 	// The front page's recent activity keeps itself current.
 	liveRefresh(30_000, () => data.home);
 
+	// The front page fits the window: recent activity shows the rows that fit whole, and always at least a few.
+	const MIN_ROWS = 3;
+	let recent = $state<HTMLElement | null>(null);
+	function fitRows(box: HTMLElement) {
+		const rows = [...box.querySelectorAll<HTMLElement>('tbody tr')];
+		// Inline, since the phone layout gives rows a display of its own that would beat the hidden attribute.
+		for (const r of rows) r.style.display = '';
+		// The first few always show whole, even when they're taller than the box's usual minimum.
+		box.style.minHeight = '';
+		const least = rows[Math.min(MIN_ROWS, rows.length) - 1];
+		if (least) {
+			const need = least.getBoundingClientRect().bottom - box.getBoundingClientRect().top;
+			if (need > box.clientHeight) box.style.minHeight = `${Math.ceil(need)}px`;
+		}
+		const bottom = box.getBoundingClientRect().bottom;
+		const cut = rows.findIndex((r, i) => i >= MIN_ROWS && r.getBoundingClientRect().bottom > bottom + 1);
+		if (cut >= 0) for (const r of rows.slice(cut)) r.style.display = 'none';
+	}
+	$effect(() => {
+		const box = recent;
+		void data.recent;
+		if (!box) return;
+		fitRows(box);
+		const seen = new ResizeObserver(() => fitRows(box));
+		seen.observe(box);
+		return () => seen.disconnect();
+	});
+
 	const q = $derived(data.home ? '' : (data.result?.params.q ?? data.modeResult?.q ?? ''));
 	const subject = $derived(data.home ? null : data.subject);
 	const subjectName = $derived(subject ? subjectTitle(subject) : null);
@@ -69,6 +97,7 @@
 			}
 		}}
 	/>
+	<div class="home">
 	<section class="hero">
 		<h1>Search public HCB data</h1>
 		<form method="GET" action="/" class="searchbar big">
@@ -81,13 +110,14 @@
 		</p>
 	</section>
 
-	<section class="recent">
+	<section class="recent" bind:this={recent}>
 		<div class="recent-head">
 			<h2>Recent activity</h2>
 			<a href="/feed">Full feed</a>
 		</div>
 		<FeedTable rows={data.recent} />
 	</section>
+	</div>
 {:else}
 	{#if !subject}<h1 class="visually-hidden">{heading}</h1>{/if}
 	<Tabs {tabs} label="Search for" />
@@ -137,7 +167,22 @@
 {/if}
 
 <style>
+	/* The front page fills the space between header and footer and no more, unless the window is too short for the
+	   search and a few rows of recent activity. */
+	:global(main:has(> .home)) {
+		display: flex;
+		flex-direction: column;
+		flex: 1 0 0;
+		padding-bottom: 1.5rem;
+	}
+	.home {
+		flex: 1 0 0;
+		display: flex;
+		flex-direction: column;
+	}
 	.hero {
+		flex: none;
+		width: 100%;
 		max-width: 680px;
 		margin: clamp(3.5rem, 13vh, 8rem) auto 3.5rem;
 		text-align: center;
@@ -158,6 +203,10 @@
 		font-size: var(--fs-sm);
 	}
 	.recent {
+		flex: 1 0 0;
+		min-height: 15rem;
+		overflow: hidden;
+		width: 100%;
 		max-width: 960px;
 		margin: 0 auto;
 	}
