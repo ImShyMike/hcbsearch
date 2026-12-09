@@ -564,6 +564,21 @@ export async function storePayments(orgId: string, rows: PaymentRow[]) {
 			used.add(id);
 		}
 	}
+	// A payment sent by Wise shows a different amount on the payments page than on the ledger, which
+	// has the dollars after conversion. Those are paired by the recipient's name instead.
+	const unpaired = out.filter((p) => (p.kind === 'payment' || p.kind === 'wise') && !p.txn_id && p.name);
+	const wise = txns
+		.filter((t) => t.type === 'wise_transfer' && !used.has(t.id))
+		.map((t) => ({ id: t.id, at: t.date.getTime(), amount: -Number(t.amount_cents), text: `${t.memo ?? ''} ${t.beneficiary ?? ''}` }));
+	const byName = pairByTime(
+		unpaired.map((p) => ({ at: Date.parse(p.created_at), amount: p.amount_cents, name: p.name })),
+		wise,
+		{ before: 2 * DAY, after: 30 * DAY, requireName: true, anyAmount: true }
+	);
+	for (const [i, id] of byName) {
+		unpaired[i].txn_id = id;
+		used.add(id);
+	}
 	return sql.begin(async (tx) => {
 		await tx`delete from payments where org_id = ${orgId}`;
 		for (let i = 0; i < out.length; i += 1000) await tx`insert into payments ${tx(out.slice(i, i + 1000))}`;

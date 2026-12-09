@@ -21,6 +21,8 @@ export interface MatchOptions {
 	after: number;
 	/** Only accept candidates whose text contains the item's name. */
 	requireName?: boolean;
+	/** Accept any amount, for payments whose ledger amount differs (Wise). Use it with requireName. */
+	anyAmount?: boolean;
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -45,7 +47,7 @@ export function pairByTime(items: MatchItem[], candidates: MatchCandidate[], opt
 	}
 	const options: { item: number; id: string; named: boolean; gap: number }[] = [];
 	items.forEach((it, i) => {
-		for (const c of byAmount.get(it.amount) ?? []) {
+		for (const c of opts.anyAmount ? candidates : (byAmount.get(it.amount) ?? [])) {
 			if (c.at < it.at - opts.before || c.at > it.at + opts.after) continue;
 			const named = mentions(c.text, it.name);
 			if (opts.requireName && !named) continue;

@@ -23,6 +23,14 @@ const paymentsPage = `
       <td style="max-width: 25ch;" class="overflow-hidden truncate">Repaying</td>
       <td style="text-align: right;">-$448.01</td>
     </tr>
+    <tr class="">
+      <td class="transaction__icon"><span class="tooltipped" aria-label="Payment"></span></td>
+      <td><span class="ml0 badge bg-success">Successful</span></td>
+      <td><time datetime="2026-12-01T17:25:10Z">Dec 1, 2026</time></td>
+      <td style="max-width: 15ch" class="overflow-hidden truncate" title="Code review"> Grace Hopper </td>
+      <td style="max-width: 25ch;" class="overflow-hidden truncate"> Code review </td>
+      <td style="text-align: right;"> $62.50 </td>
+    </tr>
   </tbody>
 </table>`;
 
@@ -123,9 +131,17 @@ describe('paymentRows', () => {
 				kind: 'hcb_transfer',
 				status: 'Fulfilled',
 				created_at: '2026-12-05T17:23:07Z',
-				name: 'Repaying',
+				name: 'Other Org',
 				purpose: 'Repaying',
 				amount_cents: 44801
+			},
+			{
+				kind: 'payment',
+				status: 'Successful',
+				created_at: '2026-12-01T17:25:10Z',
+				name: 'Grace Hopper',
+				purpose: 'Code review',
+				amount_cents: 6250
 			}
 		]);
 	});

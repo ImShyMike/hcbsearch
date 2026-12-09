@@ -70,3 +70,15 @@ test('pairGrantsToCards: one open grant pairs, several only mark the card', () =
 	expect(pairs).toEqual(new Map([['g1', 'c1']]));
 	expect([...ambiguous].sort()).toEqual(['c2', 'c3']);
 });
+
+test('pairByTime: anyAmount pairs a named candidate whatever its amount', () => {
+	const pairs = pairByTime(
+		[{ at: t0, amount: 2000, name: 'Grace Hopper' }],
+		[
+			{ id: 'other', at: t0, amount: 2000, text: 'Wise transfer to Ada Lovelace' },
+			{ id: 'converted', at: t0 + DAY, amount: 2634, text: 'Wise transfer to Grace Hopper' }
+		],
+		{ before: 2 * DAY, after: 30 * DAY, requireName: true, anyAmount: true }
+	);
+	expect(pairs.get(0)).toBe('converted');
+});

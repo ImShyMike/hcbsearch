@@ -102,7 +102,8 @@ export function paymentRows(html: string): PaymentRow[] {
 			kind,
 			status: cellText(cells[1]) || null,
 			created_at: created,
-			name: attr(cells[3], 'title') || cellText(cells[3]) || null,
+			// The cell's text is who it went to. Its title is the purpose on some kinds (payments, HCB transfers).
+			name: cellText(cells[3]) || null,
 			purpose: cellText(cells[4]) || null,
 			amount_cents: Math.abs(amount)
 		};
