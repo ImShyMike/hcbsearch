@@ -112,15 +112,19 @@ function siteIcon(size: number): Node {
 	], { width: size, height: size, viewBox: '0 0 32 32' });
 }
 
-/** A logo or photo. `ring`, in the background color, keeps overlapping faces apart. */
+/** A logo or photo, on its own background so transparent logos stay transparent. */
 function face(f: Face, src: string, size: number, ring?: { width: number; color: string }): Node {
 	const radius = f.round ? size / 2 : size * 0.22;
-	const border = ring ? `${ring.width}px solid ${ring.color}` : 'none';
-	return el('img', { width: size, height: size, flexShrink: 0, borderRadius: radius, border, objectFit: 'cover', background: '#fff' }, undefined, {
-		src,
-		width: size,
-		height: size
-	});
+	const img = el('img', { width: size, height: size, flexShrink: 0, borderRadius: radius, objectFit: 'cover' }, undefined, { src, width: size, height: size });
+	if (!ring) return img;
+	// The ring keeps overlapping faces apart. A solid disc behind the picture, rather than a border on it,
+	// so the picture's soft edge can't show past the ring.
+	const outer = size + 2 * ring.width;
+	return el(
+		'div',
+		{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: outer, height: outer, flexShrink: 0, borderRadius: f.round ? outer / 2 : radius + ring.width, background: ring.color },
+		[img]
+	);
 }
 
 function layout(card: Card, pictures: Map<string, string>): Node {
