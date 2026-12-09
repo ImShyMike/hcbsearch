@@ -113,7 +113,8 @@
 	const strips = $derived([...chart.bands].sort((a, b) => b.h - a.h));
 	const HIT = 8;
 
-	let hot = $state<Placed | Band | null>(null);
+	// Raw, so it stays the same object as the chart's nodes and bands (a proxy would never compare equal).
+	let hot = $state.raw<Placed | Band | null>(null);
 	let tip = $state<{ text: string; style: string } | null>(null);
 	let box: HTMLDivElement;
 
@@ -126,7 +127,31 @@
 		tip = null;
 		hot = null;
 	}
-	const dim = (l: Band) => (hot ? ('col' in hot ? l.a !== hot && l.b !== hot : hot !== l) : false);
+	// What the hovered bar or band is part of: everything that flows into it, and everything it flows on to.
+	const trail = $derived.by(() => {
+		if (!hot) return null;
+		const bands = new Set<Band>();
+		const nodes = new Set<Placed>();
+		const up = (n: Placed) => {
+			nodes.add(n);
+			for (const l of chart.bands) if (l.b === n && !bands.has(l)) bands.add(l), up(l.a);
+		};
+		const down = (n: Placed) => {
+			nodes.add(n);
+			for (const l of chart.bands) if (l.a === n && !bands.has(l)) bands.add(l), down(l.b);
+		};
+		if ('col' in hot) {
+			up(hot);
+			down(hot);
+		} else {
+			bands.add(hot);
+			up(hot.a);
+			down(hot.b);
+		}
+		return { bands, nodes };
+	});
+	const dim = (l: Band) => !!trail && !trail.bands.has(l);
+	const off = (n: Placed) => !!trail && !trail.nodes.has(n);
 </script>
 
 <div class="sankey" bind:this={box}>
@@ -159,7 +184,7 @@
 		</g>
 		{#each chart.nodes as n (n.id)}
 			{@const tipText = n.tip ?? `${n.label}: ${money(n.value)}`}
-			<rect x={n.x} y={n.y} width={NODE} height={n.h} class="node {n.tone ?? ''}" />
+			<rect x={n.x} y={n.y} width={NODE} height={n.h} class="node {n.tone ?? ''}" class:off={off(n)} />
 			<rect
 				x={n.x - 3}
 				y={n.y + n.h / 2 - Math.max(HIT, n.h) / 2}
@@ -179,6 +204,7 @@
 					y={n.y + n.h / 2}
 					text-anchor={after ? 'start' : 'end'}
 					class:strong={n.strong}
+					class:off={off(n)}
 					role="presentation"
 					onpointermove={(e) => show(e, tipText, n)}
 					onpointerleave={hide}
@@ -226,6 +252,14 @@
 	rect.node {
 		rx: 2px;
 		pointer-events: none;
+		transition: opacity 0.12s;
+	}
+	rect.node.off,
+	text.off {
+		opacity: 0.3;
+	}
+	text {
+		transition: opacity 0.12s;
 	}
 	.strip {
 		fill: none;
