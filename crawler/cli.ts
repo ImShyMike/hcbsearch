@@ -9,11 +9,12 @@
 //   bun crawler/cli.ts merchants            redo card swipes' merchant names
 //   bun crawler/cli.ts grants               pair every grant's spending rows with swipes again
 //   bun crawler/cli.ts deposits             fetch check deposits stored before HCB linked them
+//   bun crawler/cli.ts funding              pair grants with their funding rows again
 
 import { sql } from '../src/lib/server/db';
 import { EXPAND, HttpError, getOne, limiter, startRequestLog } from './hcb';
 import { transactionShape } from './shapes';
-import { linkGrantCards, markLedgerDups, markNeverSettled, matchGrantItems, namePrivateOrgs, pairGrantCards, refreshMerchantNames, upsertTransactions } from './store';
+import { linkGrantCards, markLedgerDups, markNeverSettled, matchGrantItems, namePrivateOrgs, pairGrantCards, pairGrantFunding, refreshMerchantNames, upsertTransactions } from './store';
 import { crawlOrgFull, crawlOrgList, crawlOrgObjects, discover, gateReport, linkGrantReturns, linkTransfers, pool } from './tasks';
 
 async function findOrgs(refs: string[]) {
@@ -60,6 +61,16 @@ async function rematchGrants() {
 	console.log('grant cards:', await pairGrantCards());
 }
 
+// Pairs grants left without a funding row, as the crawler does after each grants read.
+async function repairFunding() {
+	const orgs = await sql<{ id: string; slug: string }[]>`
+		select distinct o.id, o.slug from orgs o join card_grants g on g.org_id = o.id where g.funding_txn_id is null
+	`;
+	let paired = 0;
+	for (const o of orgs) paired += await pairGrantFunding(o.id);
+	console.log(`${paired} grants paired with their funding across ${orgs.length} orgs`);
+}
+
 // HCB sent check deposits without a type or their deposit until hackclub/hcb#16331, so rows
 // stored before then lack the depositor and status. Fetching each one again fills them in.
 async function refetchDeposits() {
@@ -102,6 +113,7 @@ try {
 	else if (cmd === 'merchants') console.log(`${await refreshMerchantNames()} card swipes got new merchant names`);
 	else if (cmd === 'grants') await rematchGrants();
 	else if (cmd === 'deposits') await refetchDeposits();
+	else if (cmd === 'funding') await repairFunding();
 	else if (cmd === 'check') {
 		const r = await gateReport();
 		for (const p of r.problems) console.log(p);

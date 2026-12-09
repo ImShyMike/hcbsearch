@@ -617,8 +617,15 @@ export async function storeCardGrants(orgId: string, rows: CardGrantRow[]) {
 			and split_part(u.photo, '?', 1) = split_part(g.recipient_photo, '?', 1)
 			and (select count(*) from users x where split_part(x.photo, '?', 1) = split_part(g.recipient_photo, '?', 1)) = 1
 	`;
-	// Funding rows read "Grant to <name>" for the grant's first amount (top-ups
-	// raise amount_cents later, so those grants may stay unpaired).
+	return { grants: unique.length, funded: await pairGrantFunding(orgId) };
+}
+
+/**
+ * Pairs an org's grants with the ledger rows that funded them. Funding rows read "Grant to <name>"
+ * for the grant's first amount. A grant topped up since has a bigger amount than its funding row,
+ * so grants left over after the exact pass pair with a row that names their recipient and is no bigger.
+ */
+export async function pairGrantFunding(orgId: string) {
 	const grants = await sql<{ id: string; created_at: Date; amount_cents: string; recipient: string | null }[]>`
 		select id, created_at, amount_cents, recipient from card_grants where org_id = ${orgId} and funding_txn_id is null
 	`;
@@ -627,13 +634,20 @@ export async function storeCardGrants(orgId: string, rows: CardGrantRow[]) {
 		where t.org_id = ${orgId} and t.source = 'ledger' and t.deleted_at is null and t.type = 'card_grant' and t.amount_cents < 0
 			and not exists (select 1 from card_grants g where g.funding_txn_id = t.id)
 	`;
-	const pairs = pairByTime(
-		grants.map((g) => ({ at: g.created_at.getTime(), amount: Number(g.amount_cents), name: g.recipient })),
-		txns.map((t) => ({ id: t.id, at: t.date.getTime(), amount: -Number(t.amount_cents), text: t.memo ?? '' })),
-		{ before: DAY, after: 3 * DAY }
+	const items = grants.map((g) => ({ at: g.created_at.getTime(), amount: Number(g.amount_cents), name: g.recipient }));
+	const candidates = txns.map((t) => ({ id: t.id, at: t.date.getTime(), amount: -Number(t.amount_cents), text: t.memo ?? '' }));
+	const window = { before: DAY, after: 3 * DAY };
+	const pairs = pairByTime(items, candidates, window);
+	const used = new Set(pairs.values());
+	const left = items.flatMap((it, i) => (pairs.has(i) ? [] : [{ it, i }]));
+	const topped = pairByTime(
+		left.map((l) => l.it),
+		candidates.filter((c) => !used.has(c.id)),
+		{ ...window, requireName: true, anyAmount: true, atMost: true }
 	);
+	for (const [j, id] of topped) pairs.set(left[j].i, id);
 	for (const [i, id] of pairs) await sql`update card_grants set funding_txn_id = ${id} where id = ${grants[i].id}`;
-	return { grants: unique.length, funded: pairs.size };
+	return pairs.size;
 }
 
 /**

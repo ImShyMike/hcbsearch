@@ -23,6 +23,8 @@ export interface MatchOptions {
 	requireName?: boolean;
 	/** Accept any amount, for payments whose ledger amount differs (Wise). Use it with requireName. */
 	anyAmount?: boolean;
+	/** With anyAmount, only candidates no bigger than the item: a grant's top-ups only raise it. */
+	atMost?: boolean;
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -49,6 +51,7 @@ export function pairByTime(items: MatchItem[], candidates: MatchCandidate[], opt
 	items.forEach((it, i) => {
 		for (const c of opts.anyAmount ? candidates : (byAmount.get(it.amount) ?? [])) {
 			if (c.at < it.at - opts.before || c.at > it.at + opts.after) continue;
+			if (opts.atMost && c.amount > it.amount) continue;
 			const named = mentions(c.text, it.name);
 			if (opts.requireName && !named) continue;
 			options.push({ item: i, id: c.id, named, gap: Math.abs(c.at - it.at) });

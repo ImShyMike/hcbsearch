@@ -82,3 +82,32 @@ test('pairByTime: anyAmount pairs a named candidate whatever its amount', () => 
 	);
 	expect(pairs.get(0)).toBe('converted');
 });
+
+test('pairByTime: a topped-up grant pairs with the funding row that names its recipient', () => {
+	// The grant list shows "Grace H" and the current amount, the ledger the full name and the first amount.
+	const pairs = pairByTime(
+		[{ at: t0, amount: 42000, name: 'Grace H' }],
+		[
+			{ id: 'someone-else', at: t0, amount: 4000, text: 'Grant to Ada Lovelace' },
+			{ id: 'funding', at: t0 + DAY, amount: 4000, text: 'Grant to Grace Hopper' }
+		],
+		{ before: DAY, after: 3 * DAY, requireName: true, anyAmount: true, atMost: true }
+	);
+	expect(pairs.get(0)).toBe('funding');
+});
+
+test('pairByTime: atMost keeps two grants to one person from crossing', () => {
+	// Grants of $17 and $32, first funded with $10 and $30.
+	const pairs = pairByTime(
+		[
+			{ at: t0, amount: 1700, name: 'Ada' },
+			{ at: t0, amount: 3200, name: 'Ada' }
+		],
+		[
+			{ id: 'thirty', at: t0, amount: 3000, text: 'Grant to Ada' },
+			{ id: 'ten', at: t0 + 1000, amount: 1000, text: 'Grant to Ada' }
+		],
+		{ before: DAY, after: 3 * DAY, requireName: true, anyAmount: true, atMost: true }
+	);
+	expect(pairs).toEqual(new Map([[0, 'ten'], [1, 'thirty']]));
+});
