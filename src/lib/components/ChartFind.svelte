@@ -1,5 +1,5 @@
 <script lang="ts">
-	// One box for the people chart: people by name (from the server) and orgs in the network (already here).
+	// One box for the network charts: people by name (from the server) and orgs in the network (already on the page).
 	import Avatar from './Avatar.svelte';
 	import type { QuickItem } from '../../routes/api/quick/+server.ts';
 
@@ -10,7 +10,8 @@
 		onorg,
 		onperson
 	}: {
-		orgs: { i: number; slug: string; name: string; shared: number }[];
+		/** Biggest first: the order matches go in when they match equally well. */
+		orgs: { i: number; slug: string; name: string; detail: string }[];
 		/** Logos by slug, as they load; missing ones are asked for with onneed. */
 		logos: Record<string, string | null>;
 		onneed: (slugs: string[]) => void;
@@ -39,7 +40,9 @@
 		const starts = (n: string) => (n.toLowerCase().startsWith(s) ? 1 : 0);
 		return orgs
 			.filter((o) => o.name.toLowerCase().includes(s))
-			.sort((a, b) => starts(b.name) - starts(a.name) || b.shared - a.shared)
+			.map((o, rank) => ({ o, rank }))
+			.sort((a, b) => starts(b.o.name) - starts(a.o.name) || a.rank - b.rank)
+			.map(({ o }) => o)
 			.slice(0, 5);
 	});
 	const groups = $derived(
@@ -53,7 +56,7 @@
 			{
 				title: 'Orgs in the network',
 				hits: orgHits.map(
-					(o): Hit => ({ key: `o${o.i}`, kind: 'org', label: o.name, detail: `${o.shared} shared`, photo: logos[o.slug], pick: () => onorg(o.i) })
+					(o): Hit => ({ key: `o${o.i}`, kind: 'org', label: o.name, detail: o.detail, photo: logos[o.slug], pick: () => onorg(o.i) })
 				)
 			}
 		].filter((g) => g.hits.length)

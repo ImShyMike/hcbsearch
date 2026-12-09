@@ -7,7 +7,8 @@
 	import Minimize2 from '@lucide/svelte/icons/minimize-2';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Meta from '#lib/components/Meta.svelte';
-	import PeopleFind from '#lib/components/PeopleFind.svelte';
+	import ChartFind from '#lib/components/ChartFind.svelte';
+	import { Faces } from '#lib/faces.svelte.ts';
 	import PersonFlow from '#lib/components/PersonFlow.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type Simulation, type SimulationNodeDatum } from 'd3-force';
@@ -140,26 +141,10 @@
 		draw();
 	});
 
-	// Photos and logos for the rows on screen, fetched as rows show up (the network only has names).
-	let faces = $state.raw<{ users: Record<string, string | null>; orgs: Record<string, string | null> }>({ users: {}, orgs: {} });
-	const asked = new Set<string>();
-	async function need(users: string[], slugs: string[]) {
-		const u = users.filter((id) => !asked.has(`u:${id}`));
-		const o = slugs.filter((s) => !asked.has(`o:${s}`));
-		if (!u.length && !o.length) return;
-		for (const id of u) asked.add(`u:${id}`);
-		for (const s of o) asked.add(`o:${s}`);
-		try {
-			const res = await fetch(`/api/faces?u=${encodeURIComponent(u.join(','))}&o=${encodeURIComponent(o.join(','))}`);
-			const got = await res.json();
-			faces = { users: { ...faces.users, ...got.users }, orgs: { ...faces.orgs, ...got.orgs } };
-		} catch {
-			for (const id of u) asked.delete(`u:${id}`);
-			for (const s of o) asked.delete(`o:${s}`);
-		}
-	}
+	// Photos and logos for the rows on screen (the network only has names).
+	const faces = new Faces();
 	$effect(() => {
-		need(
+		faces.need(
 			linkers.slice(0, 30).map((p) => p.id),
 			[...(selected ? [selected.slug] : []), ...partners.slice(0, 20).map((p) => p.node.slug), ...biggest.map((n) => n.slug)]
 		);
@@ -476,7 +461,13 @@
 <div class="layout" class:big>
 	<aside>
 		
-		<PeopleFind orgs={ranked} logos={faces.orgs} onneed={(slugs) => need([], slugs)} onorg={(i) => choose(all[i], true)} onperson={goPerson} />
+		<ChartFind
+			orgs={ranked.map((n) => ({ i: n.i, slug: n.slug, name: n.name, detail: `${count(n.shared)} shared` }))}
+			logos={faces.orgs}
+			onneed={(slugs) => faces.need([], slugs)}
+			onorg={(i) => choose(all[i], true)}
+			onperson={goPerson}
+		/>
 
 		{#if person}
 			<h2 class="who">
@@ -650,9 +641,11 @@
 		color: var(--muted);
 		margin: 0.6rem 0 0;
 	}
+	/* The padding keeps focus rings inside the scroll box, which would clip them. */
 	aside {
 		overflow-y: auto;
-		padding-right: 0.25rem;
+		padding: 4px 0.25rem 4px 4px;
+		margin: -4px 0 0 -4px;
 	}
 	h2 {
 		font-size: 1rem;

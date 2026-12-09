@@ -1,5 +1,8 @@
 <script lang="ts">
+	import Avatar from '#lib/components/Avatar.svelte';
+	import ChartFind from '#lib/components/ChartFind.svelte';
 	import ChartTabs from '#lib/components/ChartTabs.svelte';
+	import { Faces } from '#lib/faces.svelte.ts';
 	import Maximize2 from '@lucide/svelte/icons/maximize-2';
 	import Minimize2 from '@lucide/svelte/icons/minimize-2';
 	import PageHeader from '#lib/components/PageHeader.svelte';
@@ -48,8 +51,71 @@
 	// Raw, so they stay the same objects the simulation and links hold.
 	let selected = $state.raw<Node | null>(null);
 	let hovered = $state.raw<Node | null>(null);
-	let query = $state('');
 	let settling = $state(true);
+
+	// A person picked in the search box: the transfers they made light up, along with their orgs.
+	type Person = {
+		user: { id: string; full_name: string | null; photo: string | null };
+		edges: { source: string; target: string; amount: number; count: number }[];
+		orgs: { id: string; slug: string; name: string; logo: string | null; team: boolean }[];
+	};
+	let person = $state.raw<Person | null>(null);
+	let personLoading = $state(false);
+	const personLinks = $derived(
+		(person?.edges ?? [])
+			.filter((e) => byId.has(e.source) && byId.has(e.target))
+			.map((e) => ({ source: byId.get(e.source)!, target: byId.get(e.target)!, amount: e.amount, count: e.count }))
+	);
+	const personNodes = $derived(
+		new Set([...personLinks.flatMap((l) => [l.source, l.target]), ...(person?.orgs ?? []).flatMap((o) => byId.get(o.id) ?? [])])
+	);
+	const personNamed = $derived(new Set(personLinks.slice(0, 8).flatMap((l) => [l.source, l.target])));
+	const personMoved = $derived(personLinks.reduce((n, l) => n + l.amount, 0));
+	const personTransfers = $derived(personLinks.reduce((n, l) => n + l.count, 0));
+	const personTeams = $derived((person?.orgs ?? []).filter((o) => o.team));
+
+	// Logos for the search box and the lists, as rows show up.
+	const faces = new Faces();
+	const ranked = [...nodes]
+		.map((n, i) => ({ n, i }))
+		.sort((a, b) => b.n.total - a.n.total)
+		.map(({ n, i }) => ({ i, slug: n.slug, name: n.name, detail: money(n.total) }));
+	$effect(() => {
+		faces.need(
+			[],
+			personLinks.slice(0, 25).flatMap((l) => [l.source.slug, l.target.slug])
+		);
+	});
+
+	let personAsk: AbortController | undefined;
+	async function loadPerson(id: string | null) {
+		personAsk?.abort();
+		const url = new URL(page.url.href);
+		url.searchParams.delete('org');
+		if (id) url.searchParams.set('u', id);
+		else url.searchParams.delete('u');
+		replaceState(url, {});
+		selected = null;
+		if (!id) {
+			person = null;
+			personLoading = false;
+			draw();
+			return;
+		}
+		personLoading = true;
+		const ask = (personAsk = new AbortController());
+		try {
+			const res = await fetch(`/api/person-transfers?u=${encodeURIComponent(id)}`, { signal: ask.signal });
+			person = res.ok ? await res.json() : null;
+		} catch {
+			if (ask.signal.aborted) return;
+			person = null;
+		}
+		personLoading = false;
+		touched = false;
+		view();
+		draw();
+	}
 
 	const selectedFlow = $derived(selected ? flow.get(selected.id) : undefined);
 	const neighbors = $derived(new Set(selectedFlow?.partners.map((p) => p.id) ?? []));
@@ -118,7 +184,7 @@
 		ctx.scale(k, k);
 
 		// Unselected links in one stroke per width, so thousands stay cheap.
-		const faint = selected ? 0.05 : 0.18;
+		const faint = selected || person ? 0.05 : 0.18;
 		for (const [min, max, w] of [
 			[0, 1e6, 0.5],
 			[1e6, 1e8, 1],
@@ -150,12 +216,25 @@
 			}
 			ctx.globalAlpha = 1;
 		}
+		if (person) {
+			for (const l of personLinks) {
+				ctx.beginPath();
+				ctx.moveTo(l.source.x!, l.source.y!);
+				ctx.lineTo(l.target.x!, l.target.y!);
+				ctx.strokeStyle = colors.sent;
+				ctx.globalAlpha = 0.7;
+				ctx.lineWidth = Math.max(1, Math.log10(l.amount / 100) / 2) / k;
+				ctx.stroke();
+			}
+			ctx.globalAlpha = 1;
+		}
 
+		const dimmed = selected || person;
 		for (const n of nodes) {
-			const lit = n === selected || neighbors.has(n.id);
+			const lit = n === selected || neighbors.has(n.id) || personNodes.has(n);
 			ctx.beginPath();
 			ctx.arc(n.x!, n.y!, n.r, 0, Math.PI * 2);
-			ctx.fillStyle = lit ? colors.lit : selected ? colors.nodeDim : colors.node;
+			ctx.fillStyle = lit ? colors.lit : dimmed ? colors.nodeDim : colors.node;
 			ctx.fill();
 			if (n === selected || n === hovered) {
 				ctx.lineWidth = 2 / k;
@@ -170,8 +249,12 @@
 		ctx.textBaseline = 'top';
 		ctx.lineJoin = 'round';
 		for (const n of nodes) {
-			const lit = n === selected || n === hovered || neighbors.has(n.id);
-			const show = selected ? n === selected || n === hovered || named.has(n.id) : n === hovered || n.r * k >= 9;
+			const lit = n === selected || n === hovered || neighbors.has(n.id) || personNodes.has(n);
+			const show = selected
+				? n === selected || n === hovered || named.has(n.id)
+				: person
+					? n === hovered || personNamed.has(n)
+					: n === hovered || n.r * k >= 9;
 			if (!show) continue;
 			const y = n.y! + n.r + 3 / k;
 			ctx.lineWidth = 3 / k;
@@ -195,15 +278,21 @@
 		draw();
 	}
 
-	function fit() {
+	/** Fits the picked person's orgs, or everything. */
+	function view() {
+		fit(person && personNodes.size ? [...personNodes] : nodes);
+	}
+
+	function fit(these: Node[] = nodes) {
 		let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-		for (const n of nodes) {
+		for (const n of these) {
 			x0 = Math.min(x0, n.x! - n.r);
 			y0 = Math.min(y0, n.y! - n.r);
 			x1 = Math.max(x1, n.x! + n.r);
 			y1 = Math.max(y1, n.y! + n.r);
 		}
-		const k = 0.92 * Math.min(width / (x1 - x0), height / (y1 - y0));
+		// Capped, so one or two orgs don't fill the screen.
+		const k = Math.min(3, 0.92 * Math.min(width / (x1 - x0), height / (y1 - y0)));
 		const t = zoomIdentity
 			.translate(width / 2, height / 2)
 			.scale(k)
@@ -217,8 +306,14 @@
 	}
 
 	function choose(n: Node | null, center = false) {
+		if (person || personLoading) {
+			personAsk?.abort();
+			person = null;
+			personLoading = false;
+		}
 		selected = n;
 		const url = new URL(page.url.href);
+		url.searchParams.delete('u');
 		if (n) url.searchParams.set('org', n.slug);
 		else url.searchParams.delete('org');
 		replaceState(url, {});
@@ -235,16 +330,6 @@
 		return d <= n.r + 4 / transform.k ? n : null;
 	}
 
-	function onSearch(e: Event) {
-		e.preventDefault();
-		const q = query.trim().toLowerCase();
-		if (!q) return;
-		const n =
-			nodes.find((n) => n.name.toLowerCase() === q || n.slug === q) ??
-			nodes.filter((n) => n.name.toLowerCase().includes(q)).sort((a, b) => b.total - a.total)[0];
-		if (n) choose(n, true);
-	}
-
 	$effect(() => {
 		isDark();
 		readColors();
@@ -257,7 +342,7 @@
 		big = !big;
 		// Once the canvas has its new size.
 		setTimeout(() => {
-			if (!touched) fit();
+			if (!touched) view();
 		}, 60);
 	}
 	$effect(() => {
@@ -295,16 +380,18 @@
 			.on('tick', () => {
 				// With less motion asked for, the dots aren't drawn until they've stopped moving.
 				if (still) return;
-				if (!touched && sim.alpha() > 0.05) fit();
+				if (!touched && sim.alpha() > 0.05) view();
 				draw();
 			})
 			.on('end', () => {
 				settling = false;
-				if (!touched) fit();
+				if (!touched) view();
 			});
 
 		const start = bySlug.get(page.url.searchParams.get('org') ?? '');
 		if (start) selected = start;
+		const who = page.url.searchParams.get('u');
+		if (who && !start) loadPerson(who);
 
 		return () => {
 			sim.stop();
@@ -327,20 +414,62 @@
 	<p class="lede">Orgs that sent or got money from another org. Bigger dots are orgs that moved more money.</p>
 </PageHeader>
 
+{#snippet face(src: string | null | undefined, name: string)}
+	<!-- Holds its size while the logo loads, so the row doesn't move when it arrives. -->
+	<span class="face">{#if src !== undefined}<Avatar {src} {name} kind="org" />{/if}</span>
+{/snippet}
+
 <svelte:window onkeydown={(e) => e.key === 'Escape' && big && toggleBig()} />
 
 <ChartTabs />
 <div class="layout" class:big>
 	<aside>
-		
-		<form onsubmit={onSearch}>
-			<input list="orgs" bind:value={query} placeholder="Find an org" aria-label="Find an org" />
-			<datalist id="orgs">
-				{#each nodes as n (n.id)}<option value={n.name}></option>{/each}
-			</datalist>
-		</form>
+		<ChartFind orgs={ranked} logos={faces.orgs} onneed={(slugs) => faces.need([], slugs)} onorg={(i) => choose(nodes[i], true)} onperson={loadPerson} />
 
-		{#if selected && selectedFlow}
+		{#if person}
+			<h2 class="who">
+				<a href="/user/{person.user.id}"
+					><Avatar src={person.user.photo} name={person.user.full_name ?? ''} kind="user" size={26} label={person.user.full_name ?? 'No name'} /></a
+				>
+			</h2>
+			{#if personLinks.length}
+				<p class="muted">Moved {money(personMoved)} over {count(personTransfers)} {personTransfers === 1 ? 'transfer' : 'transfers'} between orgs.</p>
+				<ol class="partners">
+					{#each personLinks.slice(0, 25) as l (l.source.id + l.target.id)}
+						<li>
+							<span class="pair">
+								<button type="button" onclick={() => focus(l.source)}>{@render face(faces.orgs[l.source.slug], l.source.name)}{l.source.name}</button>
+								<span class="to">to <button type="button" onclick={() => focus(l.target)}>{@render face(faces.orgs[l.target.slug], l.target.name)}{l.target.name}</button></span>
+							</span>
+							<span class="amounts">{money(l.amount)}</span>
+						</li>
+					{/each}
+				</ol>
+				{#if personLinks.length > 25}<p class="muted">and {count(personLinks.length - 25)} more</p>{/if}
+			{:else}
+				<p class="muted">No transfers between orgs.</p>
+			{/if}
+			{#if personTeams.length}
+				<h2>On {count(personTeams.length)} {personTeams.length === 1 ? 'team' : 'teams'}</h2>
+				<ol class="partners">
+					{#each personTeams.slice(0, 12) as o (o.id)}
+						{@const n = byId.get(o.id)}
+						<li>
+							{#if n}
+								<button type="button" onclick={() => focus(n)}>{@render face(o.logo, o.name)}{o.name}</button>
+							{:else}
+								<a href="/org/{o.slug}">{@render face(o.logo, o.name)}{o.name}</a>
+							{/if}
+						</li>
+					{/each}
+				</ol>
+				{#if personTeams.length > 12}<p class="muted">and {count(personTeams.length - 12)} more</p>{/if}
+			{/if}
+			<p><a href="/charts/people?u={person.user.id}">Where all their money went</a></p>
+			<button type="button" class="clear" onclick={() => loadPerson(null)}>Clear</button>
+		{:else if personLoading}
+			<p class="muted">Loading…</p>
+		{:else if selected && selectedFlow}
 			<h2><a href="/org/{selected.slug}">{selected.name}</a></h2>
 			<p class="totals">
 				<span class="sent">Sent {money(selectedFlow.sent)}</span>
@@ -377,7 +506,11 @@
 			</ol>
 		{/if}
 		<p class="key">
-			<span class="sent">Purple lines</span> are money that the selected org sent, and <span class="received">green lines</span> are money that it got.
+			{#if person}
+				<span class="sent">Purple lines</span> are transfers they made.
+			{:else}
+				<span class="sent">Purple lines</span> are money that the selected org sent, and <span class="received">green lines</span> are money that it got.
+			{/if}
 		</p>
 	</aside>
 
@@ -407,7 +540,7 @@
 				>{#if big}<Minimize2 size={14} aria-hidden="true" />Close{:else}<Maximize2 size={14} aria-hidden="true" />Expand{/if}</button
 			>
 		</div>
-		<button type="button" class="tool fit" onclick={() => fit()}>Fit</button>
+		<button type="button" class="tool fit" onclick={view}>Fit</button>
 	</div>
 </div>
 
@@ -433,9 +566,52 @@
 		color: var(--muted);
 		margin: 0.6rem 0 0;
 	}
+	/* The padding keeps focus rings inside the scroll box, which would clip them. */
 	aside {
 		overflow-y: auto;
-		padding-right: 0.25rem;
+		padding: 4px 0.25rem 4px 4px;
+		margin: -4px 0 0 -4px;
+	}
+	.who {
+		margin-top: 1rem;
+	}
+	.who a {
+		color: inherit;
+		text-decoration: none;
+	}
+	.pair {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.pair button {
+		display: block;
+		min-width: 0;
+	}
+	.to {
+		display: flex;
+		gap: 0.3em;
+		color: var(--muted);
+		font-size: 0.8rem;
+		min-width: 0;
+		white-space: nowrap;
+	}
+	.partners a {
+		color: var(--accent-ink);
+		text-decoration: none;
+	}
+	.face {
+		display: inline-flex;
+		flex: none;
+		width: 18px;
+		height: 18px;
+		margin-right: 0.35em;
+		vertical-align: -4px;
+		align-items: center;
+		justify-content: center;
+	}
+	.face :global(.avatar) {
+		margin-right: 0;
 	}
 	h2 {
 		font-size: 1rem;
@@ -449,15 +625,6 @@
 	}
 	.key {
 		margin-top: 1.25rem;
-	}
-	input {
-		width: 100%;
-		box-sizing: border-box;
-		padding: 0.45rem 0.6rem;
-		border: 1px solid var(--border-strong);
-		border-radius: 6px;
-		font: inherit;
-		margin-top: 0.6rem;
 	}
 	.totals {
 		display: flex;
