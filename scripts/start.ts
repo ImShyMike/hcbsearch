@@ -12,6 +12,7 @@ import { join, relative } from 'node:path';
 import { migrate } from '../crawler/migrate';
 import { startWorker, stopWorker } from '../crawler/worker';
 import { sql } from '../src/lib/server/db';
+import { setWarming } from '../src/lib/server/ready';
 import { onStop } from './stop';
 
 const root = join(import.meta.dir, '..');
@@ -86,11 +87,33 @@ onStop(async () => {
 
 await stopPrevious();
 await migrate();
+setWarming(true);
 await import(join(dir, 'index.js'));
 serving = true;
 mkdirSync(run, { recursive: true });
 writeFileSync(pidFile, `${process.pid}\n${dir}`);
 console.log(`serving ${relative(root, dir)} on http://${process.env.HOST}:${process.env.PORT}`);
+
+// Pages whose numbers take seconds to work out. They're kept for a few minutes once worked out, so loading
+// each one now means the first visitors don't wait. /healthz answers 503 until this is done, so a host that
+// waits for a healthy check only sends visitors here once it's warm. Gives up after WARM_LIMIT.
+const WARM = ['/?mode=transactions', '/stats', '/status', '/merchants', '/rankings', '/transfers', '/charts/people', '/charts/grants'];
+const WARM_LIMIT = 30_000;
+async function warm() {
+	const started = Date.now();
+	const host = ['0.0.0.0', '::'].includes(process.env.HOST!) ? '127.0.0.1' : process.env.HOST!.includes(':') ? `[${process.env.HOST}]` : process.env.HOST;
+	for (const path of WARM) {
+		const left = started + WARM_LIMIT - Date.now();
+		if (left <= 0) break;
+		await fetch(`http://${host}:${process.env.PORT}${path}`, { signal: AbortSignal.timeout(left) })
+			.then((r) => r.arrayBuffer())
+			.catch(() => {});
+	}
+	setWarming(false);
+	console.log(`warmed up in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+}
+// Not awaited: the worker below can wait a while for the old server's lock.
+void warm();
 
 // Old builds go, but the one before stays in case it's needed again, and so do ones other ports serve.
 const inUse = new Set(
