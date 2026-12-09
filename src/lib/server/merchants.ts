@@ -1,6 +1,7 @@
 // Card transactions grouped by merchant. HCB has no merchant field, but a swipe's memo is the merchant's name.
 // Spellings of one merchant share a key (see merchant-name.ts); `exact` groups by the memo itself instead.
 import { sql } from './db.ts';
+import { kept } from './kept.ts';
 import type { Fragment } from 'postgres';
 import { WEEKLY_UNDER, chartEnd, fillMonths, type Unit } from '../months.ts';
 import { merchantKey } from '../merchant-name.ts';
@@ -38,13 +39,14 @@ export async function merchantOf(memo: string) {
 }
 
 // The full list takes a while to group, and barely changes between visits.
-const cached = new Map<boolean, { at: number; rows: MerchantRow[] }>();
-const CACHE_MS = 10 * 60_000;
+const allMerchants = kept(10 * 60_000, (exact: boolean) => findMerchants('', exact, 500), (exact) => String(exact));
 
 /** Merchants by how many organizations swipe there, optionally narrowed to names containing `q`. */
 export async function merchants(q: string, exact = false, limit = 100): Promise<MerchantRow[]> {
-	const hit = cached.get(exact);
-	if (!q && hit && Date.now() - hit.at < CACHE_MS) return hit.rows.slice(0, limit);
+	return q ? findMerchants(q, exact, limit) : (await allMerchants(exact)).slice(0, limit);
+}
+
+async function findMerchants(q: string, exact: boolean, limit: number): Promise<MerchantRow[]> {
 	const name = exact ? sql`t.memo` : sql`t.merchant`;
 	const group = exact ? sql`lower(t.memo)` : sql`t.merchant_key`;
 	// A search keeps whole merchants: all of one's spellings when any of them matches.
@@ -66,10 +68,9 @@ export async function merchants(q: string, exact = false, limit = 100): Promise<
 		group by ${group}
 		having count(distinct t.org_id) >= ${MERCHANT_MIN_ORGS}
 		order by orgs desc, swipes desc
-		limit ${q ? limit : 500}
+		limit ${limit}
 	`;
-	if (!q) cached.set(exact, { at: Date.now(), rows: [...rows] });
-	return [...rows].slice(0, limit);
+	return [...rows];
 }
 
 export interface MerchantSummary {

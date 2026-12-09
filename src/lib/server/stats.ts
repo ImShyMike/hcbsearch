@@ -1,5 +1,6 @@
 // Totals across every organization, for the stats page.
 import { sql } from './db.ts';
+import { kept } from './kept.ts';
 import { COUNTED, SITE_FLOWS, daily, flows, type CountryRow } from './viz.ts';
 
 // Types in the donations and spending breakdowns. Bank account rows and HCB
@@ -101,14 +102,5 @@ async function compute() {
 }
 
 // The sums scan every transaction, and nothing here needs to be up to the second.
-let cached: { at: number; data: Promise<Awaited<ReturnType<typeof compute>>> } | null = null;
-
-/** The stats, worked out at most every five minutes. */
-export function siteStats() {
-	if (!cached || Date.now() - cached.at > 5 * 60_000) {
-		const data = compute();
-		cached = { at: Date.now(), data };
-		data.catch(() => (cached = null));
-	}
-	return cached.data;
-}
+/** The stats, kept for five minutes. */
+export const siteStats = kept(5 * 60_000, compute);

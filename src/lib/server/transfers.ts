@@ -1,12 +1,15 @@
 // Money moved between organizations by HCB transfers.
 import { sql } from './db.ts';
+import { kept } from './kept.ts';
 import type { GraphEdge } from '../graph.ts';
 
 /**
  * Every pair of orgs that sent each other money, one edge per direction.
  * With one org, only the edges touching it; with more, only the edges between them.
  */
-export async function transferEdges(orgs: string[] = []) {
+export const transferEdges = kept(5 * 60_000, edges, (orgs: string[] = []) => orgs.join(','));
+
+async function edges(orgs: string[] = []) {
 	const among =
 		orgs.length === 0
 			? sql``

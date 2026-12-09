@@ -1,16 +1,12 @@
 import { sql } from '#lib/server/db.ts';
 import { MAX_REQUESTS } from '#lib/server/limits.ts';
+import { kept } from '#lib/server/kept.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async () => {
-	const [[orgs], [txns], [extra], jobs, running, failing, schedules, runs, refs, htmlErrors, apiErrors, [requests]] = await Promise.all([
-		sql<{ total: number; crawled: number; unlisted: number; stale: number }[]>`
-			select count(*) filter (where not stale)::int as total,
-				count(*) filter (where not stale and txn_crawled_at is not null)::int as crawled,
-				count(*) filter (where not listed and not stale)::int as unlisted,
-				count(*) filter (where stale)::int as stale
-			from orgs
-		`,
+// Counting every transaction and record takes seconds, and these only creep up, so they're kept for
+// two minutes. The job queue below is read fresh on every visit.
+const bigCounts = kept(2 * 60_000, async () => {
+	const [[txns], [extra]] = await Promise.all([
 		sql<{ total: number; feed: number; deleted: number; expected: number }[]>`
 			select (select count(*)::int from transactions where deleted_at is null and source = 'ledger') as total,
 				(select count(*)::int from transactions where source = 'feed' and not ledger_dup and not never_settled) as feed,
@@ -39,7 +35,21 @@ export const load: PageServerLoad = async () => {
 				(select count(*)::int from card_grants) as grants,
 				(select count(*)::int from card_grants g where exists (select 1 from transactions t where t.card_grant_id = g.id)) as grants_linked,
 				(select count(*)::int from transactions where card_grant_id is not null) as grant_swipes
+		`
+	]);
+	return { txns, extra };
+});
+
+export const load: PageServerLoad = async () => {
+	const [[orgs], { txns, extra }, jobs, running, failing, schedules, runs, refs, htmlErrors, apiErrors, [requests]] = await Promise.all([
+		sql<{ total: number; crawled: number; unlisted: number; stale: number }[]>`
+			select count(*) filter (where not stale)::int as total,
+				count(*) filter (where not stale and txn_crawled_at is not null)::int as crawled,
+				count(*) filter (where not listed and not stale)::int as unlisted,
+				count(*) filter (where stale)::int as stale
+			from orgs
 		`,
+		bigCounts(),
 		sql<{ kind: string; priority: number; count: number }[]>`
 			select kind, priority, count(*)::int as count from jobs where started_at is null
 			group by kind, priority order by priority desc, kind

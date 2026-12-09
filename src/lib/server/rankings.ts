@@ -1,6 +1,7 @@
 // Organizations ranked by money in, money out, transactions, balance or total raised. Organizations
 // only, never people. Shared by /rankings and the MCP leaderboard tool.
 import { sql } from './db';
+import { kept } from './kept';
 import { IN_TYPES, OUT_TYPES } from './stats';
 
 export const RANK_BY = ['donations_and_invoices', 'spent', 'transactions', 'balance', 'total_raised'] as const;
@@ -29,7 +30,10 @@ export interface RankQuery {
 	limit: number;
 }
 
-export async function rankOrgs({ by, from, to, category, country, limit }: RankQuery): Promise<RankRow[]> {
+/** Kept for five minutes per ranking. */
+export const rankOrgs = kept(5 * 60_000, rank, (q: RankQuery) => JSON.stringify(q));
+
+async function rank({ by, from, to, category, country, limit }: RankQuery): Promise<RankRow[]> {
 	let orgWhere = sql`not o.stale and not coalesce(o.demo_mode, false)`;
 	if (category) orgWhere = sql`${orgWhere} and o.category = ${category.toLowerCase().replace(/[\s-]+/g, '_')}`;
 	if (country) orgWhere = sql`${orgWhere} and o.country ilike ${country.replace(/[\\%_]/g, (c) => '\\' + c)}`;

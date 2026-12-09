@@ -1,18 +1,7 @@
 // Data for the big site-wide charts under /charts. Each one scans a whole table, and none of them
-// needs to be up to the second, so each is worked out at most every ten minutes.
+// needs to be up to the second, so each is kept for ten minutes.
 import { sql } from './db.ts';
-
-function every<T>(ms: number, compute: () => Promise<T>) {
-	let cached: { at: number; data: Promise<T> } | null = null;
-	return () => {
-		if (!cached || Date.now() - cached.at > ms) {
-			const data = compute();
-			cached = { at: Date.now(), data };
-			data.catch(() => (cached = null));
-		}
-		return cached.data;
-	};
-}
+import { kept } from './kept.ts';
 
 const LIVE = sql`not o.stale and not coalesce(o.demo_mode, false)`;
 
@@ -27,7 +16,7 @@ export interface TeamOrg {
  * People on more than one organization's team: for each, the indexes in `orgs` of their teams.
  * The page links organizations that share people, and leaves out people on too many teams.
  */
-export const peopleNetwork = every(10 * 60_000, async () => {
+export const peopleNetwork = kept(10 * 60_000, async () => {
 	const rows = await sql<{ id: string; name: string | null; teams: string[] }[]>`
 		with m as (
 			select m.user_id, m.org_id from org_members m join orgs o on o.id = m.org_id where ${LIVE}
@@ -66,7 +55,7 @@ export interface GrantOrg {
  * cards), and where the spent part went. Merchants come from the grants' itemized spending, scaled to
  * each org's spending so the flows add up (itemized rows and balances disagree by about a percent).
  */
-export const grantMoney = every(10 * 60_000, async (topOrgs = 30, topMerchants = 30) => {
+export const grantMoney = kept(10 * 60_000, async (topOrgs: number = 30, topMerchants: number = 30) => {
 	const [orgs, merchants, pairs] = await Promise.all([
 		sql<{ id: string; slug: string | null; name: string | null; grants: number; given: number; back: number; left: number }[]>`
 			with back as (
@@ -124,7 +113,7 @@ export const grantMoney = every(10 * 60_000, async (topOrgs = 30, topMerchants =
 		orgs: [...top.map(({ id: _, ...o }) => o), ...(tail.length ? [rest] : [])],
 		merchants: merchants.map(({ name, spent, swipes }) => ({ name, spent, swipes }))
 	};
-});
+}, (topOrgs = 30, topMerchants = 30) => `${topOrgs},${topMerchants}`);
 
 export type MoveKind = 'card' | 'reimbursed' | 'payment' | 'transfer' | 'grant';
 

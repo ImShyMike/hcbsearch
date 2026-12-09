@@ -1,5 +1,6 @@
 import type { Fragment } from 'postgres';
 import { sql } from './db';
+import { kept } from './kept';
 import { parseAmount, parseDateRange, parseQuery, statusKey, type Filter, type FilterKey, type ParsedQuery } from '../search/query';
 import { merchantKey } from '../merchant-name';
 
@@ -301,28 +302,7 @@ async function summarize(where: Fragment, typed: boolean) {
 type Summary = Awaited<ReturnType<typeof summarize>>;
 
 // Browsing everything adds up every transaction, the same for everyone, so it's kept for a few minutes.
-// A stale one is served while a fresh one loads, so only the first visit after a restart waits.
-const BROWSE_FRESH_FOR = 5 * 60_000;
-let browse: { at: number; summary: Summary } | null = null;
-let browseLoading: Promise<Summary> | null = null;
-
-function loadBrowse(where: Fragment) {
-	browseLoading ??= summarize(where, false)
-		.then((summary) => {
-			browse = { at: Date.now(), summary };
-			return summary;
-		})
-		.finally(() => {
-			browseLoading = null;
-		});
-	return browseLoading;
-}
-
-async function browseSummary(where: Fragment): Promise<Summary> {
-	if (!browse) return loadBrowse(where);
-	if (Date.now() - browse.at > BROWSE_FRESH_FOR) loadBrowse(where).catch((err) => console.error('browse totals:', err));
-	return browse.summary;
-}
+const browseSummary = kept(5 * 60_000, (where: Fragment): Promise<Summary> => summarize(where, false));
 
 export async function search(params: SearchParams, scope: Fragment[] = []) {
 	const parsed = parseQuery(params.q);
