@@ -759,8 +759,12 @@
 		margin-right: 0.3em;
 		vertical-align: middle;
 	}
+	/* The box hugs the capital letters, so the row centers the picture on them whatever the font.
+	   Equal padding keeps that center and leaves room for descenders inside the clipped box. */
 	.list button {
 		min-width: 0;
+		text-box: trim-both cap alphabetic;
+		padding-block: 0.3em;
 	}
 	.n {
 		margin-left: auto;
