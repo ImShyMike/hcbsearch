@@ -157,4 +157,4 @@ bun run check
 
 ## Disclaimer
 
-HCB Search is not afficiated with [HCB](https://hcb.hackclub.com).
+HCB Search is not affiliated with [HCB](https://hcb.hackclub.com).
