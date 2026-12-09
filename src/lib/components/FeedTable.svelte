@@ -5,8 +5,10 @@
 	import type { FeedRow } from '#lib/server/feed.ts';
 	import { signedMoney, txnClass } from '#lib/format.ts';
 	import LocalTime from './LocalTime.svelte';
+	import Ago from './Ago.svelte';
 
-	let { rows }: { rows: FeedRow[] } = $props();
+	/** agoFrom: when the server made the rows; times then show how long ago instead of the clock time. */
+	let { rows, agoFrom }: { rows: FeedRow[]; agoFrom?: Date | string } = $props();
 </script>
 
 <div class="scroll">
@@ -19,7 +21,7 @@
 				{@const I = activityIcon(a.key)}
 				{@const href = a.txn_id ? `/txn/${a.txn_id}` : a.org_slug ? `/org/${a.org_slug}` : null}
 				<tr class={txnClass(a)}>
-					<td class="date"><LocalTime at={a.created_at} withDate /></td>
+					<td class="date">{#if agoFrom}<Ago at={a.created_at} serverNow={agoFrom} />{:else}<LocalTime at={a.created_at} withDate />{/if}</td>
 					<td class="event">
 						<I />{#if href}<a {href}>{activityLabel(a.key)}</a>{:else}{activityLabel(a.key)}{/if}
 						{#if a.txn_id}<div class="meta">{a.txn_memo || '(no memo)'}</div>{/if}

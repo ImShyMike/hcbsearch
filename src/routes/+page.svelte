@@ -115,7 +115,7 @@
 			<h2>Recent activity</h2>
 			<a href="/feed">Full feed</a>
 		</div>
-		<FeedTable rows={data.recent} />
+		<FeedTable rows={data.recent} agoFrom={data.now} />
 	</section>
 	</div>
 {:else}

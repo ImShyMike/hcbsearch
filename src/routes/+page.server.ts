@@ -18,7 +18,7 @@ export const load: PageServerLoad = async ({ url }) => {
 
 	// The front page: a search box and what just happened.
 	if (!mode && !params.q.trim() && url.searchParams.size === 0) {
-		return { home: true as const, recent: await feedRows({ limit: 12 }) };
+		return { home: true as const, recent: await feedRows({ limit: 12 }), now: new Date() };
 	}
 
 	// Plain words also match names, so every kind gets a count, and the first page shows the top names.
