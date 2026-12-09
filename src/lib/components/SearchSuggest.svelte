@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { tick } from 'svelte';
 	import type { Component } from 'svelte';
 	import type { QuickGroup } from '../../routes/api/quick/+server.ts';
 	import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
@@ -37,6 +38,8 @@
 		icon?: Icon;
 		href?: string;
 		fill?: string;
+		/** Where the cursor goes after filling. */
+		caret?: number;
 		/** A filter or one of its values: a short label, then a longer hint. */
 		syntax?: boolean;
 	}
@@ -121,18 +124,35 @@
 	}
 
 	const quote = (v: string) => (/[\s"]/.test(v) ? `"${v.replace(/"/g, '')}"` : v);
-	const replaceEnd = (at: number, token: string) => `${q.slice(0, at)}${token} `;
+	// Suggestions are for the word at the cursor: `head` is the text before it, `rest` what follows
+	// that word, so a filter can be finished in the middle of the box.
+	let head = '';
+	let rest = '';
+	function readCaret() {
+		const caret = input && document.activeElement === input ? (input.selectionStart ?? q.length) : q.length;
+		const tail = q.slice(caret);
+		head = q.slice(0, caret);
+		rest = tail.slice(/^\S*/.exec(tail)![0].length);
+	}
+
+	/** Puts a finished token in place of the word at the cursor, then a space. */
+	const putToken = (at: number, token: string) => ({
+		fill: `${q.slice(0, at)}${token}${rest || ' '}`,
+		caret: at + token.length + 1
+	});
+	/** Puts a filter's name in, ready for its value. */
+	const startFilter = (at: number, token: string) => ({ fill: `${q.slice(0, at)}${token}${rest}`, caret: at + token.length });
 
 	const keyItem = (f: FilterSpec, neg: string, at: number): Suggestion => ({
 		label: `${neg}${f.key}:`,
 		detail: f.hint,
 		icon: FILTER_ICONS[f.key],
-		fill: `${q.slice(0, at)}${neg}${f.key}:`,
+		...startFilter(at, `${neg}${f.key}:`),
 		syntax: true
 	});
 
 	/** Every filter, for an empty box or one that just finished a word. */
-	const allFilters = () => [{ title: 'Filters', items: specs.map((f) => keyItem(f, '', q.length)) }];
+	const allFilters = () => [{ title: 'Filters', items: specs.map((f) => keyItem(f, '', head.length)) }];
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let controller: AbortController | undefined;
@@ -177,7 +197,7 @@
 				label: words ? token : v.label,
 				detail: `${count(v.count)} ${v.count === 1 ? 'transaction' : 'transactions'}`,
 				icon: key === 'type' ? typeIcon(v.value) : (VALUE_ICONS[key] ?? FILTER_ICONS[key]),
-				fill: replaceEnd(at, token),
+				...putToken(at, token),
 				syntax: words
 			};
 		});
@@ -193,7 +213,7 @@
 			label: i.label,
 			detail: i.detail,
 			icon: GROUP_ICONS[NAMED[key]],
-			fill: replaceEnd(f.at, `${f.neg}${filterToken(key, key === 'org' ? i.href.replace('/org/', '') : i.label)}`)
+			...putToken(f.at, `${f.neg}${filterToken(key, key === 'org' ? i.href.replace('/org/', '') : i.label)}`)
 		}));
 	}
 
@@ -206,12 +226,13 @@
 	function update() {
 		clearTimeout(timer);
 		controller?.abort();
-		if (!q.trim() || /\s$/.test(q)) return show(allFilters());
+		readCaret();
+		if (!head.trim() || /\s$/.test(head)) return show(allFilters());
 
-		const f = filterAtEnd(q);
+		const f = filterAtEnd(head);
 		if (f && mode === 'transactions' && LIVE.includes(f.spec.key as FilterKey)) {
 			const key = f.spec.key as FilterKey;
-			const context = q.slice(0, f.at).trim();
+			const context = `${q.slice(0, f.at)}${rest}`.trim();
 			const title = `${key}:`;
 			const few = FEW.includes(key);
 			const asked = q;
@@ -252,7 +273,7 @@
 								label: `${f.neg}${key}:${quote(v.value)}`,
 								detail: v.hint ?? '',
 								icon: isType ? typeIcon(v.value) : key === 'in' && isSearchMode(v.value) ? MODE_ICONS[v.value] : undefined,
-								fill: replaceEnd(f.at, `${f.neg}${key}:${quote(v.value)}`),
+								...putToken(f.at, `${f.neg}${key}:${quote(v.value)}`),
 								syntax: true
 							}))
 					}
@@ -270,7 +291,7 @@
 		}
 
 		// A word that starts a filter's name, plus (on the main search) pages for plain words.
-		const k = keyAtEnd(q);
+		const k = keyAtEnd(head);
 		const keys = k ? [{ title: 'Filters', items: specs.filter((s) => s.key.startsWith(k.partial)).map((s) => keyItem(s, k.neg, k.at)) }] : [];
 		const text = /[:"]/.test(q) ? '' : q.trim();
 		if (scoped || text.length < 2) return show(keys);
@@ -302,7 +323,11 @@
 		} else if (s.fill !== undefined) {
 			q = s.fill;
 			input?.focus();
-			update();
+			const caret = s.caret ?? q.length;
+			tick().then(() => {
+				input?.setSelectionRange(caret, caret);
+				update();
+			});
 		}
 	}
 
@@ -342,6 +367,8 @@
 		aria-activedescendant={open && active >= 0 ? `sg-${active}` : undefined}
 		oninput={update}
 		onfocus={update}
+		onclick={update}
+		onkeyup={(e) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && update()}
 		onblur={() => (open = false)}
 		{onkeydown}
 	/>
