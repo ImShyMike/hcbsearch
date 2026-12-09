@@ -1,5 +1,7 @@
 <script lang="ts">
 	import ChartTabs from '#lib/components/ChartTabs.svelte';
+	import Maximize2 from '@lucide/svelte/icons/maximize-2';
+	import Minimize2 from '@lucide/svelte/icons/minimize-2';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Meta from '#lib/components/Meta.svelte';
 	import { onMount, untrack } from 'svelte';
@@ -401,9 +403,11 @@
 		{/if}
 		{#if settling}<p class="settling">Laying out…</p>{/if}
 		<div class="tools">
-			<button type="button" class="tool" onclick={toggleBig}>{big ? 'Close' : 'Expand'}</button>
-			<button type="button" class="tool" onclick={() => fit()}>Fit</button>
+			<button type="button" class="tool" onclick={toggleBig}
+				>{#if big}<Minimize2 size={14} aria-hidden="true" />Close{:else}<Maximize2 size={14} aria-hidden="true" />Expand{/if}</button
+			>
 		</div>
+		<button type="button" class="tool fit" onclick={() => fit()}>Fit</button>
 	</div>
 </div>
 
@@ -555,6 +559,11 @@
 		display: flex;
 		gap: 0.4rem;
 	}
+	.fit {
+		position: absolute;
+		right: 0.75rem;
+		bottom: 0.75rem;
+	}
 	@media (max-width: 760px) {
 		.layout {
 			grid-template-columns: 1fr;
@@ -563,5 +572,10 @@
 		.canvas {
 			height: 70vh;
 		}
+	}
+	.tool {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
 	}
 </style>

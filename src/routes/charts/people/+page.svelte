@@ -3,6 +3,8 @@
 	import { goto } from '$app/navigation';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import ChartTabs from '#lib/components/ChartTabs.svelte';
+	import Maximize2 from '@lucide/svelte/icons/maximize-2';
+	import Minimize2 from '@lucide/svelte/icons/minimize-2';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Meta from '#lib/components/Meta.svelte';
 	import PeopleFind from '#lib/components/PeopleFind.svelte';
@@ -595,9 +597,11 @@
 		{#if settling}<p class="settling">Laying out…</p>{/if}
 		<div class="tools">
 			{#if person && !flowOpen}<button type="button" class="tool" onclick={() => (flowOpen = true)}>Where the money went</button>{/if}
-			<button type="button" class="tool" onclick={toggleBig}>{big ? 'Close' : 'Expand'}</button>
-			<button type="button" class="tool" onclick={() => fit()}>Fit</button>
+			<button type="button" class="tool" onclick={toggleBig}
+				>{#if big}<Minimize2 size={14} aria-hidden="true" />Close{:else}<Maximize2 size={14} aria-hidden="true" />Expand{/if}</button
+			>
 		</div>
+		<button type="button" class="tool fit" onclick={() => fit()}>Fit</button>
 		{#if person && flowOpen}
 			<div class="flow" role="dialog" aria-label="Where {person.user.full_name ?? 'their'}'s money went">
 				<div class="flow-head">
@@ -824,6 +828,11 @@
 		display: flex;
 		gap: 0.4rem;
 	}
+	.fit {
+		position: absolute;
+		right: 0.75rem;
+		bottom: 0.75rem;
+	}
 	.flow {
 		position: absolute;
 		inset: 0;
@@ -859,5 +868,10 @@
 		.canvas {
 			height: 70vh;
 		}
+	}
+	.tool {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
 	}
 </style>

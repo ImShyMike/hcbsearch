@@ -1,6 +1,8 @@
 <script lang="ts">
 	// Card grant money: which orgs gave it, what happened to it, and where the spent part went.
 	import ChartTabs from '#lib/components/ChartTabs.svelte';
+	import Maximize2 from '@lucide/svelte/icons/maximize-2';
+	import Minimize2 from '@lucide/svelte/icons/minimize-2';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Meta from '#lib/components/Meta.svelte';
 	import Sankey, { type SankeyLink, type SankeyNode } from '#lib/components/Sankey.svelte';
@@ -92,7 +94,9 @@
 				{/if}
 			</p>
 		</div>
-		<button type="button" class="tool" onclick={() => (big = !big)}>{big ? 'Close' : 'Expand'}</button>
+		<button type="button" class="tool" onclick={() => (big = !big)}
+			>{#if big}<Minimize2 size={14} aria-hidden="true" />Close{:else}<Maximize2 size={14} aria-hidden="true" />Expand{/if}</button
+		>
 	</div>
 	<!-- Drawn at the space's own width (and its height when expanded), so it never stretches. -->
 	<div class="area" bind:clientWidth={areaW} bind:clientHeight={areaH}>
@@ -253,5 +257,10 @@
 	.num {
 		text-align: right;
 		font-variant-numeric: tabular-nums;
+	}
+	.tool {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
 	}
 </style>
