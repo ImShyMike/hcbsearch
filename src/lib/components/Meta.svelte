@@ -2,6 +2,7 @@
 	// The page's <title> plus what search engines and link previews read. Addresses are made
 	// absolute from the site's origin (ORIGIN when the server sets it).
 	import { page } from '$app/state';
+	import { version } from '$app/env';
 
 	let {
 		title,
@@ -27,6 +28,8 @@
 	const full = $derived(title ? `${title} · ${SITE}` : SITE);
 	const origin = $derived(page.url.origin);
 	const canonical = $derived(origin + page.url.pathname);
+	// Link previews keep an image by its address, so each build's cards get their own.
+	const imageUrl = $derived(`${origin}${image}?v=${encodeURIComponent(version)}`);
 </script>
 
 <svelte:head>
@@ -38,7 +41,7 @@
 	<meta property="og:title" content={title ?? SITE} />
 	{#if clipped}<meta property="og:description" content={clipped} />{/if}
 	<meta property="og:url" content={canonical} />
-	<meta property="og:image" content={origin + image} />
+	<meta property="og:image" content={imageUrl} />
 	<meta property="og:image:width" content="1200" />
 	<meta property="og:image:height" content="630" />
 	<meta name="twitter:card" content="summary_large_image" />
