@@ -39,14 +39,14 @@
 		{ href: '/rankings', label: 'Rankings' },
 		{ href: '/stats', label: 'Stats' },
 		{ href: '/merchants', label: 'Merchants' },
-		{ href: '/transfers', label: 'Transfers' }
+		{ href: '/transfers', label: 'Charts' }
 	];
 	function here(href: string) {
 		const path = page.url.pathname;
 		// Searches are on / too, so only the bare front page counts as Home, and any search or list is Browse.
 		if (href === '/') return path === '/' && !page.url.search;
 		if (href.startsWith('/?')) return path === '/' && !!page.url.search;
-		// A merchant's own page sits under /merchant/, next to the list at /merchants. The other charts sit with Transfers.
+		// A merchant's own page sits under /merchant/, next to the list at /merchants. Charts opens on the transfers chart, and the others sit under /charts/.
 		if (href === '/transfers' && path.startsWith('/charts/')) return true;
 		return path === href || path.startsWith(href + '/') || (href === '/merchants' && path.startsWith('/merchant/'));
 	}
