@@ -1,6 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.ts';
-import { activityFor, orgGrants, orgPayments, orgDonorCount, orgDonors, orgInvoices, orgRecords, orgSponsors } from '#lib/server/records.ts';
+import { activityPage, cardPage, failedPage, grantPage, orgDonorCount, orgDonors, orgInvoices, orgSponsors, paymentPage } from '#lib/server/records.ts';
 import { pageOf, readParams, search } from '#lib/server/search.ts';
 import { findOrg, orgCashflow, orgFamily, orgMembers, orgMonthlyDonors, orgTxnCount } from '#lib/server/orgs.ts';
 import { daily, flows, merchantSpend } from '#lib/server/viz.ts';
@@ -18,19 +18,22 @@ export const load: PageServerLoad = async ({ params, url }) => {
 	}
 
 	const tab = ORG_TABS.find((t) => t === url.searchParams.get('tab')) ?? 'transactions';
+	// ?page= pages the open tab's list. The others load their first page, for their counts.
+	const pageFor = (t: (typeof ORG_TABS)[number]) => (t === tab ? Number(url.searchParams.get('page')) || 1 : 1);
 	// ?at=<txn> opens the page of the list that transaction is on, to highlight it there.
 	const query = readParams(url);
 	const at = tab === 'transactions' ? url.searchParams.get('at') : null;
 	const atPage = at && !url.searchParams.has('page') ? await pageOf(query, [sql`t.org_id = ${org.id}`], at) : null;
 	if (atPage) query.page = atPage;
 
-	const [members, result, records, grants, payments, activity, family, txns, periods, monthly, sponsors, invoices, donorCount, donors, charts] = await Promise.all([
+	const [members, result, cards, failed, grants, payments, activity, family, txns, periods, monthly, sponsors, invoices, donorCount, donors, charts] = await Promise.all([
 		orgMembers(org.id),
 		tab === 'transactions' ? search(query, [sql`t.org_id = ${org.id}`]) : null,
-		orgRecords(org.id),
-		orgGrants(org.id),
-		orgPayments(org.id),
-		activityFor({ org: org.id }, 30),
+		cardPage(sql`r.org_id = ${org.id}`, pageFor('cards')),
+		failedPage(org.id, pageFor('records')),
+		grantPage(sql`g.org_id = ${org.id}`, pageFor('grants')),
+		paymentPage(org.id, pageFor('payments')),
+		activityPage({ org: org.id }, pageFor('activity')),
 		orgFamily(org.id),
 		orgTxnCount(org.id),
 		orgCashflow(org),
@@ -54,9 +57,10 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		...donors,
 		members,
 		result,
-		...records,
-		...grants,
-		...payments,
+		cards,
+		failed,
+		grants,
+		payments,
 		activity,
 		days: charts?.[0] ?? null,
 		flows: charts?.[1] ?? null,

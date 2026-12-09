@@ -38,6 +38,30 @@ export interface ActivityRow {
 
 const LIMIT = 200;
 
+/** One page of a list, and where it sits in the whole list. */
+export interface ListPage<T> {
+	rows: T[];
+	total: number;
+	page: number;
+	pages: number;
+}
+
+export const PER_PAGE = 100;
+export const ACTIVITY_PER_PAGE = 50;
+
+/** Counts the list, then reads the page asked for, or the last one when it asks past the end. */
+async function listPage<T>(
+	page: number,
+	per: number,
+	count: Promise<{ total: number }[]>,
+	rows: (limit: number, offset: number) => Promise<Iterable<T>>
+): Promise<ListPage<T>> {
+	const [{ total }] = await count;
+	const pages = Math.max(1, Math.ceil(total / per));
+	const at = Math.min(Math.max(1, Math.floor(page) || 1), pages);
+	return { rows: [...(await rows(per, (at - 1) * per))], total, page: at, pages };
+}
+
 /**
  * The matching transaction on the record's own org, when we have it. HCB
  * sometimes gives a record a different transaction id than the org's ledger
@@ -89,39 +113,61 @@ const grantSelect = sql`
 	left join users u on u.id = g.user_id
 `;
 
+/** A page of card grants, newest first: an org's (`g.org_id = ...`) or a person's (`g.user_id = ...`). */
+export function grantPage(where: ReturnType<typeof sql>, page: number, per = PER_PAGE) {
+	return listPage<GrantRow>(
+		page,
+		per,
+		sql<{ total: number }[]>`select count(*)::int as total from card_grants g where ${where}`,
+		(limit, offset) => sql<GrantRow[]>`${grantSelect} where ${where} order by g.created_at desc, g.id limit ${limit} offset ${offset}`
+	);
+}
+
 /** An org's card grants, newest first, and how many it has in all. */
 export async function orgGrants(orgId: string) {
-	const [rows, [{ total }]] = await Promise.all([
-		sql<GrantRow[]>`${grantSelect} where g.org_id = ${orgId} order by g.created_at desc, g.id limit ${LIMIT}`,
-		sql<{ total: number }[]>`select count(*)::int as total from card_grants where org_id = ${orgId}`
-	]);
-	return { grants: [...rows], grantTotal: total };
+	const p = await grantPage(sql`g.org_id = ${orgId}`, 1, LIMIT);
+	return { grants: p.rows, grantTotal: p.total };
 }
 
 export async function userGrants(userId: string) {
-	return [...(await sql<GrantRow[]>`${grantSelect} where g.user_id = ${userId} order by g.created_at desc, g.id limit ${LIMIT}`)];
+	return (await grantPage(sql`g.user_id = ${userId}`, 1, LIMIT)).rows;
+}
+
+/** A page of cards, newest first, leaving out grant cards: an org's (`r.org_id = ...`) or a person's (`r.user_id = ...`). */
+export function cardPage(where: ReturnType<typeof sql>, page: number, per = PER_PAGE) {
+	const cards = sql`${where} and r.kind = 'card' and r.deleted_at is null and ${notGrantCard}`;
+	return listPage<RecordRow>(
+		page,
+		per,
+		sql<{ total: number }[]>`select count(*)::int as total from objects r where ${cards}`,
+		(limit, offset) => sql<RecordRow[]>`${recordSelect} where ${cards} order by r.happened_at desc nulls last, r.id limit ${limit} offset ${offset}`
+	);
+}
+
+/**
+ * A page of an org's records that never became a transaction there: rejected transfers, bounced
+ * check deposits... Unpaid invoices are under their sponsor instead.
+ */
+export function failedPage(orgId: string, page: number, per = PER_PAGE) {
+	// Two lookups instead of recordSelect's `or`, which the planner can't answer from one index.
+	const failed = sql`r.org_id = ${orgId} and r.kind not in ('card', 'invoice') and r.deleted_at is null
+		and not exists (select 1 from transactions t where t.id = r.txn_id and t.org_id = r.org_id)
+		and not exists (select 1 from transactions t where t.linked_id = r.id and t.org_id = r.org_id)`;
+	return listPage<RecordRow>(
+		page,
+		per,
+		sql<{ total: number }[]>`select count(*)::int as total from objects r where ${failed}`,
+		(limit, offset) => sql<RecordRow[]>`${recordSelect} where ${failed} order by r.happened_at desc nulls last, r.id limit ${limit} offset ${offset}`
+	);
 }
 
 export async function orgRecords(orgId: string) {
-	const [cards, offLedger] = await Promise.all([
-		sql<RecordRow[]>`${recordSelect}
-			where r.org_id = ${orgId} and r.kind = 'card' and r.deleted_at is null and ${notGrantCard}
-			order by r.happened_at desc nulls last limit ${LIMIT}`,
-		// Records that never became a transaction here: rejected transfers, bounced check deposits...
-		// Unpaid invoices are under their sponsor instead.
-		sql<RecordRow[]>`${recordSelect}
-			where r.org_id = ${orgId} and r.kind not in ('card', 'invoice') and r.deleted_at is null and t.id is null
-			order by r.happened_at desc nulls last limit ${LIMIT}`
-	]);
-	return { cards: [...cards], offLedger: [...offLedger] };
+	const [cards, offLedger] = await Promise.all([cardPage(sql`r.org_id = ${orgId}`, 1, LIMIT), failedPage(orgId, 1, LIMIT)]);
+	return { cards: cards.rows, offLedger: offLedger.rows };
 }
 
 export async function userCards(userId: string) {
-	return [
-		...(await sql<RecordRow[]>`${recordSelect}
-			where r.user_id = ${userId} and r.kind = 'card' and r.deleted_at is null and ${notGrantCard}
-			order by r.happened_at desc nulls last limit ${LIMIT}`)
-	];
+	return (await cardPage(sql`r.user_id = ${userId}`, 1, LIMIT)).rows;
 }
 
 export async function txnRecords(txnId: string, linkedId: string | null) {
@@ -139,6 +185,20 @@ const activitySelect = sql`
 	left join users u on u.id = a.user_id
 	left join transactions t on t.id = a.txn_id
 `;
+
+/** A page of an org's or a person's activity, newest first. */
+export function activityPage(filter: { org: string } | { user: string }, page: number, per = ACTIVITY_PER_PAGE) {
+	const where = 'user' in filter ? sql`a.user_id = ${filter.user}` : sql`a.org_id = ${filter.org}`;
+	return listPage<ActivityRow>(
+		page,
+		per,
+		sql<{ total: number }[]>`select count(*)::int as total from activities a where ${where}`,
+		// Picks the page's ids first, so deep pages don't join the rows they skip.
+		(limit, offset) => sql<ActivityRow[]>`${activitySelect}
+			where a.id in (select a.id from activities a where ${where} order by a.created_at desc, a.id limit ${limit} offset ${offset})
+			order by a.created_at desc, a.id`
+	);
+}
 
 export async function activityFor(filter: { org?: string; user?: string; txn?: string }, limit = 50) {
 	const where = filter.txn
@@ -161,18 +221,25 @@ export interface PaymentRow {
 	txn_id: string | null;
 }
 
-/** An org's payments page (ACH, checks, wires...), newest first, including ones that never became a transaction. */
-export async function orgPayments(orgId: string) {
-	const [rows, [{ total }]] = await Promise.all([
-		sql<PaymentRow[]>`
+/** A page of an org's payments, newest first, including ones that never became a transaction. */
+export function paymentPage(orgId: string, page: number, per = PER_PAGE) {
+	return listPage<PaymentRow>(
+		page,
+		per,
+		sql<{ total: number }[]>`select count(*)::int as total from payments where org_id = ${orgId}`,
+		(limit, offset) => sql<PaymentRow[]>`
 			select p.n, p.kind, p.created_at, p.status, p.name, p.purpose, p.amount_cents::float8 as amount_cents,
 				(select t.id from transactions t where t.id = p.txn_id and t.deleted_at is null) as txn_id
 			from payments p where p.org_id = ${orgId}
-			order by p.created_at desc, p.n limit ${LIMIT}
-		`,
-		sql<{ total: number }[]>`select count(*)::int as total from payments where org_id = ${orgId}`
-	]);
-	return { payments: [...rows], paymentTotal: total };
+			order by p.created_at desc, p.n limit ${limit} offset ${offset}
+		`
+	);
+}
+
+/** An org's payments page (ACH, checks, wires...), newest first, including ones that never became a transaction. */
+export async function orgPayments(orgId: string) {
+	const p = await paymentPage(orgId, 1, LIMIT);
+	return { payments: p.rows, paymentTotal: p.total };
 }
 
 export interface SponsorRow {

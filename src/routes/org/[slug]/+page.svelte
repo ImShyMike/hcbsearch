@@ -16,6 +16,7 @@
 	import GrantTable from '#lib/components/GrantTable.svelte';
 	import PaymentTable from '#lib/components/PaymentTable.svelte';
 	import ActivityList from '#lib/components/ActivityList.svelte';
+	import Pager from '#lib/components/Pager.svelte';
 	import { categoryLabel, count, date, hcbOrgUrl, money } from '#lib/format.ts';
 	import { addFilter, filterToken } from '#lib/search/query.ts';
 	import { periodFilter } from '#lib/months.ts';
@@ -86,20 +87,25 @@
 		[
 			{ key: 'transactions', label: 'Transactions', count: data.txns, show: true },
 			{ key: 'charts', label: 'Charts', count: null, show: data.txns > 0 },
-			{ key: 'grants', label: 'Card grants', count: data.grantTotal, show: data.grantTotal > 0 },
-			{ key: 'cards', label: 'Cards', count: data.cards.length, show: data.cards.length > 0 },
-			{ key: 'payments', label: 'Payments', count: data.paymentTotal, show: data.paymentTotal > 0 },
+			{ key: 'grants', label: 'Card grants', count: data.grants.total, show: data.grants.total > 0 },
+			{ key: 'cards', label: 'Cards', count: data.cards.total, show: data.cards.total > 0 },
+			{ key: 'payments', label: 'Payments', count: data.payments.total, show: data.payments.total > 0 },
 			{ key: 'donors', label: 'Donors', count: data.donorCount.named, show: data.donorCount.named > 0 || data.donorCount.anonymous },
 			{ key: 'sponsors', label: 'Sponsors', count: data.sponsors.length, show: data.sponsors.length > 0 },
 			{ key: 'members', label: 'Members', count: data.members.length, show: data.members.length > 0 },
-			{ key: 'activity', label: 'Activity', count: null, show: data.activity.length > 0 },
+			{ key: 'activity', label: 'Activity', count: data.activity.total, show: data.activity.total > 0 },
 			{ key: 'suborgs', label: 'Sub-orgs', count: data.children.length, show: data.children.length > 0 },
-			{ key: 'records', label: 'Failed payments', count: data.offLedger.length, show: data.offLedger.length > 0 }
+			{ key: 'records', label: 'Failed payments', count: data.failed.total, show: data.failed.total > 0 }
 		]
 			.filter((t) => t.show || t.key === data.tab)
 			.map((t) => ({ href: tabHref(t.key), label: t.label, count: t.count, current: t.key === data.tab }))
 	);
 </script>
+
+<!-- Page links under a tab's list. Page 1 keeps the tab's plain address. -->
+{#snippet pager(list: { page: number; pages: number })}
+	{#if list.pages > 1}<Pager page={list.page} pages={list.pages} href={(p) => (p > 1 ? `${tabHref(data.tab)}&page=${p}` : tabHref(data.tab))} />{/if}
+{/snippet}
 
 <Meta
 	title={org.name}
@@ -166,16 +172,17 @@
 		<ActivityCalendar days={data.days.days} end={data.days.end} href={(d) => `/org/${org.slug}?q=${encodeURIComponent(`on:${d}`)}`} />
 	{/if}
 {:else if data.tab === 'grants'}
-	{#if data.grantTotal > data.grants.length}<p class="muted">The {count(data.grants.length)} newest of {count(data.grantTotal)}.</p>{/if}
-	<GrantTable rows={data.grants} />
+	<GrantTable rows={data.grants.rows} />
+	{@render pager(data.grants)}
 {:else if data.tab === 'cards'}
-	<RecordTable rows={data.cards} />
+	<RecordTable rows={data.cards.rows} />
+	{@render pager(data.cards)}
 {:else if data.tab === 'payments'}
 	<p class="muted">
 		ACH transfers, checks, wires and other payments, including ones that were rejected or canceled and never became a transaction.
-		{#if data.paymentTotal > data.payments.length}The {count(data.payments.length)} newest of {count(data.paymentTotal)}.{/if}
 	</p>
-	<PaymentTable rows={data.payments} />
+	<PaymentTable rows={data.payments.rows} />
+	{@render pager(data.payments)}
 {:else if data.tab === 'donors'}
 	<p class="muted">Who gave to this organization, biggest givers first. Open a donor to see their donations.</p>
 	<div class="scroll">
@@ -290,8 +297,8 @@
 		{/each}
 	</ul>
 {:else if data.tab === 'activity'}
-	<p class="muted">The 30 newest events.</p>
-	<ActivityList rows={data.activity} show={['user', 'txn']} />
+	<ActivityList rows={data.activity.rows} show={['user', 'txn']} />
+	{@render pager(data.activity)}
 {:else if data.tab === 'suborgs'}
 	<ul class="names">
 		{#each data.children as c (c.slug)}
@@ -305,7 +312,8 @@
 	</ul>
 {:else if data.tab === 'records'}
 	<p class="muted">Payments that were canceled, rejected or returned, so they never reached the ledger.</p>
-	<RecordTable rows={data.offLedger} />
+	<RecordTable rows={data.failed.rows} />
+	{@render pager(data.failed)}
 {/if}
 
 {#if data.tab !== 'transactions' && !tabs.find((t) => t.current)?.count && data.tab !== 'activity' && data.tab !== 'charts'}

@@ -7,6 +7,7 @@
 	import RecordTable from '#lib/components/RecordTable.svelte';
 	import GrantTable from '#lib/components/GrantTable.svelte';
 	import ActivityList from '#lib/components/ActivityList.svelte';
+	import Pager from '#lib/components/Pager.svelte';
 	import { count, money } from '#lib/format.ts';
 	let { data } = $props();
 	const user = $derived(data.user);
@@ -20,14 +21,19 @@
 	const tabs = $derived(
 		[
 			{ key: 'transactions', label: 'Transactions', count: data.stats.txns, show: true },
-			{ key: 'cards', label: 'Cards', count: data.cards.length, show: data.cards.length > 0 },
-			{ key: 'grants', label: 'Card grants', count: data.grants.length, show: data.grants.length > 0 },
-			{ key: 'activity', label: 'Activity', count: null, show: data.activity.length > 0 }
+			{ key: 'cards', label: 'Cards', count: data.cards.total, show: data.cards.total > 0 },
+			{ key: 'grants', label: 'Card grants', count: data.grants.total, show: data.grants.total > 0 },
+			{ key: 'activity', label: 'Activity', count: data.activity.total, show: data.activity.total > 0 }
 		]
 			.filter((t) => t.show || t.key === data.tab)
 			.map((t) => ({ href: tabHref(t.key), label: t.label, count: t.count, current: t.key === data.tab }))
 	);
 </script>
+
+<!-- Page links under a tab's list. Page 1 keeps the tab's plain address. -->
+{#snippet pager(list: { page: number; pages: number })}
+	{#if list.pages > 1}<Pager page={list.page} pages={list.pages} href={(p) => (p > 1 ? `${tabHref(data.tab)}&page=${p}` : tabHref(data.tab))} />{/if}
+{/snippet}
 
 <!-- Shareable, but kept out of search engines so nobody is found by name. -->
 <Meta title={name} image="/og/user/{user.id}" index={false} />
@@ -56,10 +62,12 @@
 	{/if}
 	<SearchView result={data.result} base="/user/{user.id}" placeholder="Search {user.full_name ?? 'this user'}'s transactions" hide={['user']} />
 {:else if data.tab === 'cards'}
-	<RecordTable rows={data.cards} showOrg />
+	<RecordTable rows={data.cards.rows} showOrg />
+	{@render pager(data.cards)}
 {:else if data.tab === 'grants'}
-	<GrantTable rows={data.grants} showOrg />
+	<GrantTable rows={data.grants.rows} showOrg />
+	{@render pager(data.grants)}
 {:else if data.tab === 'activity'}
-	<p class="muted">The 30 newest events.</p>
-	<ActivityList rows={data.activity} show={['org', 'txn']} />
+	<ActivityList rows={data.activity.rows} show={['org', 'txn']} />
+	{@render pager(data.activity)}
 {/if}
