@@ -36,7 +36,7 @@
 	}
 </script>
 
-<Meta title={subjectTitle(subject)} description="Spending on one {noun} from {subject.org_name ?? 'an organization'} on HCB." index={false} />
+<Meta title={subjectTitle(subject)} description="Spending on one {noun} from {subject.org_name ?? 'an organization'} on HCB." image="/og/{subject.kind}/{subject.id}" index={false} />
 
 <SubjectHeader {subject} />
 

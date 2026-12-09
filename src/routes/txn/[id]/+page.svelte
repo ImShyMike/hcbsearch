@@ -17,7 +17,7 @@
 	]);
 </script>
 
-<Meta title={t.memo || t.id} index={false} />
+<Meta title={t.memo || t.id} image="/og/txn/{t.id}" index={false} />
 
 {#if t.deleted_at}
 	<p class="notice">HCB no longer lists this transaction. It was last seen {when(t.last_seen_at)} and marked removed {when(t.deleted_at)}.</p>
