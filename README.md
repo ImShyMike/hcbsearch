@@ -1,46 +1,122 @@
-# HCB Search
+<a href="https://hcbsearch.shymike.dev">
+    <h1 align="center">
+        <img alt="HCB Search's logo" src="./static/icon-192.png" />
+        <br/>HCB Search
+    </h1>
+</a>
+<h3 align="center">Search, charts, insights and stats for HCB data</h3>
 
-Search every transaction from public Hack Club organizations on HCB, by memo, user, recipient, donor, amount, date, type, tag or organization.
+---
 
-A worker copies the data from HCB's public v3 API into Postgres, and a SvelteKit app searches that copy. See `PLAN.md` for the design and what's next.
+Advanced search for everything from organizations and transactions to users, cards and card grants. All the data comes from [HCB](https://hcb.hackclub.com) and it's [public API](https://hcb.hackclub.com/docs/api/v3).
 
-## Setup
+## Agentic?
+
+Just add the MCP to your AI tool of choice:
+
+```text
+https://hcbsearch.shymike.dev/mcp
+```
+
+Instructions for a few popular options:
+
+<details>
+  <summary>Claude Code</summary>
+
+  ```sh
+  claude mcp add --transport http hcb-search https://hcbsearch.shymike.dev/mcp
+  ```
+</details>
+
+<details>
+  <summary>Claude (web and desktop)</summary>
+
+  Settings → Connectors → Add custom connector, then paste:
+
+  ```sh
+  https://hcbsearch.shymike.dev/mcp
+  ```
+</details>
+
+<details>
+  <summary>Codex</summary>
+
+  ```sh
+  codex mcp add hcb-search --url https://hcbsearch.shymike.dev/mcp
+  ```
+</details>
+
+<details>
+  <summary>Cursor</summary>
+
+  In `~/.cursor/mcp.json`:
+
+  ```json
+  {
+    "mcpServers": {
+      "hcb-search": { "url": "https://hcbsearch.shymike.dev/mcp" }
+    }
+  }
+  ```
+</details>
+
+<details>
+  <summary>VS Code</summary>
+
+  ```sh
+  code --add-mcp '{"name":"hcb-search","type":"http","url":"https://hcbsearch.shymike.dev/mcp"}'
+  ```
+</details>
+
+<details>
+  <summary>Gemini CLI</summary>
+
+  In `~/.gemini/settings.json`:
+
+  ```json
+  {
+    "mcpServers": {
+      "hcb-search": { "httpUrl": "https://hcbsearch.shymike.dev/mcp" }
+    }
+  }
+  ```
+</details>
+
+<details>
+  <summary>Windsurf</summary>
+
+  In `~/.codeium/windsurf/mcp_config.json`:
+
+  ```json
+  {
+    "mcpServers": {
+      "hcb-search": { "serverUrl": "https://hcbsearch.shymike.dev/mcp" }
+    }
+  }
+  ```
+</details>
+
+## Local Setup
 
 Needs Bun and Postgres with `pg_trgm`.
 
 ```sh
+git clone https://github.com/ImShyMike/hcbsearch.git
+cd hcbsearch
 bun install
 createdb hcbsearch
 ```
-
-The app connects to `DATABASE_URL`, or to a local `hcbsearch` database over `/run/postgresql` when it's unset.
 
 ## Running
 
 ```sh
 bun run start                      # build, then serve the app and run the worker (again to restart)
 bun run serve                      # the same, on the newest build there is
-PORT=8080 bun run start            # another port (default 3000, localhost only; set HOST to expose)
 bun run dev                        # Vite dev server plus the worker
 WORKER=0 bun run dev               # web app only
 ```
 
-The worker keeps a job queue in Postgres, so stopping and starting it picks up where it left off. On its own it:
-
-- refreshes the list of public orgs every hour and queues a full crawl for every org it hasn't crawled yet (the first run is the backfill)
-- reads HCB's activity feed every minute and re-crawls recent pages of orgs that changed
-- compares each org's transaction count with HCB's every ~6 hours (paused while the queue is busy)
-- re-crawls the last 30 days of active orgs daily, to catch settled amounts and edited memos
-- finds orgs that are public but not listed, through rows on other ledgers and transfer lookups
-- pairs both sides of transfers
-- stores every event from the activity feed, and goes back through its whole history once
-- fetches each org's cards, invoices, transfers and other records weekly, once nothing else is queued
-
-Progress is at `/status`. Only one worker runs at a time, even if `start` and `dev` are both open.
-
-It stays under 850 requests per 5 minutes (HCB allows 1,000 per IP, so a browser on the same IP still has room). `HCB_MAX_REQUESTS`, `HCB_CONCURRENCY`, `WORKER_JOBS`, `DISCOVER_TRANSFERS`, `ACTIVITY_PAGES` and `ACTIVITY_CONCURRENCY` change the pace.
-
-For one-off jobs, run these by hand. They have their own rate limit, so avoid them during the backfill:
+### One-off jobs
 
 ```sh
 bun run crawl txns hq some-org     # full crawl of specific orgs now
@@ -50,9 +126,34 @@ bun run crawl discover             # look for unlisted orgs
 bun run crawl link                 # pair transfers
 ```
 
+(avoid running these while running a backfill to avoid ratelimits)
+
+## Enviroment variables
+
+|Variable|Default|What?|
+|-|-|-|
+|`DATABASE_URL`|hcbsearch|Postgres database url|
+|`HCB_MAX_REQUESTS`|850|Max requests to HCB per 5 minutes (HCB's max: 1,000)|
+|`HCB_CONCURRENCY`|8|Max in-flight requests|
+|`WORKER_JOBS`|3|Org crawls the worker runs at once|
+|`DISCOVER_TRANSFERS`|60|Transfers looked up per run (every 10 minutes) to find unlisted orgs|
+|`ACTIVITY_PAGES`|30|Max activity feed pages read per run|
+|`ACTIVITY_CONCURRENCY`|4|Max in-flight requests for activity feed fetching|
+|`ACTIVITY_PER_PAGE`|50|Events per activity feed page|
+
 ## Checks
 
 ```sh
 bun test
 bun run check
 ```
+
+## Thanks
+
+- The [HCB API](https://hcb.hackclub.com/docs/api/v3) for being the primary data source
+- [HCBScan](https://github.com/3kh0/hcbscan) by [Echo](https://github.com/3kh0) for the project inspiration
+- [Luke](https://github.com/Luke-Oldenburg) for merging my [HCB bugfix PR](https://github.com/hackclub/hcb/pull/16331) in 3 minutes
+
+## Disclaimer
+
+HCB Search is not afficiated with [HCB](https://hcb.hackclub.com).
