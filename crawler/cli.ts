@@ -8,10 +8,12 @@
 //   bun crawler/cli.ts check                gate 1: stored rows vs each org's x-total
 //   bun crawler/cli.ts merchants            redo card swipes' merchant names
 //   bun crawler/cli.ts grants               pair every grant's spending rows with swipes again
+//   bun crawler/cli.ts deposits             fetch check deposits stored before HCB linked them
 
 import { sql } from '../src/lib/server/db';
-import { limiter, startRequestLog } from './hcb';
-import { linkGrantCards, markLedgerDups, markNeverSettled, matchGrantItems, namePrivateOrgs, pairGrantCards, refreshMerchantNames } from './store';
+import { EXPAND, HttpError, getOne, limiter, startRequestLog } from './hcb';
+import { transactionShape } from './shapes';
+import { linkGrantCards, markLedgerDups, markNeverSettled, matchGrantItems, namePrivateOrgs, pairGrantCards, refreshMerchantNames, upsertTransactions } from './store';
 import { crawlOrgFull, crawlOrgList, crawlOrgObjects, discover, gateReport, linkGrantReturns, linkTransfers, pool } from './tasks';
 
 async function findOrgs(refs: string[]) {
@@ -58,6 +60,34 @@ async function rematchGrants() {
 	console.log('grant cards:', await pairGrantCards());
 }
 
+// HCB sent check deposits without a type or their deposit until hackclub/hcb#16331, so rows
+// stored before then lack the depositor and status. Fetching each one again fills them in.
+async function refetchDeposits() {
+	const rows = await sql<{ id: string; org_id: string }[]>`
+		select id, org_id from transactions
+		where type = 'check_deposit' and linked_id is null and deleted_at is null and source = 'ledger'
+		order by date desc
+	`;
+	let done = 0;
+	const failed: string[] = [];
+	await pool(rows, 8, async (row) => {
+		try {
+			const t = await getOne(`/transactions/${row.id}`, transactionShape, { expand: EXPAND });
+			await upsertTransactions([t], row.org_id);
+		} catch (err) {
+			failed.push(`${row.id}: ${err instanceof HttpError ? err.status : err}`);
+		}
+		if (++done % 200 === 0) console.log(`${done}/${rows.length}`);
+	});
+	// The org's check deposit list can lag behind, so its records take the fresh status too.
+	const synced = await sql`
+		update objects o set status = t.status from transactions t
+		where t.type = 'check_deposit' and o.id = t.linked_id and t.status is not null and o.status is distinct from t.status
+	`;
+	console.log(`${rows.length - failed.length}/${rows.length} fetched, ${synced.count} records got a newer status`);
+	for (const f of failed) console.log(`failed ${f}`);
+}
+
 const [cmd, ...args] = process.argv.slice(2);
 const requestLog = await startRequestLog();
 try {
@@ -71,11 +101,12 @@ try {
 	}
 	else if (cmd === 'merchants') console.log(`${await refreshMerchantNames()} card swipes got new merchant names`);
 	else if (cmd === 'grants') await rematchGrants();
+	else if (cmd === 'deposits') await refetchDeposits();
 	else if (cmd === 'check') {
 		const r = await gateReport();
 		for (const p of r.problems) console.log(p);
 		console.log(`gate 1: ${r.ok}/${r.attempted} crawled orgs match exactly`);
-	} else console.log('usage: bun crawler/cli.ts orgs | txns <slug...> | objects <slug...> | discover [N] | link | check | merchants | grants');
+	} else console.log('usage: bun crawler/cli.ts orgs | txns <slug...> | objects <slug...> | discover [N] | link | check | merchants | grants | deposits');
 } finally {
 	await requestLog.flush();
 	await sql.end();
