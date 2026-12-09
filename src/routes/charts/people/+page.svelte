@@ -2,7 +2,7 @@
 	// Organizations linked by the people on both their teams, and where one person's money went.
 	import { goto } from '$app/navigation';
 	import Avatar from '#lib/components/Avatar.svelte';
-	import ChartTabs, { pageLook } from '#lib/components/ChartTabs.svelte';
+	import ChartTabs from '#lib/components/ChartTabs.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Meta from '#lib/components/Meta.svelte';
 	import PeopleFind from '#lib/components/PeopleFind.svelte';
@@ -163,9 +163,8 @@
 		);
 	});
 
-	const look = () => (pageLook() ? 'look=page' : '');
-	const goPerson = (id: string) => goto(`/charts/people?${[`u=${encodeURIComponent(id)}`, look()].filter(Boolean).join('&')}`, { reset: false });
-	const leavePerson = () => goto(`/charts/people${look() ? `?${look()}` : ''}`, { reset: false });
+	const goPerson = (id: string) => goto(`/charts/people?u=${encodeURIComponent(id)}`, { reset: false });
+	const leavePerson = () => goto('/charts/people', { reset: false });
 
 	const flags = $derived.by(() => {
 		if (!person) return [];
@@ -400,6 +399,22 @@
 		draw();
 	});
 
+	/** The chart and its side panel over the whole screen. */
+	let big = $state(false);
+	function toggleBig() {
+		big = !big;
+		// Once the canvas has its new size.
+		setTimeout(() => {
+			if (!touched) fit();
+		}, 60);
+	}
+	$effect(() => {
+		document.documentElement.style.overflow = big ? 'hidden' : '';
+		return () => {
+			document.documentElement.style.overflow = '';
+		};
+	});
+
 	onMount(() => {
 		ctx = canvas.getContext('2d')!;
 		const observer = new ResizeObserver(resize);
@@ -436,24 +451,29 @@
 	<span class="face">{#if src !== undefined}<Avatar {src} {name} {kind} />{/if}</span>
 {/snippet}
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && flowOpen && (flowOpen = false)} />
+<svelte:window
+	onkeydown={(e) => {
+		if (e.key !== 'Escape') return;
+		if (flowOpen) flowOpen = false;
+		else if (big) toggleBig();
+	}}
+/>
 
-{#if pageLook()}
-	<PageHeader
-		title="People across orgs"
-		figures={[
-			{ label: 'Orgs linked', value: count(shown.orgs) },
-			{ label: 'People on more than one team', value: count(shown.people) },
-			{ label: 'Links', value: count(shown.links) }
-		]}
-	>
-		<p class="lede">Orgs linked by the people on both their teams. Find a person to see their orgs and where their money went.</p>
-	</PageHeader>
-{/if}
+<PageHeader
+	title="People across orgs"
+	figures={[
+		{ label: 'Orgs linked', value: count(shown.orgs) },
+		{ label: 'People on more than one team', value: count(shown.people) },
+		{ label: 'Links', value: count(shown.links) }
+	]}
+>
+	<p class="lede">Orgs linked by the people on both their teams. Find a person to see their orgs and where their money went.</p>
+</PageHeader>
+
 <ChartTabs />
-<div class="layout" class:page={pageLook()}>
+<div class="layout" class:big>
 	<aside>
-		{#if !pageLook()}<h1>People across orgs</h1>{/if}
+		
 		<PeopleFind orgs={ranked} logos={faces.orgs} onneed={(slugs) => need([], slugs)} onorg={(i) => choose(all[i], true)} onperson={goPerson} />
 
 		{#if person}
@@ -529,12 +549,7 @@
 				<p class="muted">Click a person to see where their money went.</p>
 				<button type="button" class="clear" onclick={() => choose(null)}>Clear</button>
 			{:else}
-				{#if !pageLook()}
-				<p class="muted">
-					{count(shown.orgs)} orgs linked by {count(shown.people)} people who are on more than one of their teams. Bigger dots have more of these
-					people. Find a person to see their orgs and where their money went.
-				</p>
-				{/if}
+				
 				<h2>Most people shared</h2>
 				<ol class="list">
 					{#each biggest as n (n.i)}
@@ -580,6 +595,7 @@
 		{#if settling}<p class="settling">Laying out…</p>{/if}
 		<div class="tools">
 			{#if person && !flowOpen}<button type="button" class="tool" onclick={() => (flowOpen = true)}>Where the money went</button>{/if}
+			<button type="button" class="tool" onclick={toggleBig}>{big ? 'Close' : 'Expand'}</button>
 			<button type="button" class="tool" onclick={() => fit()}>Fit</button>
 		</div>
 		{#if person && flowOpen}
@@ -613,13 +629,18 @@
 		display: grid;
 		grid-template-columns: 300px 1fr;
 		gap: 1rem;
-		height: calc(100dvh - 11rem);
-		min-height: 480px;
-	}
-	/* Like the site's other pages: the page scrolls, and the chart is one block of it. */
-	.layout.page {
 		height: 680px;
 		margin-top: 1rem;
+	}
+	/* Expanded: the chart and its side panel cover the screen. */
+	.layout.big {
+		position: fixed;
+		inset: 0;
+		z-index: 200;
+		height: auto;
+		margin: 0;
+		padding: 1rem;
+		background: var(--bg);
 	}
 	.lede {
 		color: var(--muted);
@@ -628,10 +649,6 @@
 	aside {
 		overflow-y: auto;
 		padding-right: 0.25rem;
-	}
-	h1 {
-		font-size: 1.25rem;
-		margin: 0 0 0.4rem;
 	}
 	h2 {
 		font-size: 1rem;

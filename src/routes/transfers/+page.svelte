@@ -1,5 +1,5 @@
 <script lang="ts">
-	import ChartTabs, { pageLook } from '#lib/components/ChartTabs.svelte';
+	import ChartTabs from '#lib/components/ChartTabs.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Meta from '#lib/components/Meta.svelte';
 	import { onMount, untrack } from 'svelte';
@@ -249,6 +249,22 @@
 		draw();
 	});
 
+	/** The chart and its side panel over the whole screen. */
+	let big = $state(false);
+	function toggleBig() {
+		big = !big;
+		// Once the canvas has its new size.
+		setTimeout(() => {
+			if (!touched) fit();
+		}, 60);
+	}
+	$effect(() => {
+		document.documentElement.style.overflow = big ? 'hidden' : '';
+		return () => {
+			document.documentElement.style.overflow = '';
+		};
+	});
+
 	onMount(() => {
 		ctx = canvas.getContext('2d')!;
 		const observer = new ResizeObserver(resize);
@@ -298,28 +314,23 @@
 
 <Meta title="Transfers between orgs" description="Money that moved between organizations on HCB." />
 
-{#if pageLook()}
-	<PageHeader
-		title="Transfers between orgs"
-		figures={[
-			{ label: 'Moved between orgs', value: money(nodes.reduce((n, x) => n + x.total, 0) / 2) },
-			{ label: 'Orgs', value: count(nodes.length) },
-			{ label: 'Transfers', value: count(transfers) }
-		]}
-	>
-		<p class="lede">Orgs that sent or got money from another org. Bigger dots are orgs that moved more money.</p>
-	</PageHeader>
-{/if}
+<PageHeader
+	title="Transfers between orgs"
+	figures={[
+		{ label: 'Moved between orgs', value: money(nodes.reduce((n, x) => n + x.total, 0) / 2) },
+		{ label: 'Orgs', value: count(nodes.length) },
+		{ label: 'Transfers', value: count(transfers) }
+	]}
+>
+	<p class="lede">Orgs that sent or got money from another org. Bigger dots are orgs that moved more money.</p>
+</PageHeader>
+
+<svelte:window onkeydown={(e) => e.key === 'Escape' && big && toggleBig()} />
+
 <ChartTabs />
-<div class="layout" class:page={pageLook()}>
+<div class="layout" class:big>
 	<aside>
-		{#if !pageLook()}
-			<h1>Transfers between orgs</h1>
-			<p class="muted">
-				{count(nodes.length)} orgs that sent or got money from another org, over {count(transfers)} transfers. Bigger dots are orgs that
-				moved more money.
-			</p>
-		{/if}
+		
 		<form onsubmit={onSearch}>
 			<input list="orgs" bind:value={query} placeholder="Find an org" aria-label="Find an org" />
 			<datalist id="orgs">
@@ -389,7 +400,10 @@
 			<p class="hover">{hovered.name} · {money(hovered.total)}</p>
 		{/if}
 		{#if settling}<p class="settling">Laying out…</p>{/if}
-		<button type="button" class="fit" onclick={() => fit()}>Fit</button>
+		<div class="tools">
+			<button type="button" class="tool" onclick={toggleBig}>{big ? 'Close' : 'Expand'}</button>
+			<button type="button" class="tool" onclick={() => fit()}>Fit</button>
+		</div>
 	</div>
 </div>
 
@@ -398,13 +412,18 @@
 		display: grid;
 		grid-template-columns: 300px 1fr;
 		gap: 1rem;
-		height: calc(100dvh - 11rem);
-		min-height: 480px;
-	}
-	/* Like the site's other pages: the page scrolls, and the chart is one block of it. */
-	.layout.page {
 		height: 640px;
 		margin-top: 1rem;
+	}
+	/* Expanded: the chart and its side panel cover the screen. */
+	.layout.big {
+		position: fixed;
+		inset: 0;
+		z-index: 200;
+		height: auto;
+		margin: 0;
+		padding: 1rem;
+		background: var(--bg);
 	}
 	.lede {
 		color: var(--muted);
@@ -413,10 +432,6 @@
 	aside {
 		overflow-y: auto;
 		padding-right: 0.25rem;
-	}
-	h1 {
-		font-size: 1.25rem;
-		margin: 0 0 0.4rem;
 	}
 	h2 {
 		font-size: 1rem;
@@ -490,7 +505,7 @@
 		font-size: 0.8rem;
 	}
 	.clear,
-	.fit {
+	.tool {
 		font: inherit;
 		font-size: 0.85rem;
 		padding: 0.3rem 0.8rem;
@@ -533,10 +548,12 @@
 		bottom: 0.75rem;
 		color: var(--muted);
 	}
-	.fit {
+	.tools {
 		position: absolute;
 		right: 0.75rem;
 		top: 0.75rem;
+		display: flex;
+		gap: 0.4rem;
 	}
 	@media (max-width: 760px) {
 		.layout {

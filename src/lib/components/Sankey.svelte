@@ -131,7 +131,14 @@
 
 <div class="sankey" bind:this={box}>
 	<!-- Links in an SVG break the preload-on-scroll observer (it reads an SVG link's href as a string), so these preload on hover. -->
-	<svg viewBox="-4 -4 {width + 8} {height + 8}" role="img" aria-label={label} style="max-width: {width + 60}px" data-sveltekit-preload-code="hover">
+	<svg
+		viewBox="-4 -4 {width + 8} {height + 8}"
+		role="img"
+		aria-label={label}
+		style:max-width="{width + 60}px"
+		style:height="{height + 8}px"
+		data-sveltekit-preload-code="hover"
+	>
 		<g>
 			{#each chart.bands as l, i (i)}
 				<path d={path(l)} class="band {l.tone}" class:dim={dim(l)} />
@@ -194,7 +201,6 @@
 		display: block;
 		width: 100%;
 		min-width: 640px;
-		height: auto;
 		font-size: 12px;
 	}
 	.band {

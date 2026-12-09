@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Card grant money: which orgs gave it, what happened to it, and where the spent part went.
-	import ChartTabs, { pageLook } from '#lib/components/ChartTabs.svelte';
+	import ChartTabs from '#lib/components/ChartTabs.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Meta from '#lib/components/Meta.svelte';
 	import Sankey, { type SankeyLink, type SankeyNode } from '#lib/components/Sankey.svelte';
@@ -10,6 +10,16 @@
 	let { data } = $props();
 
 	let only = $state<GrantOrg | null>(null);
+	/** The chart over the whole screen. */
+	let big = $state(false);
+	let areaW = $state(0);
+	let areaH = $state(0);
+	$effect(() => {
+		document.documentElement.style.overflow = big ? 'hidden' : '';
+		return () => {
+			document.documentElement.style.overflow = '';
+		};
+	});
 	const shown = $derived(only ? [only] : data.orgs);
 	const pct = (v: number, of: number) => (of > 0 ? `${Math.round((v / of) * 100)}%` : '');
 
@@ -57,30 +67,45 @@
 
 <Meta title="Where card grant money ends up" description="Card grant money on HCB: who gave it, what happened to it, and the shops it was spent at." />
 
-{#if pageLook()}
-	<PageHeader
-		title="Where card grant money ends up"
-		figures={[
-			{ label: `Given over ${count(data.orgs.reduce((n, o) => n + o.grants, 0))} card grants`, value: money(chart.total) },
-			{ label: 'Spent', value: money(data.orgs.reduce((n, o) => n + o.spent, 0)) },
-			{ label: 'Came back', value: money(data.orgs.reduce((n, o) => n + o.back, 0)), income: true },
-			{ label: 'Still on cards', value: money(data.orgs.reduce((n, o) => n + o.left, 0)) }
-		]}
-	/>
-{/if}
-<ChartTabs />
-{#if !pageLook()}<h1>Where card grant money ends up</h1>{/if}
-<p class="muted lede" class:page={pageLook()}>
-	{#if only}
-		{only.name} gave {money(only.given)} over {count(only.grants)} card grants.
-		<button type="button" class="link" onclick={() => (only = null)}>Show every org</button>
-	{:else}
-		{#if !pageLook()}{money(chart.total)} given out over {count(data.orgs.reduce((n, o) => n + o.grants, 0))} card grants.{/if} Click an org to see only
-		its money.
-	{/if}
-</p>
+<PageHeader
+	title="Where card grant money ends up"
+	figures={[
+		{ label: `Given over ${count(data.orgs.reduce((n, o) => n + o.grants, 0))} card grants`, value: money(chart.total) },
+		{ label: 'Spent', value: money(data.orgs.reduce((n, o) => n + o.spent, 0)) },
+		{ label: 'Came back', value: money(data.orgs.reduce((n, o) => n + o.back, 0)), income: true },
+		{ label: 'Still on cards', value: money(data.orgs.reduce((n, o) => n + o.left, 0)) }
+	]}
+/>
+<svelte:window onkeydown={(e) => e.key === 'Escape' && big && (big = false)} />
 
-<Sankey columns={chart.columns} links={chart.links} onpick={pick} label="Card grant money from orgs, to what happened to it, to the shops it was spent at" />
+<ChartTabs />
+<div class="frame" class:big>
+	<div class="bar">
+		<div>
+			{#if big}<h2>Where card grant money ends up</h2>{/if}
+			<p class="muted lede">
+				{#if only}
+					{only.name} gave {money(only.given)} over {count(only.grants)} card grants.
+					<button type="button" class="link" onclick={() => (only = null)}>Show every org</button>
+				{:else}
+					Click an org to see only its money.
+				{/if}
+			</p>
+		</div>
+		<button type="button" class="tool" onclick={() => (big = !big)}>{big ? 'Close' : 'Expand'}</button>
+	</div>
+	<!-- Drawn at the space's own width (and its height when expanded), so it never stretches. -->
+	<div class="area" bind:clientWidth={areaW} bind:clientHeight={areaH}>
+		<Sankey
+			width={Math.max(640, (areaW || 1108) - 8)}
+			height={big ? Math.max(420, areaH - 8) : 720}
+			columns={chart.columns}
+			links={chart.links}
+			onpick={pick}
+			label="Card grant money from orgs, to what happened to it, to the shops it was spent at"
+		/>
+	</div>
+</div>
 
 <p class="muted key">
 	<span class="sw accent"></span>Spent <span class="sw green"></span>Came back to the org (returned, canceled or expired) <span class="sw gray"></span>Still on
@@ -105,46 +130,76 @@
 	</table>
 {/snippet}
 
-{#if pageLook()}
-	<div class="tables">
-		<section>
-			<h2>Orgs that gave the most</h2>
-			{@render orgTable()}
-		</section>
-		<section>
-			<h2>Shops it was spent at</h2>
-			<table>
-				<thead><tr><th>Shop</th><th class="num">Transactions</th><th class="num">Spent</th></tr></thead>
-				<tbody>
-					{#each data.merchants as m, i (i)}
-						<tr>
-							<td><a href={merchantHref(m.name)}>{m.name}</a></td>
-							<td class="num">{count(m.swipes)}</td>
-							<td class="num">{money(m.spent)}</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</section>
-	</div>
-{:else}
-	<details>
-		<summary>As a table</summary>
+<div class="tables">
+	<section>
+		<h2>Orgs that gave the most</h2>
 		{@render orgTable()}
-	</details>
-{/if}
+	</section>
+	<section>
+		<h2>Shops it was spent at</h2>
+		<table>
+			<thead><tr><th>Shop</th><th class="num">Transactions</th><th class="num">Spent</th></tr></thead>
+			<tbody>
+				{#each data.merchants as m, i (i)}
+					<tr>
+						<td><a href={merchantHref(m.name)}>{m.name}</a></td>
+						<td class="num">{count(m.swipes)}</td>
+						<td class="num">{money(m.spent)}</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</section>
+</div>
 
 <style>
-	h1 {
-		font-size: 1.25rem;
-		margin: 0 0 0.3rem;
-	}
 	.muted {
 		color: var(--muted);
 		font-size: 0.85rem;
 	}
 	.lede {
-		margin: 0 0 1rem;
+		margin: 0;
+	}
+	.frame {
+		margin-top: 1rem;
+	}
+	.bar {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 1rem;
+		margin-bottom: 0.75rem;
+	}
+	.bar h2 {
+		font-size: 1.1rem;
+		margin: 0 0 0.2rem;
+	}
+	.tool {
+		font: inherit;
+		font-size: 0.85rem;
+		padding: 0.3rem 0.8rem;
+		border: 1px solid var(--border-strong);
+		border-radius: 6px;
+		background: var(--surface);
+		color: var(--text);
+		cursor: pointer;
+		flex: none;
+	}
+	/* Expanded: the chart covers the screen. */
+	.frame.big {
+		position: fixed;
+		inset: 0;
+		z-index: 200;
+		margin: 0;
+		padding: 1rem 1.25rem;
+		background: var(--bg);
+		display: flex;
+		flex-direction: column;
+	}
+	.frame.big .area {
+		flex: 1;
+		min-height: 0;
+		overflow: hidden;
 	}
 	.link {
 		all: unset;
@@ -176,12 +231,6 @@
 	}
 	.sw.gray {
 		background: var(--graph-node);
-	}
-	details {
-		margin-top: 1rem;
-	}
-	.lede.page {
-		margin-top: 1rem;
 	}
 	.tables {
 		display: grid;
