@@ -155,10 +155,8 @@
 	</table>
 </div>
 
-<div class="per-day">
-	<h2>Transactions per day</h2>
-	<YearPicker years={data.days.years} year={data.days.year} href={(y) => (y ? `/stats?year=${y}` : '/stats')} />
-</div>
+<YearPicker years={data.days.years} year={data.days.year} href={(y) => (y ? `/stats?year=${y}` : '/stats')} />
+<h2>Transactions per day</h2>
 <ActivityCalendar days={data.days.days} start={data.days.start} end={data.days.end} href={(d) => search(`on:${d}`)} />
 
 <h2>Money in and out per day</h2>
@@ -245,14 +243,6 @@
 </div>
 
 <style>
-	/* The year picker sits on the heading's line and drops under it when there's no room. */
-	.per-day {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		justify-content: space-between;
-		column-gap: 1.5rem;
-	}
 	.cols {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));

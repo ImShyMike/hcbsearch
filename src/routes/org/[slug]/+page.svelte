@@ -169,10 +169,8 @@
 		<SpendTreemap {...data.spend} href={(name) => `/org/${org.slug}?q=${encodeURIComponent(filterToken('merchant', name))}`} />
 	{/if}
 	{#if data.days?.days.length}
-		<div class="per-day">
-			<h2>Transactions per day</h2>
-			<YearPicker years={data.days.years} year={data.days.year} href={(y) => `/org/${org.slug}?tab=charts${y ? `&year=${y}` : ''}`} />
-		</div>
+		<YearPicker years={data.days.years} year={data.days.year} href={(y) => `/org/${org.slug}?tab=charts${y ? `&year=${y}` : ''}`} />
+		<h2>Transactions per day</h2>
 		<ActivityCalendar days={data.days.days} start={data.days.start} end={data.days.end} href={(d) => `/org/${org.slug}?q=${encodeURIComponent(`on:${d}`)}`} />
 		<h2>Money in and out per day</h2>
 		<ActivityCalendar money days={data.days.days} start={data.days.start} end={data.days.end} href={(d) => `/org/${org.slug}?q=${encodeURIComponent(`on:${d}`)}`} />
@@ -327,14 +325,6 @@
 {/if}
 
 <style>
-	/* The year picker sits on the heading's line and drops under it when there's no room. */
-	.per-day {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		justify-content: space-between;
-		column-gap: 1.5rem;
-	}
 	.money {
 		margin: 0 0 1.75rem;
 	}
