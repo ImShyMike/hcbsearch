@@ -194,7 +194,8 @@
 			<g>
 				{#each months as m, i (m.month)}
 					{#if href}
-						<a href={href(m.month)} tabindex="-1" aria-label={monthLabel(m.month)} onclick={(e) => onclick(e, i)}>
+						<!-- SvelteKit's viewport preload breaks on SVG links (it reads .href as a string), so these preload on hover. -->
+						<a href={href(m.month)} data-sveltekit-preload-code="hover" tabindex="-1" aria-label={monthLabel(m.month)} onclick={(e) => onclick(e, i)}>
 							<rect class="hit" x={i * band} y="0" width={band} height={top + BAR_H} />
 						</a>
 					{/if}
