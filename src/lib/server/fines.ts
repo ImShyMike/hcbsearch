@@ -102,8 +102,9 @@ export async function finesLedger(orgId?: string) {
 		left join objects o on o.id = t.raw->'transfer'->>'id' and o.org_id = t.org_id
 		left join orgs oo on oo.id = o.other_org_id
 		where t.deleted_at is null and t.amount_cents <> 0
-		-- On the same day, fines before money back: a refund can't come before its fine.
-		order by t.date, t.amount_cents < 0, t.id
+		-- When it happened, not the posting date: HQ often sends a fine back and fines again the same week, and
+		-- the posting dates can put the new fine before the refund of the old one. On a tie, fines come first.
+		order by coalesce(t.occurred_at, t.date::timestamptz), t.amount_cents < 0, t.id
 	`;
 	// Refunds have no transfer object on this side, so money back finds its fines by the program name in the memo.
 	// (Two orgs can share a name, like the two "YSWS - Expedition"s, so it's the memo, not the org, that pairs them.)
