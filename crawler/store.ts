@@ -207,13 +207,20 @@ export async function upsertActivities(items: ApiActivity[]) {
  * have; never touches a ledger row. Returns how many rows it added.
  */
 export async function promoteFeedTransactions(limit = 2000) {
+	// The new ids come from activities_card_txn_idx alone, so the big raw json
+	// is only read for events that become rows.
 	const events = await sql<{ org_id: string; created_at: Date; txn: ApiTransaction }[]>`
+		with fresh as materialized (
+			select distinct a.txn_id from activities a
+			where a.key = 'raw_pending_stripe_transaction.create' and a.txn_id is not null
+				and (a.raw -> 'transaction' ->> 'amount_cents')::bigint <> 0
+				and not exists (select 1 from transactions t where t.id = a.txn_id)
+		)
 		select distinct on (a.txn_id) a.org_id, a.created_at, a.raw -> 'transaction' as txn
-		from activities a
-		where a.key = 'raw_pending_stripe_transaction.create' and a.txn_id is not null
+		from fresh join activities a on a.txn_id = fresh.txn_id
+		where a.key = 'raw_pending_stripe_transaction.create'
 			and (a.raw -> 'transaction' ->> 'amount_cents')::bigint <> 0
 			and exists (select 1 from orgs o where o.id = a.org_id)
-			and not exists (select 1 from transactions t where t.id = a.txn_id)
 		order by a.txn_id, a.created_at
 		limit ${limit}
 	`;
