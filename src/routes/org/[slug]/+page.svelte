@@ -22,6 +22,7 @@
 	import { periodFilter } from '#lib/months.ts';
 	import { img } from '#lib/image.ts';
 	import { markdownBlocks, markdownText } from '#lib/markdown.ts';
+	import { page } from '$app/state';
 	let { data } = $props();
 	// Sponsors whose invoices are showing.
 	let opened = $state<Record<string, boolean>>({});
@@ -82,6 +83,24 @@
 			data.monthly > 0 && { label: 'Monthly donors', value: count(data.monthly), href: `/org/${org.slug}?tab=donors` }
 		].filter((f) => f !== false)
 	);
+	const flag = (cc: string | null) =>
+		cc && /^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map((c) => 0x1f1a5 + c.charCodeAt(0))) : '';
+	const unixDay = (t: number | null) => (t ? date(new Date(t * 1000).toISOString().slice(0, 10)) : '');
+	const host = (u: string) => {
+		try {
+			const url = new URL(u);
+			return (url.host + url.pathname).replace(/^www\./, '').replace(/\/$/, '');
+		} catch {
+			return u;
+		}
+	};
+	const finesHref = (p: number, matched: boolean) => {
+		const q = new URLSearchParams({ tab: 'deleted' });
+		if (matched) q.set('matched', '');
+		if (p > 1) q.set('page', String(p));
+		return `/org/${org.slug}?${q}`.replace('matched=', 'matched');
+	};
+	const onlyMatched = $derived(page.url.searchParams.has('matched'));
 	const tabHref = (tab: string) => (tab === 'transactions' ? `/org/${org.slug}` : `/org/${org.slug}?tab=${tab}`);
 	const tabs = $derived(
 		[
@@ -95,7 +114,8 @@
 			{ key: 'members', label: 'Members', count: data.members.length, show: data.members.length > 0 },
 			{ key: 'activity', label: 'Activity', count: data.activity.total, show: data.activity.total > 0 },
 			{ key: 'suborgs', label: 'Sub-orgs', count: data.children.length, show: data.children.length > 0 },
-			{ key: 'records', label: 'Failed payments', count: data.failed.total, show: data.failed.total > 0 }
+			{ key: 'records', label: 'Failed payments', count: data.failed.total, show: data.failed.total > 0 },
+			{ key: 'deleted', label: 'Deleted projects', count: data.fines?.projects ?? null, show: data.isFines }
 		]
 			.filter((t) => t.show || t.key === data.tab)
 			.map((t) => ({ href: tabHref(t.key), label: t.label, count: t.count, current: t.key === data.tab }))
@@ -314,13 +334,199 @@
 	<p class="muted">Payments that were canceled, rejected or returned, so they never reached the ledger.</p>
 	<RecordTable rows={data.failed.rows} />
 	{@render pager(data.failed)}
+{:else if data.tab === 'deleted'}
+	{#if !data.fines}
+		<p class="empty">Couldn't reach <a href="https://otter.shymike.dev" rel="noopener" target="_blank">Otter</a> for the deleted projects. Try again in a bit.</p>
+	{:else}
+		<div class="fines-head">
+			<p class="muted">
+				When a project a YSWS paid out for gets deleted, the program pays a fine here. {count(data.fines.matched)} of {count(data.fines.total)} fines
+				are matched to {count(data.fines.projects)} deleted projects by
+				<a href="https://otter.shymike.dev" rel="noopener" target="_blank">Otter</a>. Negative amounts are fines paid back.
+			</p>
+			<a class="toggle" href={finesHref(1, !onlyMatched)}>{onlyMatched ? 'Show all fines' : 'Only fines with projects'}</a>
+		</div>
+		{#each data.fines.rows as f (f.transaction_id)}
+			{@const back = f.amount_cents < 0}
+			<section class="fine" class:back>
+				<header>
+					<span class="dot" aria-hidden="true"></span>
+					<div class="who">
+						<strong>{f.ysws ?? f.memo}</strong>
+						<span class="muted">{date(f.date)} · {f.memo}</span>
+					</div>
+					<div class="amt">
+						<span class="num">{money(f.amount_cents)}</span>
+						<span class="muted">
+							{#if back}Paid back{:else if f.projects.length}{f.projects.length} project{f.projects.length === 1 ? '' : 's'} deleted{:else}No match{/if}
+							· <a href="/txn/{f.transaction_id}">Transaction</a>
+						</span>
+					</div>
+				</header>
+				{#if f.projects.length}
+					<div class="scroll">
+						<table class="deleted">
+							<thead>
+								<tr>
+									<th>Project</th>
+									<th>Code</th>
+									<th>Demo</th>
+									<th class="num">Hours</th>
+									<th>Country</th>
+									<th>Approved</th>
+								</tr>
+							</thead>
+							<tbody>
+								{#each f.projects as p (p.id)}
+									<tr>
+										<td class="desc">
+											<span class="text">{p.description?.trim() || 'No description'}</span>
+											{#if p.github_username || p.display_name}<div class="meta muted">by {p.display_name ?? p.github_username}</div>{/if}
+										</td>
+										<td class="link">
+											{#if p.code_url}<a href={p.code_url} rel="noopener nofollow" target="_blank">{host(p.code_url)}</a>{/if}
+											{#if p.archived_repo}<div class="meta"><a href={p.archived_repo} rel="noopener nofollow" target="_blank">archive</a></div>{/if}
+										</td>
+										<td class="link">
+											{#if p.demo_url}<a href={p.demo_url} rel="noopener nofollow" target="_blank">{host(p.demo_url)}</a>{/if}
+											{#if p.archived_demo}<div class="meta"><a href={p.archived_demo} rel="noopener nofollow" target="_blank">archive</a></div>{/if}
+										</td>
+										<td class="num">{p.true_hours ?? ''}</td>
+										<td title={p.country_code ?? ''}>{flag(p.country_code)} {p.country_code ?? ''}</td>
+										<td class="date">{unixDay(p.approved_at)}</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				{/if}
+			</section>
+		{:else}
+			<p class="empty">Nothing here.</p>
+		{/each}
+		{#if data.fines.pages > 1}<Pager page={data.fines.page} pages={data.fines.pages} href={(p) => finesHref(p, onlyMatched)} />{/if}
+	{/if}
 {/if}
 
-{#if data.tab !== 'transactions' && !tabs.find((t) => t.current)?.count && data.tab !== 'activity' && data.tab !== 'charts'}
+{#if data.tab !== 'transactions' && data.tab !== 'deleted' && !tabs.find((t) => t.current)?.count && data.tab !== 'activity' && data.tab !== 'charts'}
 	<p class="empty">Nothing here.</p>
 {/if}
 
 <style>
+	.fines-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.5rem 1.5rem;
+		margin-bottom: 1rem;
+	}
+	.fines-head p {
+		max-width: 70ch;
+		margin: 0;
+	}
+	.fines-head a {
+		color: var(--accent-ink);
+	}
+	.toggle {
+		font-size: var(--fs-sm);
+		white-space: nowrap;
+	}
+	.fine {
+		margin: 0 0 1rem;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		overflow: hidden;
+	}
+	.fine header {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.75rem 1rem;
+	}
+	.fine:has(table) header {
+		border-bottom: 1px solid var(--border);
+	}
+	.dot {
+		flex-shrink: 0;
+		width: 0.85rem;
+		height: 0.85rem;
+		border-radius: 3px;
+		background: #e5484d;
+	}
+	.back .dot {
+		background: #30a46c;
+	}
+	.who {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		flex: 1;
+	}
+	.who .muted {
+		font-size: var(--fs-sm);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.amt {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		text-align: right;
+	}
+	.amt .num {
+		font-size: 1.15rem;
+		font-weight: 700;
+	}
+	.amt .muted {
+		font-size: var(--fs-sm);
+		white-space: nowrap;
+	}
+	.amt a {
+		color: var(--accent-ink);
+	}
+	.deleted {
+		font-size: var(--fs-sm);
+	}
+	.deleted tr:last-child td {
+		border-bottom: 0;
+	}
+	.deleted th:first-child,
+	.deleted td:first-child {
+		padding-left: 1rem;
+	}
+	.deleted .desc {
+		min-width: 14rem;
+		max-width: 26rem;
+	}
+	.deleted .desc .text {
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+	.deleted .link {
+		max-width: 14rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.deleted .meta {
+		margin-top: 0.15rem;
+	}
+	@media (max-width: 600px) {
+		.fine header {
+			flex-wrap: wrap;
+		}
+		.amt {
+			align-items: flex-start;
+			text-align: left;
+			flex-basis: 100%;
+			padding-left: 1.6rem;
+		}
+	}
 	.money {
 		margin: 0 0 1.75rem;
 	}
