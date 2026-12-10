@@ -4,9 +4,10 @@ import { activityPage, cardPage, failedPage, grantPage, orgDonorCount, orgDonors
 import { pageOf, readParams, search } from '#lib/server/search.ts';
 import { findOrg, orgCashflow, orgFamily, orgMembers, orgMonthlyDonors, orgTxnCount } from '#lib/server/orgs.ts';
 import { daily, flows, merchantSpend } from '#lib/server/viz.ts';
+import { FINES_ORG, byProgram, fineCount, finesLedger } from '#lib/server/fines.ts';
 import type { PageServerLoad } from './$types';
 
-const ORG_TABS = ['transactions', 'charts', 'grants', 'cards', 'payments', 'donors', 'sponsors', 'members', 'activity', 'suborgs', 'records'] as const;
+const ORG_TABS = ['transactions', 'charts', 'grants', 'cards', 'payments', 'donors', 'sponsors', 'members', 'activity', 'suborgs', 'records', 'fines'] as const;
 
 export const load: PageServerLoad = async ({ params, url }) => {
 	const org = await findOrg(params.slug);
@@ -26,7 +27,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 	const atPage = at && !url.searchParams.has('page') ? await pageOf(query, [sql`t.org_id = ${org.id}`], at) : null;
 	if (atPage) query.page = atPage;
 
-	const [members, result, cards, failed, grants, payments, activity, family, txns, periods, monthly, sponsors, invoices, donorCount, donors, charts] = await Promise.all([
+	const [members, result, cards, failed, grants, payments, activity, family, txns, periods, monthly, sponsors, invoices, donorCount, donors, charts, fineTotal, ledger] = await Promise.all([
 		orgMembers(org.id),
 		tab === 'transactions' ? search(query, [sql`t.org_id = ${org.id}`]) : null,
 		cardPage(sql`r.org_id = ${org.id}`, pageFor('cards')),
@@ -42,7 +43,9 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		tab === 'sponsors' ? orgInvoices(org.id) : [],
 		orgDonorCount(org.id),
 		tab === 'donors' ? orgDonors(org.id) : { donors: [], donations: [] },
-		tab === 'charts' ? Promise.all([daily(sql`t.org_id = ${org.id}`), flows(sql`t.org_id = ${org.id}`), merchantSpend(sql`t.org_id = ${org.id}`)]) : null
+		tab === 'charts' ? Promise.all([daily(sql`t.org_id = ${org.id}`), flows(sql`t.org_id = ${org.id}`), merchantSpend(sql`t.org_id = ${org.id}`)]) : null,
+		fineCount(org),
+		tab === 'fines' ? finesLedger(org.slug === FINES_ORG ? undefined : org.id) : null
 	]);
 
 	return {
@@ -66,6 +69,10 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		flows: charts?.[1] ?? null,
 		spend: charts?.[2] ?? null,
 		...family,
+		fineTotal,
+		isFinesOrg: org.slug === FINES_ORG,
+		fines: ledger?.fines ?? [],
+		programs: ledger && org.slug === FINES_ORG ? byProgram(ledger.fines) : [],
 		unit: periods.unit,
 		months: periods.months
 	};
