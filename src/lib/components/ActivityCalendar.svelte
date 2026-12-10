@@ -1,12 +1,18 @@
 <script lang="ts">
 	// A year of days, one square each, darker the more transactions it had. Weeks run left to right, Sunday on top.
+	// With money, a day is green when more came in than went out and red the other way, darker the bigger the difference.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { saveChartWidth, type View } from '#lib/view.ts';
-	import { count, money } from '#lib/format.ts';
+	import { count, money, signedMoney } from '#lib/format.ts';
 	import type { Day } from '#lib/server/viz.ts';
 
-	let { days, end, href }: { days: Day[]; end: string; href?: (date: string) => string } = $props();
+	let {
+		days,
+		end,
+		href,
+		money: byMoney = false
+	}: { days: Day[]; end: string; href?: (date: string) => string; money?: boolean } = $props();
 
 	const WEEKS = 53;
 	const LEFT = 30;
@@ -40,14 +46,28 @@
 
 	// Four shades, split where a quarter, half and three quarters of the busy days fall, so a few huge days
 	// don't leave the rest of the year pale.
+	const net = (d: Day) => d.inflow - d.outflow;
+	const size = (d: Day) => (byMoney ? Math.abs(net(d)) : d.count);
 	const cuts = $derived.by(() => {
-		const counts = shown.map((d) => d.count).sort((a, b) => a - b);
+		const counts = shown
+			.map(size)
+			.filter((n) => n > 0)
+			.sort((a, b) => a - b);
 		const at = (q: number) => counts[Math.min(counts.length - 1, Math.floor(q * counts.length))] ?? 0;
 		return [at(0.25), at(0.5), at(0.75)];
 	});
 	const level = (n: number) => (n === 0 ? 0 : n <= cuts[0] ? 1 : n <= cuts[1] ? 2 : n <= cuts[2] ? 3 : 4);
 
+	const shade = (d: Day | undefined) => {
+		if (!d) return 'l0';
+		const l = level(size(d));
+		if (!byMoney || l === 0) return `l${l}`;
+		return `${net(d) > 0 ? 'in' : 'out'}${l}`;
+	};
+
 	const total = $derived(shown.reduce((n, d) => n + d.count, 0));
+	const totalIn = $derived(shown.reduce((n, d) => n + d.inflow, 0));
+	const totalOut = $derived(shown.reduce((n, d) => n + d.outflow, 0));
 	const busiest = $derived(shown.reduce<Day | null>((b, d) => (!b || d.count > b.count ? d : b), null));
 
 	const monthShort = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
@@ -109,14 +129,23 @@
 
 <div class="calendar" bind:this={box}>
 	<div class="head">
-		<p class="muted">
-			{count(total)} transactions in the last year{#if busiest}, the most on {dayFmt(busiest.date)} ({count(busiest.count)}){/if}.
-		</p>
-		<div class="legend" aria-hidden="true">
-			Less
-			{#each [0, 1, 2, 3, 4] as l (l)}<i class="l{l}"></i>{/each}
-			More
-		</div>
+		{#if byMoney}
+			<p class="muted">{money(totalIn)} in and {money(totalOut)} out in the last year.</p>
+			<div class="legend" aria-hidden="true">
+				More out
+				{#each [4, 3, 2, 1] as l (l)}<i class="out{l}"></i>{/each}<i class="l0"></i>{#each [1, 2, 3, 4] as l (l)}<i class="in{l}"></i>{/each}
+				More in
+			</div>
+		{:else}
+			<p class="muted">
+				{count(total)} transactions in the last year{#if busiest}, the most on {dayFmt(busiest.date)} ({count(busiest.count)}){/if}.
+			</p>
+			<div class="legend" aria-hidden="true">
+				Less
+				{#each [0, 1, 2, 3, 4] as l (l)}<i class="l{l}"></i>{/each}
+				More
+			</div>
+		{/if}
 	</div>
 	<div class="scroll" bind:clientWidth={room}>
 		<div class="plot" style:width="{width}px" bind:this={plot}>
@@ -127,7 +156,7 @@
 				{height}
 				viewBox="0 0 {width} {height}"
 				role="img"
-				aria-label="Transactions per day over the last year. Use the arrow keys to read each day."
+				aria-label="{byMoney ? 'Money in and out' : 'Transactions'} per day over the last year. Use the arrow keys to read each day."
 				tabindex="0"
 				class:linked={!!href}
 				onpointermove={(e) => (active = cellAt(e))}
@@ -150,7 +179,7 @@
 							width={CELL}
 							height={CELL}
 							rx="2"
-							class="l{level(byDate.get(c.date)?.count ?? 0)}"
+							class={shade(byDate.get(c.date))}
 							class:on={active === c.i}
 						/>
 					{/if}
@@ -160,7 +189,11 @@
 	</div>
 	{#if tip && at}
 		<div class="tip" style:left="{at.x}px" style:top="{at.y}px" aria-live="polite">
-			<strong>{tipDay ? `${count(tipDay.count)} transaction${tipDay.count === 1 ? '' : 's'}` : 'No transactions'}</strong>
+			{#if byMoney && tipDay}
+				<strong>{signedMoney(net(tipDay))} net</strong>
+			{:else}
+				<strong>{tipDay ? `${count(tipDay.count)} transaction${tipDay.count === 1 ? '' : 's'}` : 'No transactions'}</strong>
+			{/if}
 			<span class="muted">{dayFmt(tip.date)}</span>
 			{#if tipDay?.inflow}<span>{money(tipDay.inflow)} in</span>{/if}
 			{#if tipDay?.outflow}<span>{money(-tipDay.outflow)} out</span>{/if}
@@ -243,6 +276,39 @@
 	.l4 {
 		fill: var(--heat-4);
 		background: var(--heat-4);
+	}
+	/* The site's green and red, mixed into the empty-day gray. */
+	.in1 {
+		fill: color-mix(in oklab, var(--green) 30%, var(--heat-0));
+		background: color-mix(in oklab, var(--green) 30%, var(--heat-0));
+	}
+	.in2 {
+		fill: color-mix(in oklab, var(--green) 55%, var(--heat-0));
+		background: color-mix(in oklab, var(--green) 55%, var(--heat-0));
+	}
+	.in3 {
+		fill: color-mix(in oklab, var(--green) 80%, var(--heat-0));
+		background: color-mix(in oklab, var(--green) 80%, var(--heat-0));
+	}
+	.in4 {
+		fill: var(--green);
+		background: var(--green);
+	}
+	.out1 {
+		fill: color-mix(in oklab, var(--red) 30%, var(--heat-0));
+		background: color-mix(in oklab, var(--red) 30%, var(--heat-0));
+	}
+	.out2 {
+		fill: color-mix(in oklab, var(--red) 55%, var(--heat-0));
+		background: color-mix(in oklab, var(--red) 55%, var(--heat-0));
+	}
+	.out3 {
+		fill: color-mix(in oklab, var(--red) 80%, var(--heat-0));
+		background: color-mix(in oklab, var(--red) 80%, var(--heat-0));
+	}
+	.out4 {
+		fill: var(--red);
+		background: var(--red);
 	}
 	rect.on {
 		stroke: var(--text);

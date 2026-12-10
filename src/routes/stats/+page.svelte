@@ -157,6 +157,9 @@
 <h2>Transactions per day</h2>
 <ActivityCalendar days={data.days.days} end={data.days.end} href={(d) => search(`on:${d}`)} />
 
+<h2>Money in and out per day</h2>
+<ActivityCalendar money days={data.days.days} end={data.days.end} href={(d) => search(`on:${d}`)} />
+
 <h2>Where organizations are</h2>
 <WorldMap rows={data.map} href={(r) => orgsWhere('country', r.name)} />
 

@@ -170,6 +170,8 @@
 	{#if data.days?.days.length}
 		<h2>Transactions per day</h2>
 		<ActivityCalendar days={data.days.days} end={data.days.end} href={(d) => `/org/${org.slug}?q=${encodeURIComponent(`on:${d}`)}`} />
+		<h2>Money in and out per day</h2>
+		<ActivityCalendar money days={data.days.days} end={data.days.end} href={(d) => `/org/${org.slug}?q=${encodeURIComponent(`on:${d}`)}`} />
 	{/if}
 {:else if data.tab === 'grants'}
 	<GrantTable rows={data.grants.rows} />
