@@ -104,3 +104,10 @@ async function compute() {
 // The sums scan every transaction, and nothing here needs to be up to the second.
 /** The stats, kept for five minutes. */
 export const siteStats = kept(5 * 60_000, compute);
+
+/** The site's per-day charts for one calendar year, kept like the stats. */
+export const siteDaily = kept(
+	5 * 60_000,
+	(year: number) => daily(sql`t.source = 'ledger'`, year),
+	(year) => String(year)
+);

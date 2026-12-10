@@ -9,6 +9,7 @@
 	import Tabs from '#lib/components/Tabs.svelte';
 	import SearchView from '#lib/components/SearchView.svelte';
 	import ActivityCalendar from '#lib/components/ActivityCalendar.svelte';
+	import YearPicker from '#lib/components/YearPicker.svelte';
 	import FlowChart from '#lib/components/FlowChart.svelte';
 	import SpendTreemap from '#lib/components/SpendTreemap.svelte';
 	import MonthChart from '#lib/components/MonthChart.svelte';
@@ -168,10 +169,13 @@
 		<SpendTreemap {...data.spend} href={(name) => `/org/${org.slug}?q=${encodeURIComponent(filterToken('merchant', name))}`} />
 	{/if}
 	{#if data.days?.days.length}
-		<h2>Transactions per day</h2>
-		<ActivityCalendar days={data.days.days} end={data.days.end} href={(d) => `/org/${org.slug}?q=${encodeURIComponent(`on:${d}`)}`} />
+		<div class="per-day">
+			<h2>Transactions per day</h2>
+			<YearPicker years={data.days.years} year={data.days.year} href={(y) => `/org/${org.slug}?tab=charts${y ? `&year=${y}` : ''}`} />
+		</div>
+		<ActivityCalendar days={data.days.days} start={data.days.start} end={data.days.end} href={(d) => `/org/${org.slug}?q=${encodeURIComponent(`on:${d}`)}`} />
 		<h2>Money in and out per day</h2>
-		<ActivityCalendar money days={data.days.days} end={data.days.end} href={(d) => `/org/${org.slug}?q=${encodeURIComponent(`on:${d}`)}`} />
+		<ActivityCalendar money days={data.days.days} start={data.days.start} end={data.days.end} href={(d) => `/org/${org.slug}?q=${encodeURIComponent(`on:${d}`)}`} />
 	{/if}
 {:else if data.tab === 'grants'}
 	<GrantTable rows={data.grants.rows} />
@@ -323,6 +327,14 @@
 {/if}
 
 <style>
+	/* The year picker sits on the heading's line and drops under it when there's no room. */
+	.per-day {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		column-gap: 1.5rem;
+	}
 	.money {
 		margin: 0 0 1.75rem;
 	}

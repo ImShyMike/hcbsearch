@@ -6,6 +6,7 @@
 	import Ago from '#lib/components/Ago.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import ActivityCalendar from '#lib/components/ActivityCalendar.svelte';
+	import YearPicker from '#lib/components/YearPicker.svelte';
 	import FlowChart from '#lib/components/FlowChart.svelte';
 	import WorldMap from '#lib/components/WorldMap.svelte';
 	let { data } = $props();
@@ -154,11 +155,14 @@
 	</table>
 </div>
 
-<h2>Transactions per day</h2>
-<ActivityCalendar days={data.days.days} end={data.days.end} href={(d) => search(`on:${d}`)} />
+<div class="per-day">
+	<h2>Transactions per day</h2>
+	<YearPicker years={data.days.years} year={data.days.year} href={(y) => (y ? `/stats?year=${y}` : '/stats')} />
+</div>
+<ActivityCalendar days={data.days.days} start={data.days.start} end={data.days.end} href={(d) => search(`on:${d}`)} />
 
 <h2>Money in and out per day</h2>
-<ActivityCalendar money days={data.days.days} end={data.days.end} href={(d) => search(`on:${d}`)} />
+<ActivityCalendar money days={data.days.days} start={data.days.start} end={data.days.end} href={(d) => search(`on:${d}`)} />
 
 <h2>Where organizations are</h2>
 <WorldMap rows={data.map} href={(r) => orgsWhere('country', r.name)} />
@@ -241,6 +245,14 @@
 </div>
 
 <style>
+	/* The year picker sits on the heading's line and drops under it when there's no room. */
+	.per-day {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		column-gap: 1.5rem;
+	}
 	.cols {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));

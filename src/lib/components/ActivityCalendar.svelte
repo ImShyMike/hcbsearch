@@ -11,10 +11,20 @@
 		days,
 		end,
 		href,
+		start = null,
 		money: byMoney = false
-	}: { days: Day[]; end: string; href?: (date: string) => string; money?: boolean } = $props();
+	}: { days: Day[]; end: string; start?: string | null; href?: (date: string) => string; money?: boolean } = $props();
 
-	const WEEKS = 53;
+	const DAY = 86_400_000;
+	const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+	const endAt = $derived(Date.parse(`${end}T00:00:00Z`));
+	// With a start, the grid is that calendar year, Jan 1 to Dec 31. Without one, the last 53 weeks.
+	const firstAt = $derived(start ? Date.parse(`${start}T00:00:00Z`) : null);
+	const lastAt = $derived(start ? Date.parse(`${start.slice(0, 4)}-12-31T00:00:00Z`) : endAt);
+	// The Sunday that starts the first column.
+	const startAt = $derived(firstAt !== null ? firstAt - new Date(firstAt).getUTCDay() * DAY : endAt - (52 * 7 + new Date(endAt).getUTCDay()) * DAY);
+	const WEEKS = $derived(Math.floor((lastAt - startAt) / DAY / 7) + 1);
+	const period = $derived(start ? `in ${start.slice(0, 4)}` : 'in the last year');
 	const LEFT = 30;
 	const TOP = 16;
 	// The squares grow to fill the page, and past their smallest the year scrolls sideways.
@@ -28,11 +38,6 @@
 	const width = $derived(LEFT + WEEKS * STEP);
 	const height = $derived(TOP + 7 * STEP);
 
-	const DAY = 86_400_000;
-	const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
-	const endAt = $derived(Date.parse(`${end}T00:00:00Z`));
-	// The Sunday that starts the first column.
-	const startAt = $derived(endAt - ((WEEKS - 1) * 7 + new Date(endAt).getUTCDay()) * DAY);
 
 	// Only the days drawn: the grid starts on a Sunday, so the oldest few days the server sent may be left off.
 	const shown = $derived(days.filter((d) => d.date >= iso(startAt)));
@@ -40,7 +45,7 @@
 	const cells = $derived(
 		Array.from({ length: WEEKS * 7 }, (_, i) => {
 			const at = startAt + i * DAY;
-			return { i, week: Math.floor(i / 7), weekday: i % 7, date: iso(at), future: at > endAt };
+			return { i, week: Math.floor(i / 7), weekday: i % 7, date: iso(at), off: at > endAt || (firstAt !== null && at < firstAt) };
 		})
 	);
 
@@ -78,7 +83,7 @@
 	const months = $derived.by(() => {
 		const out: { week: number; label: string }[] = [];
 		for (const c of cells) {
-			if (c.date.endsWith('-01') && !c.future) out.push({ week: c.week, label: monthShort.format(new Date(`${c.date}T00:00:00Z`)) });
+			if (c.date.endsWith('-01') && !c.off) out.push({ week: c.week, label: monthShort.format(new Date(`${c.date}T00:00:00Z`)) });
 		}
 		if (!out.length || out[0].week >= 3) out.unshift({ week: 0, label: monthShort.format(new Date(startAt)) });
 		return out;
@@ -107,7 +112,7 @@
 		const weekday = Math.floor(y / STEP);
 		if (week < 0 || week >= WEEKS || weekday < 0 || weekday > 6) return null;
 		const c = cells[week * 7 + weekday];
-		return c.future ? null : c.i;
+		return c.off ? null : c.i;
 	}
 
 	function open(i: number | null) {
@@ -120,8 +125,9 @@
 		const move = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 }[e.key];
 		if (move !== undefined) {
 			e.preventDefault();
-			const last = cells.findLastIndex((c) => !c.future);
-			active = Math.max(0, Math.min(last, (active ?? last) + move));
+			const first = cells.findIndex((c) => !c.off);
+			const last = cells.findLastIndex((c) => !c.off);
+			active = Math.max(first, Math.min(last, (active ?? last) + move));
 		} else if (e.key === 'Enter') open(active);
 		else if (e.key === 'Escape') active = null;
 	}
@@ -130,7 +136,7 @@
 <div class="calendar" bind:this={box}>
 	<div class="head">
 		{#if byMoney}
-			<p class="muted">{money(totalIn)} in and {money(totalOut)} out in the last year.</p>
+			<p class="muted">{money(totalIn)} in and {money(totalOut)} out {period}.</p>
 			<div class="legend" aria-hidden="true">
 				More out
 				{#each [4, 3, 2, 1] as l (l)}<i class="out{l}"></i>{/each}<i class="l0"></i>{#each [1, 2, 3, 4] as l (l)}<i class="in{l}"></i>{/each}
@@ -138,7 +144,7 @@
 			</div>
 		{:else}
 			<p class="muted">
-				{count(total)} transactions in the last year{#if busiest}, the most on {dayFmt(busiest.date)} ({count(busiest.count)}){/if}.
+				{count(total)} transactions {period}{#if busiest}, the most on {dayFmt(busiest.date)} ({count(busiest.count)}){/if}.
 			</p>
 			<div class="legend" aria-hidden="true">
 				Less
@@ -156,7 +162,7 @@
 				{height}
 				viewBox="0 0 {width} {height}"
 				role="img"
-				aria-label="{byMoney ? 'Money in and out' : 'Transactions'} per day over the last year. Use the arrow keys to read each day."
+				aria-label="{byMoney ? 'Money in and out' : 'Transactions'} per day {period}. Use the arrow keys to read each day."
 				tabindex="0"
 				class:linked={!!href}
 				onpointermove={(e) => (active = cellAt(e))}
@@ -172,7 +178,7 @@
 					<text x={0} y={TOP + (row as number) * STEP + CELL - 1} class="axis">{label}</text>
 				{/each}
 				{#each cells as c (c.i)}
-					{#if !c.future}
+					{#if !c.off}
 						<rect
 							x={LEFT + c.week * STEP}
 							y={TOP + c.weekday * STEP}
