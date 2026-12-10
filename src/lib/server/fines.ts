@@ -1,6 +1,6 @@
+// YSWS fines. The Fines org on HCB collects them; Otter (https://otter.shymike.dev) matches each fine to the
+// projects that were deleted for it, so the deleted projects come from its fines API.
 import { sql } from './db.ts';
-// The Fines org (org_NOuVez) takes money back from YSWS programs when a project they paid for gets deleted.
-// Otter (https://otter.shymike.dev) matches each fine to the deleted projects, so this reads its fines API.
 const OTTER = 'https://otter.shymike.dev/api/v1/fines';
 const TTL = 10 * 60_000;
 
