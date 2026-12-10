@@ -8,6 +8,18 @@
 	import { date, hcbOrgUrl, hcbTxnUrl, merchantHref, money, signedMoney, typeLabel } from '#lib/format.ts';
 	let { data } = $props();
 	const t = $derived(data.txn);
+	const fine = $derived(data.fine);
+	const flag = (cc: string | null) =>
+		cc && /^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map((c) => 0x1f1a5 + c.charCodeAt(0))) : '';
+	const unixDay = (s: number | null) => (s ? date(new Date(s * 1000).toISOString().slice(0, 10)) : '');
+	const shortUrl = (u: string) => {
+		try {
+			const url = new URL(u);
+			return (url.host + url.pathname).replace(/^www\./, '').replace(/\/$/, '');
+		} catch {
+			return u;
+		}
+	};
 	const typeName = $derived(typeLabel(t.type).replace(/^./, (c) => c.toUpperCase()));
 	const figures = $derived([
 		{ label: 'Amount', value: signedMoney(t.amount_cents), income: t.amount_cents > 0 },
@@ -194,6 +206,57 @@
 	<span class="muted">(organization members only)</span>
 </p>
 
+{#if fine?.projects.length}
+	<section class="deleted">
+		<h2>Deleted projects <span class="muted">{fine.projects.length}</span></h2>
+		<p class="muted">
+			{fine.ysws ?? 'This YSWS'} paid this fine for {fine.projects.length === 1 ? 'a project' : 'projects'} it approved that got deleted. Matched by
+			<a href="https://otter.shymike.dev" rel="noopener" target="_blank">Otter</a>.
+		</p>
+		<div class="scroll">
+			<table>
+				<thead>
+					<tr>
+						<th>Project</th>
+						<th>Code</th>
+						<th>Demo</th>
+						<th class="num">Hours</th>
+						<th>Country</th>
+						<th>Approved</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each fine.projects as p (p.id)}
+						<tr>
+							<td class="desc">
+								<span class="text">{p.description?.trim() || 'No description'}</span>
+								{#if p.display_name || p.github_username}<div class="meta muted">by {p.display_name ?? p.github_username}</div>{/if}
+							</td>
+							<td class="link">
+								{#if p.code_url}<a href={p.code_url} rel="noopener nofollow" target="_blank">{shortUrl(p.code_url)}</a>{/if}
+								{#if p.archived_repo}<div class="meta"><a href={p.archived_repo} rel="noopener nofollow" target="_blank">archive</a></div>{/if}
+							</td>
+							<td class="link">
+								{#if p.demo_url}<a href={p.demo_url} rel="noopener nofollow" target="_blank">{shortUrl(p.demo_url)}</a>{/if}
+								{#if p.archived_demo}<div class="meta"><a href={p.archived_demo} rel="noopener nofollow" target="_blank">archive</a></div>{/if}
+							</td>
+							<td class="num">{p.true_hours ?? ''}</td>
+							<td>{flag(p.country_code)} {p.country_code ?? ''}</td>
+							<td class="date">{unixDay(p.approved_at)}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	</section>
+{:else if fine && fine.amount_cents < 0}
+	<p class="muted deleted">A fine paid back to {fine.ysws ?? 'the YSWS'}, so no deleted projects.</p>
+{:else if data.finesSide && fine}
+	<p class="muted deleted">
+		<a href="https://otter.shymike.dev" rel="noopener" target="_blank">Otter</a> hasn't matched this fine to any deleted projects.
+	</p>
+{/if}
+
 <style>
 	.notice {
 		margin: 0 0 1rem;
@@ -213,6 +276,38 @@
 	}
 	.links {
 		margin-top: 1.5rem;
+	}
+	.deleted {
+		margin-top: 2rem;
+	}
+	.deleted h2 .muted {
+		font-weight: 400;
+	}
+	.deleted a:not(td a) {
+		color: var(--accent-ink);
+	}
+	.deleted table {
+		font-size: var(--fs-sm);
+	}
+	.deleted .desc {
+		min-width: 14rem;
+		max-width: 26rem;
+	}
+	.deleted .desc .text {
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+	.deleted .link {
+		max-width: 14rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.deleted td .meta {
+		margin-top: 0.15rem;
 	}
 	@media (max-width: 720px) {
 		dl {

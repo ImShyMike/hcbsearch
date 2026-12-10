@@ -3,7 +3,8 @@
 const OTTER = 'https://otter.shymike.dev/api/v1/fines';
 const TTL = 10 * 60_000;
 
-export const FINES_ORG = 'org_NOuVez';
+/** The Fines org's slug on HCB. */
+export const FINES_ORG = 'fines';
 
 export interface DeletedProject {
 	id: number;
@@ -58,20 +59,10 @@ export async function otterFines(): Promise<Fine[] | null> {
 	}
 }
 
-const PER_PAGE = 25;
-
-export async function finesPage(page: number, only: boolean) {
+/** The fine behind this transaction, or behind the other side of its transfer. */
+export async function fineFor(ids: (string | null)[]): Promise<Fine | null> {
+	const want = ids.filter((id): id is string => !!id);
+	if (!want.length) return null;
 	const all = await otterFines();
-	if (!all) return null;
-	const list = only ? all.filter((f) => f.projects.length) : all;
-	const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
-	const p = Math.min(Math.max(1, page), pages);
-	return {
-		rows: list.slice((p - 1) * PER_PAGE, p * PER_PAGE),
-		page: p,
-		pages,
-		total: all.length,
-		matched: all.filter((f) => f.projects.length).length,
-		projects: all.reduce((n, f) => n + f.projects.length, 0)
-	};
+	return all?.find((f) => want.includes(f.transaction_id)) ?? null;
 }
