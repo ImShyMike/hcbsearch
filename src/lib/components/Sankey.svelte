@@ -238,7 +238,8 @@
 				onpointermove={(e) => show(e, tipText, n)}
 				onpointerleave={hide}
 			>
-				{#if n.href}<a href={n.href}>{n.label}</a>{:else}{n.label}{/if}
+				<!-- SvelteKit's viewport preload breaks on SVG links (it reads .href as a string), so these preload on hover. -->
+				{#if n.href}<a href={n.href} data-sveltekit-preload-code="hover">{n.label}</a>{:else}{n.label}{/if}
 				<tspan class="v">{shortMoney(n.value)}</tspan>
 			</text>{/if}
 		{/each}

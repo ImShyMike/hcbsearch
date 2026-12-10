@@ -3,7 +3,7 @@ import { sql } from '#lib/server/db.ts';
 import { activityPage, cardPage, failedPage, grantPage, orgDonorCount, orgDonors, orgInvoices, orgSponsors, paymentPage } from '#lib/server/records.ts';
 import { pageOf, readParams, search } from '#lib/server/search.ts';
 import { findOrg, orgCashflow, orgFamily, orgMembers, orgMonthlyDonors, orgTxnCount } from '#lib/server/orgs.ts';
-import { daily, flows, merchantSpend } from '#lib/server/viz.ts';
+import { daily, flows, merchantSpend, yearParam } from '#lib/server/viz.ts';
 import { FINES_ORG, byProgram, fineCount, finesLedger } from '#lib/server/fines.ts';
 import type { PageServerLoad } from './$types';
 
@@ -43,7 +43,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		tab === 'sponsors' ? orgInvoices(org.id) : [],
 		orgDonorCount(org.id),
 		tab === 'donors' ? orgDonors(org.id) : { donors: [], donations: [] },
-		tab === 'charts' ? Promise.all([daily(sql`t.org_id = ${org.id}`), flows(sql`t.org_id = ${org.id}`), merchantSpend(sql`t.org_id = ${org.id}`)]) : null,
+		tab === 'charts' ? Promise.all([daily(sql`t.org_id = ${org.id}`, yearParam(url)), flows(sql`t.org_id = ${org.id}`), merchantSpend(sql`t.org_id = ${org.id}`)]) : null,
 		fineCount(org),
 		tab === 'fines' ? finesLedger(org.slug === FINES_ORG ? undefined : org.id) : null
 	]);

@@ -13,20 +13,47 @@ export interface Day {
 	outflow: number;
 }
 
-/** Transactions per day over the last 53 weeks, only days that have any, and the last day. */
-export async function daily(scope: Fragment): Promise<{ days: Day[]; end: string }> {
-	const [days, [{ end }]] = await Promise.all([
+export interface Days {
+	days: Day[];
+	/** The first day shown, for a calendar year; null for the last 53 weeks. */
+	start: string | null;
+	/** The last day shown. */
+	end: string;
+	/** The calendar year shown, or null for the last 53 weeks. */
+	year: number | null;
+	/** Every year with any transactions, newest first. */
+	years: number[];
+}
+
+/** ?year= for the per-day charts: a calendar year, or null for the last 53 weeks. */
+export function yearParam(url: URL): number | null {
+	const y = Number(url.searchParams.get('year'));
+	return Number.isInteger(y) && y >= 2000 && y <= new Date().getUTCFullYear() ? y : null;
+}
+
+/** Transactions per day, only days that have any: over the last 53 weeks, or over one calendar year. */
+export async function daily(scope: Fragment, year: number | null = null): Promise<Days> {
+	const from = year ? sql`make_date(${year}::int, 1, 1)` : sql`current_date - 370`;
+	const to = year ? sql`least(make_date(${year}::int, 12, 31), current_date)` : sql`current_date`;
+	const [days, [range]] = await Promise.all([
 		sql<Day[]>`
 			select to_char(t.date, 'YYYY-MM-DD') as date, count(*)::int as count,
 				coalesce(sum(t.amount_cents) filter (where t.amount_cents > 0), 0)::float8 as inflow,
 				coalesce(-sum(t.amount_cents) filter (where t.amount_cents < 0), 0)::float8 as outflow
 			from transactions t
-			where ${scope} and ${COUNTED} and t.date > current_date - 371 and t.date <= current_date
+			where ${scope} and ${COUNTED} and t.date >= ${from} and t.date <= ${to}
 			group by t.date order by t.date
 		`,
-		sql<{ end: string }[]>`select to_char(current_date, 'YYYY-MM-DD') as end`
+		sql<{ start: string | null; end: string; first: number | null; now: number }[]>`
+			select ${year ? sql`to_char(make_date(${year}::int, 1, 1), 'YYYY-MM-DD')` : sql`null`} as start,
+				to_char(${to}, 'YYYY-MM-DD') as end,
+				extract(year from current_date)::int as now,
+				(select extract(year from min(t.date))::int from transactions t where ${scope} and ${COUNTED}) as first
+		`
 	]);
-	return { days: [...days], end };
+	const years: number[] = [];
+	for (let y = range.now; range.first !== null && y >= range.first; y--) years.push(y);
+	return { days: [...days], start: range.start, end: range.end, year, years };
 }
 
 export interface Flow {
