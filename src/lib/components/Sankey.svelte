@@ -13,6 +13,8 @@
 		strong?: boolean;
 		/** No name beside it, for a bar the chart's caption already names. */
 		bare?: boolean;
+		/** Nodes next to each other with different groups get more room between them. */
+		group?: string;
 	}
 	export interface SankeyLink {
 		from: string;
@@ -59,12 +61,20 @@
 	const ROW = 16;
 
 	/** Where each node of a column starts at a given scale, and where the column ends. */
+	// Extra room where one group of nodes ends and the next starts.
+	const GROUP_GAP = 12;
 	function stack(list: SankeyNode[], scale: number, gap: number) {
 		const ys: number[] = [];
 		let y = 0;
 		let mid = -Infinity;
-		for (const n of list) {
+		let group: string | undefined;
+		for (const [i, n] of list.entries()) {
 			const h = Math.max(1, n.value * scale);
+			if (i && n.group !== group) {
+				y += GROUP_GAP;
+				mid += GROUP_GAP;
+			}
+			group = n.group;
 			// Far enough below the last one, and its middle far enough below the last middle.
 			y = Math.max(y, mid + ROW - h / 2);
 			ys.push(y);
@@ -146,15 +156,27 @@
 		}
 		const scale = lo;
 		const byId = new Map<string, Placed>();
-		columns.forEach((list, c) => {
+		// With more than three columns, the outer two start level with the first bar they connect to, so their
+		// bands don't swoop across the chart; every other column is centered.
+		const hug = columns.length > 3;
+		const order = columns.map((_, c) => c).filter((c) => !hug || (c > 0 && c < last));
+		if (hug) order.push(0, last);
+		for (const c of order) {
+			const list = columns[c];
 			const { ys, end } = stack(list, scale, gaps[c]);
-			const top = (height - end) / 2;
+			let top = (height - end) / 2;
+			if (hug && (c === 0 || c === last)) {
+				const ids = new Set(list.map((n) => n.id));
+				const next = links.filter((l) => ids.has(l.from) || ids.has(l.to)).map((l) => byId.get(ids.has(l.from) ? l.to : l.from)?.y);
+				const first = Math.min(...next.filter((y): y is number => y !== undefined));
+				if (Number.isFinite(first)) top = Math.min(Math.max(0, first), height - end);
+			}
 			list.forEach((n, i) => {
 				const y = top + ys[i];
 				const shown = fit(n, roomOf(c));
 				byId.set(n.id, { ...n, col: c, shown, x: xs[c], y, h: Math.max(1, n.value * scale), out: y, in: y });
 			});
-		});
+		}
 		const bands: Band[] = [];
 		for (const l of links) {
 			const a = byId.get(l.from);

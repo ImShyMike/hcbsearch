@@ -162,27 +162,41 @@
 			const t = type === 'card_force_capture' ? 'card_charge' : type;
 			return (side === 'in' ? left : right).some((n) => n.type === t) ? `${side}:${t}` : `${side}:`;
 		};
-		const outer: Record<Side, SankeyNode[]> = { in: [], out: [] };
-		const rest: Record<Side, number> = { in: 0, out: 0 };
-		for (const e of ends) {
-			const kind = kindOf(e.side, e.type);
-			const tone = e.side === 'in' ? 'green' : 'accent';
-			const what = name(e.type, e.side).toLowerCase();
-			if (e.name) {
-				const nid = `${e.side}|${e.type}|${e.name}`;
-				const t = `${e.name}: ${money(e.cents)} (${what}), ${count(e.count)} transaction${e.count === 1 ? '' : 's'}`;
-				outer[e.side].push({ id: nid, label: e.name, value: e.cents, href: e.href ?? undefined, tip: t });
-				links.push(e.side === 'in' ? { from: nid, to: kind, value: e.cents, tone, tip: t } : { from: kind, to: nid, value: e.cents, tone, tip: t });
-			} else {
-				const rid = `${e.side}|rest`;
-				rest[e.side] += e.cents;
-				const t = `Everyone else: ${money(e.cents)} (${what})`;
-				links.push(e.side === 'in' ? { from: rid, to: kind, value: e.cents, tone, tip: t } : { from: kind, to: rid, value: e.cents, tone, tip: t });
-			}
+		// Names stay together by kind, in the kinds' order, so their bands don't cross; everyone else comes last.
+		interface End {
+			kind: string;
+			node: SankeyNode;
+			link: SankeyLink;
 		}
+		const outer: Record<Side, SankeyNode[]> = { in: [], out: [] };
 		for (const side of ['in', 'out'] as const) {
-			outer[side].sort((a, b) => b.value - a.value);
-			if (rest[side] > 0) outer[side].push({ id: `${side}|rest`, label: 'Everyone else', value: rest[side], tip: `Everyone else: ${money(rest[side])}` });
+			const kinds = (side === 'in' ? left : right).map(id);
+			const at = (kind: string) => kinds.indexOf(kind);
+			const tone = side === 'in' ? 'green' : 'accent';
+			const named: End[] = [];
+			const rest: End[] = [];
+			const rid = `${side}|rest`;
+			let restCents = 0;
+			for (const e of ends.filter((x) => x.side === side)) {
+				const kind = kindOf(side, e.type);
+				const what = name(e.type, side).toLowerCase();
+				const nid = e.name ? `${side}|${e.type}|${e.name}` : rid;
+				const t = e.name
+					? `${e.name}: ${money(e.cents)} (${what}), ${count(e.count)} transaction${e.count === 1 ? '' : 's'}`
+					: `Everyone else: ${money(e.cents)} (${what})`;
+				const link: SankeyLink = side === 'in' ? { from: nid, to: kind, value: e.cents, tone, tip: t } : { from: kind, to: nid, value: e.cents, tone, tip: t };
+				if (e.name) named.push({ kind, link, node: { id: nid, label: e.name, value: e.cents, href: e.href ?? undefined, tip: t, group: kind } });
+				else {
+					restCents += e.cents;
+					rest.push({ kind, link, node: { id: rid, label: '', value: 0 } });
+				}
+			}
+			named.sort((a, b) => at(a.kind) - at(b.kind) || b.node.value - a.node.value);
+			rest.sort((a, b) => at(a.kind) - at(b.kind));
+			outer[side] = named.map((n) => n.node);
+			if (restCents > 0) outer[side].push({ id: rid, label: 'Everyone else', value: restCents, tip: `Everyone else: ${money(restCents)}`, group: 'rest' });
+			// Bands leave and join each bar in the order they're listed, so they go in the names' order too.
+			links.push(...named.map((n) => n.link), ...rest.map((n) => n.link));
 		}
 		return { columns: [outer.in, left.map(node), [middle], outs, outer.out], links };
 	});
