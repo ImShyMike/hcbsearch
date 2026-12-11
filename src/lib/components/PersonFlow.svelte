@@ -39,6 +39,7 @@
 		const topOrgs = new Set(orgs.slice(0, ORGS).map(([id]) => id));
 		const orgOf = (m: PersonMove) => (topOrgs.has(m.org_id) ? m.org_id : 'other-orgs');
 		const targets = sumBy((m) => `${m.kind}|${m.target}`);
+		const hrefOf = new Map(moves.filter((m) => m.href).map((m) => [`${m.kind}|${m.target}`, m.href!]));
 		const topTargets = new Set(targets.slice(0, TARGETS).map(([k]) => k));
 		const targetOf = (m: PersonMove) => (topTargets.has(`${m.kind}|${m.target}`) ? `t|${m.kind}|${m.target}` : 'other-targets');
 
@@ -62,7 +63,7 @@
 				id: `t|${key}`,
 				label: target,
 				value: v,
-				href: kind === 'card' ? merchantHref(target) : undefined,
+				href: kind === 'card' ? merchantHref(target) : hrefOf.get(key),
 				tip: `${target}: ${money(v)} (${KINDS[kind].label.toLowerCase()})`
 			};
 		});
