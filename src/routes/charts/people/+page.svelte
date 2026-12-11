@@ -1,6 +1,8 @@
 <script lang="ts">
 	// Organizations linked by the people on both their teams, and where one person's money went.
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { keepInUrl, urlInt } from '#lib/url-state.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import ChartTabs from '#lib/components/ChartTabs.svelte';
 	import Maximize2 from '@lucide/svelte/icons/maximize-2';
@@ -27,9 +29,9 @@
 	const biggestTeam = Math.max(...people.map((p) => p.length));
 
 	// People on lots of teams are mostly Hack Club staff, and they tie everything into one knot.
-	let maxTeams = $state(12);
+	let maxTeams = $state(untrack(() => urlInt('teams', 2, biggestTeam, 12)));
 	// One person on two small teams is most of the links, and they scatter into a ring of pairs.
-	let minPeople = $state(2);
+	let minPeople = $state(urlInt('link', 1, 6, 2));
 	let nodes: Node[] = [];
 	let links: Link[] = [];
 	let byNode = new Map<Node, { node: Node; people: number }[]>();
@@ -75,7 +77,7 @@
 	}
 	build(untrack(() => maxTeams), untrack(() => minPeople));
 
-	let selected = $state.raw<Node | null>(null);
+	let selected = $state.raw<Node | null>(untrack(() => (data.user ? null : (all.find((n) => n.slug === page.url.searchParams.get('org')) ?? null))));
 	let hovered = $state.raw<Node | null>(null);
 	let settling = $state(true);
 	const partners = $derived(selected ? (byNode.get(selected) ?? []) : []);
@@ -388,6 +390,19 @@
 
 	/** The chart and its side panel over the whole screen. */
 	let big = $state(false);
+	let restored = $state(false);
+	$effect(() => {
+		const slugOf = new Map([...idOf].map(([slug, id]) => [id, slug]));
+		const state = {
+			org: selected && !person ? selected.slug : null,
+			only: person && flowOrg ? (slugOf.get(flowOrg) ?? null) : null,
+			flow: !!person && flowOpen,
+			big,
+			teams: maxTeams === 12 ? null : maxTeams,
+			link: minPeople === 2 ? null : minPeople
+		};
+		if (restored) untrack(() => keepInUrl(state));
+	});
 	function toggleBig() {
 		big = !big;
 		// Once the canvas has its new size.
@@ -416,7 +431,15 @@
 			});
 		select(canvas).call(zoomer);
 		still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		// What a shared link had open, after the reset that picking a person does.
+		const q = page.url.searchParams;
+		if (person) {
+			flowOrg = idOf.get(q.get('only') ?? '') ?? null;
+			flowOpen = q.has('flow');
+		}
+		big = q.has('big');
 		ready = true;
+		restored = true;
 		start();
 		return () => {
 			sim.stop();
@@ -608,7 +631,12 @@
 							{/if}
 						</p>
 					</div>
-					<button type="button" class="tool" onclick={() => (flowOpen = false)}>Close</button>
+					<div class="flow-tools">
+						<button type="button" class="tool" onclick={toggleBig}
+							>{#if big}<Minimize2 size={14} aria-hidden="true" />Shrink{:else}<Maximize2 size={14} aria-hidden="true" />Expand{/if}</button
+						>
+						<button type="button" class="tool" onclick={() => (flowOpen = false)}>Close</button>
+					</div>
 				</div>
 				<!-- Drawn at the space's own size, so it fills the panel at one pixel per unit. -->
 				<div class="flow-body" bind:clientWidth={flowW} bind:clientHeight={flowH}>
@@ -849,6 +877,11 @@
 		justify-content: space-between;
 		gap: 1rem;
 		margin-bottom: 0.5rem;
+	}
+	.flow-tools {
+		display: flex;
+		gap: 0.4rem;
+		flex-shrink: 0;
 	}
 	.flow-head h2 {
 		margin: 0 0 0.2rem;

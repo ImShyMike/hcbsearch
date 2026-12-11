@@ -22,6 +22,7 @@
 	import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from 'd3-zoom';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
+	import { keepInUrl } from '#lib/url-state.ts';
 	import { count, money } from '#lib/format.ts';
 	import { flows, radius, type GraphNode } from '#lib/graph.ts';
 	import { isDark } from '#lib/theme.svelte.ts';
@@ -337,7 +338,11 @@
 	});
 
 	/** The chart and its side panel over the whole screen. */
-	let big = $state(false);
+	let big = $state(page.url.searchParams.has('big'));
+	$effect(() => {
+		const state = { big };
+		untrack(() => keepInUrl(state));
+	});
 	function toggleBig() {
 		big = !big;
 		// Once the canvas has its new size.

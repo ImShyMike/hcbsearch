@@ -9,13 +9,19 @@
 	import { count, merchantHref, money } from '#lib/format.ts';
 	import type { GrantOrg } from '#lib/server/charts.ts';
 	import { untrack } from 'svelte';
+	import { page } from '$app/state';
+	import { keepInUrl } from '#lib/url-state.ts';
 
 	let { data } = $props();
 
 	/** The org picked to see only its money, by slug. */
-	let only = $state<string | null>(null);
+	let only = $state<string | null>(untrack(() => data.orgs.find((o) => o.slug && o.slug === page.url.searchParams.get('only'))?.slug ?? null));
 	/** The chart over the whole screen. */
-	let big = $state(false);
+	let big = $state(page.url.searchParams.has('big'));
+	$effect(() => {
+		const state = { only, big };
+		untrack(() => keepInUrl(state));
+	});
 	let areaW = $state(0);
 	let areaH = $state(0);
 	$effect(() => {
