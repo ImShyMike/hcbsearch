@@ -56,7 +56,8 @@
 
 	color: var(--text);
 	background: var(--bg);
-	font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+	/* The emoji fonts by name, so text in charts (SVG) finds emoji too, not only HTML. */
+	font-family: system-ui, -apple-system, 'Segoe UI', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
 	font-size: 15px;
 	line-height: 1.45;
 	accent-color: var(--accent-ink);
