@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Meta from '#lib/components/Meta.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import MerchantIcon from '#lib/components/MerchantIcon.svelte';
 	import { count, date, merchantHref, money } from '#lib/format.ts';
 	let { data } = $props();
 	const listHref = (exact: boolean) => {
@@ -44,7 +45,7 @@
 			<tbody>
 				{#each data.rows as m (m.name)}
 					<tr>
-						<td><a class="name" href={merchantHref(m.name, data.exact)}>{m.name}</a></td>
+						<td><a class="name" href={merchantHref(m.name, data.exact)}><MerchantIcon name={m.name} hold />{m.name}</a></td>
 						<td class="num">{count(m.orgs)}</td>
 						<td class="num muted">{count(m.swipes)}</td>
 						<td class="num">{money(m.spent)}</td>

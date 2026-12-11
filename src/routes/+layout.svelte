@@ -99,7 +99,12 @@
 <TimeCard />
 <footer class="site">
 	<div class="bar">
-		<span>Not affiliated with <a href="https://hcb.hackclub.com" rel="noopener" target="_blank">HCB<ExternalLink class="after" size={13} /></a>.</span>
+		<span
+			>Not affiliated with <a href="https://hcb.hackclub.com" rel="noopener" target="_blank">HCB<ExternalLink class="after" size={13} /></a>. Merchant
+			icons from Hack Club's <a href="https://github.com/hackclub/yellow_pages" rel="noopener" target="_blank"
+				>yellow_pages<ExternalLink class="after" size={13} /></a
+			>.</span
+		>
 		<div class="end">
 			<a href="/mcp">MCP</a>
 			<a href="/status">Status</a>

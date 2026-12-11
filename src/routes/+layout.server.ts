@@ -1,5 +1,6 @@
 import { sql } from '#lib/server/db.ts';
 import { siteTotals } from '#lib/server/totals.ts';
+import { merchantIconMap } from '#lib/server/merchant-icons.ts';
 import { viewFrom } from '#lib/view.ts';
 import type { LayoutServerLoad } from './$types';
 
@@ -19,9 +20,9 @@ async function pausedScrapers(): Promise<string[]> {
 }
 
 export const load: LayoutServerLoad = async ({ cookies }) => {
-	const [paused, { orgs, txns }] = await Promise.all([pausedScrapers(), siteTotals()]);
+	const [paused, { orgs, txns }, merchantIcons] = await Promise.all([pausedScrapers(), siteTotals(), merchantIconMap()]);
 	const stale: string[] = [];
 	if (paused.includes('payments')) stale.push('Payment details');
 	if (paused.includes('card-grants') || paused.includes('grant-spending')) stale.push('Card grant details');
-	return { stale, totals: { orgs, txns }, view: viewFrom(cookies) };
+	return { stale, totals: { orgs, txns }, view: viewFrom(cookies), merchantIcons };
 };

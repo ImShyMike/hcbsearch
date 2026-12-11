@@ -19,6 +19,7 @@
 		figures = [],
 		badge = null,
 		facts,
+		lead,
 		children
 	}: {
 		title: string;
@@ -28,6 +29,8 @@
 		figures?: Figure[];
 		badge?: string | null;
 		facts?: Snippet;
+		/** Drawn before the title in place of an image, such as a merchant's logo. */
+		lead?: Snippet;
 		children?: Snippet;
 	} = $props();
 
@@ -56,7 +59,7 @@
 		</nav>
 	{/if}
 	<div class="title">
-		{#if image}<img src={img(image)} alt="" width="48" height="48" class:round />{/if}
+		{#if image}<img src={img(image)} alt="" width="48" height="48" class:round />{:else if lead}{@render lead()}{/if}
 		<h1>{title}</h1>
 		{#if badge}<span class="badge">{badge}</span>{/if}
 	</div>

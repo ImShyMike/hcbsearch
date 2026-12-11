@@ -5,6 +5,7 @@
 	import { saveChartWidth, type View } from '#lib/view.ts';
 	import { count, money } from '#lib/format.ts';
 	import type { MerchantSpend } from '#lib/server/viz.ts';
+	import { merchantIcon } from '#lib/merchant-icon.ts';
 
 	let {
 		merchants,
@@ -110,7 +111,11 @@
 				>
 					<rect x={b.x + 1} y={b.y + 1} width={Math.max(0, b.w - 2)} height={Math.max(0, b.h - 2)} rx="3" />
 					{#if fits(b)}
-						<text x={b.x + 8} y={b.y + 19} class="name">{clip(b.name, b.w)}</text>
+						{@const icon = merchantIcon(b.name)}
+						{#if icon}<foreignObject x={b.x + 8} y={b.y + 8} width="15" height="15"
+								><span class="icon" style:--src="url({icon})"></span></foreignObject
+							>{/if}
+						<text x={b.x + (icon ? 28 : 8)} y={b.y + 19} class="name">{clip(b.name, b.w - (icon ? 20 : 0))}</text>
 						<text x={b.x + 8} y={b.y + 36} class="value">{money(b.spent)}</text>
 					{/if}
 				</g>
@@ -161,6 +166,13 @@
 	}
 	.linked {
 		cursor: pointer;
+	}
+	.icon {
+		display: block;
+		width: 15px;
+		height: 15px;
+		background: var(--text);
+		mask: var(--src) center / contain no-repeat;
 	}
 	.name {
 		fill: var(--text);

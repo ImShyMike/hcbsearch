@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Meta from '#lib/components/Meta.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import MerchantIcon from '#lib/components/MerchantIcon.svelte';
 	import ActivityCalendar from '#lib/components/ActivityCalendar.svelte';
 	import MonthChart from '#lib/components/MonthChart.svelte';
 	import SearchView from '#lib/components/SearchView.svelte';
@@ -31,6 +32,7 @@
 <svelte:head><link rel="alternate" type="application/atom+xml" title="Card transactions at {s.name}" href={feedHref} /></svelte:head>
 
 <PageHeader title={s.name} crumbs={[{ href: '/merchants', label: 'Merchants' }]} {figures}>
+	{#snippet lead()}<MerchantIcon name={s.name} size={36} />{/snippet}
 	{#snippet facts()}
 		{#if data.exact}
 			Card transactions named exactly this{#if s.first}, since {date(s.first)}{/if}. <a href={merchantHref(s.name)}>All spellings</a>

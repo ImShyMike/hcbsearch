@@ -3,6 +3,7 @@
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import LocalTime from '#lib/components/LocalTime.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import MerchantIcon from '#lib/components/MerchantIcon.svelte';
 	import RecordTable from '#lib/components/RecordTable.svelte';
 	import ActivityList from '#lib/components/ActivityList.svelte';
 	import { PAYMENT_TYPES, date, hcbOrgUrl, hcbTxnUrl, merchantHref, money, payeeHref, signedMoney, typeLabel } from '#lib/format.ts';
@@ -154,7 +155,7 @@
 
 	{#if data.merchant}
 		<dt>Merchant</dt>
-		<dd><a href={merchantHref(data.merchant)}>{data.merchant}</a></dd>
+		<dd><a href={merchantHref(data.merchant)}><MerchantIcon name={data.merchant} />{data.merchant}</a></dd>
 	{/if}
 
 	{#if t.category_label}

@@ -31,11 +31,14 @@
 //   grant         every 2m   spending pages (HTML) of grants that spent money, up to 300 a round;
 //   spending                 their swipes join the grant and skip the card lookup (feed cards
 //                            holds off on orgs whose grant pages aren't all fetched yet)
+//   yellow pages  every 6h   merchant logos from Hack Club's yellow_pages on GitHub, downloaded
+//                            again only when it has a new commit
 //
 // Only one worker runs at a time (Postgres advisory lock), so `start` and `dev`
 // can't both crawl.
 
 import { sql } from '../src/lib/server/db';
+import { refreshMerchantIcons } from './yellow-pages';
 import { HttpError, MAX_REQUESTS, ShapeError, getOne, getPage, limiter, sleep, startRequestLog } from './hcb';
 import { activityShape, cardChargeShape, transactionShape } from './shapes';
 import { chargeState, type ApiActivity } from './normalize';
@@ -124,6 +127,16 @@ interface Schedule {
 }
 
 const schedules: Schedule[] = [
+	{
+		name: 'yellow-pages',
+		every: 6 * HOUR,
+		async run() {
+			const [state] = await sql<{ cursor: string | null }[]>`select cursor from scheduler_state where name = 'yellow-pages'`;
+			const { sha, result } = await refreshMerchantIcons(state?.cursor ?? null);
+			await sql`update scheduler_state set cursor = ${sha} where name = 'yellow-pages'`;
+			return result;
+		}
+	},
 	{
 		name: 'org-list',
 		every: HOUR,
