@@ -27,6 +27,7 @@
 	// A flow chart in columns: each node as tall as its money, and bands as wide as what flows between them.
 	import { money } from '#lib/format.ts';
 	import { shortMoney, tipAt } from '#lib/charts.ts';
+	import { onMount } from 'svelte';
 
 	let {
 		columns,
@@ -44,9 +45,9 @@
 		label: string;
 		width?: number;
 		height?: number;
-		/** Room for the first column's names. */
+		/** Room for the first column's names, at most. Room the names don't need goes to the other side or the chart. */
 		left?: number;
-		/** Room for the last column's names. */
+		/** Room for the last column's names, at most. */
 		right?: number;
 		/** The narrowest it draws; below that it scrolls sideways. */
 		min?: number;
@@ -73,8 +74,38 @@
 		return { ys, end: y - gap };
 	}
 
+	/** How wide a name is drawn. Until the chart is in the page it's a guess, the same on the server and in the browser. */
+	let measurer = $state.raw<CanvasRenderingContext2D | null>(null);
+	onMount(() => {
+		measurer = document.createElement('canvas').getContext('2d');
+	});
+	function textWidth(text: string, strong = false) {
+		const size = strong ? 13 : 12;
+		if (measurer) {
+			measurer.font = `${strong ? 600 : 400} ${size}px ${getComputedStyle(document.body).fontFamily}`;
+			return measurer.measureText(text).width;
+		}
+		return [...text].length * size * 0.56;
+	}
+	/** The name cut to fit beside its value in `room`, with an ellipsis when it had to be. */
+	function fit(n: SankeyNode, room: number) {
+		const value = ` ${shortMoney(n.value)}`;
+		if (textWidth(n.label + value, n.strong) <= room) return n.label;
+		const chars = [...n.label];
+		let lo = 0;
+		let hi = chars.length;
+		while (lo < hi) {
+			const mid = Math.ceil((lo + hi) / 2);
+			if (textWidth(chars.slice(0, mid).join('').trimEnd() + '…' + value, n.strong) <= room) lo = mid;
+			else hi = mid - 1;
+		}
+		return chars.slice(0, lo).join('').trimEnd() + '…';
+	}
+
 	interface Placed extends SankeyNode {
 		col: number;
+		/** The name as drawn, cut short when it doesn't fit. */
+		shown: string;
 		x: number;
 		y: number;
 		h: number;
@@ -90,7 +121,18 @@
 	}
 
 	const chart = $derived.by(() => {
-		const xs = columns.map((_, i) => (columns.length === 1 ? left : left + ((width - right - NODE - left) * i) / (columns.length - 1)));
+		// Each outer column's names get the room they need, from what left and right allow between them.
+		const GAP = 6 + 4;
+		const need = (list: SankeyNode[] | undefined) =>
+			Math.max(0, ...(list ?? []).filter((n) => !n.bare).map((n) => textWidth(`${n.label} ${shortMoney(n.value)}`, n.strong) + GAP));
+		const last = columns.length - 1;
+		const [needL, needR] = [need(columns[0]), last > 0 ? need(columns[last]) : 0];
+		// A wide chart can spare up to half its width for names.
+		const both = Math.max(left + right, width / 2);
+		const roomL = Math.min(needL, Math.max(left, both - needR));
+		const roomR = last > 0 ? Math.min(needR, both - roomL) : 0;
+		const xs = columns.map((_, i) => (columns.length === 1 ? roomL : roomL + ((width - roomR - NODE - roomL) * i) / (columns.length - 1)));
+		const roomOf = (c: number) => (c === 0 ? roomL : c === last ? roomR : Infinity) - GAP;
 		// More room between nodes the more columns' names have to fit beside them.
 		const gaps = columns.map((list) => Math.min(16, Math.max(4, (height * 0.25) / Math.max(1, list.length))));
 		// The biggest scale at which every column fits, found by halving (the row minimum makes it no simple sum).
@@ -108,7 +150,8 @@
 			const top = (height - end) / 2;
 			list.forEach((n, i) => {
 				const y = top + ys[i];
-				byId.set(n.id, { ...n, col: c, x: xs[c], y, h: Math.max(1, n.value * scale), out: y, in: y });
+				const shown = roomOf(c) === Infinity ? n.label : fit(n, roomOf(c));
+				byId.set(n.id, { ...n, col: c, shown, x: xs[c], y, h: Math.max(1, n.value * scale), out: y, in: y });
 			});
 		});
 		const bands: Band[] = [];
@@ -239,7 +282,7 @@
 				onpointerleave={hide}
 			>
 				<!-- SvelteKit's viewport preload breaks on SVG links (it reads .href as a string), so these preload on hover. -->
-				{#if n.href}<a href={n.href} data-sveltekit-preload-code="hover">{n.label}</a>{:else}{n.label}{/if}
+				{#if n.href}<a href={n.href} data-sveltekit-preload-code="hover">{n.shown}</a>{:else}{n.shown}{/if}
 				<tspan class="v">{shortMoney(n.value)}</tspan>
 			</text>{/if}
 		{/each}
