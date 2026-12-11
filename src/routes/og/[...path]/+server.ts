@@ -1,10 +1,11 @@
-// Link preview images: /og/site, /og/org/<slug>, /og/user/<id>, /og/merchant/<name>, /og/txn/<id>,
+// Link preview images: /og/site, /og/org/<slug>, /og/user/<id>, /og/merchant/<name>, /og/payee/<name>, /og/txn/<id>,
 // /og/card/<id>, /og/grant/<id>, /og/people/<user id>, /og/private/<slug> and /og/page/<name> for the
 // site's own pages. Only names and figures from the database go on a card, never text
 // from the address.
 import { error } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.ts';
 import { atMerchant, merchantSummary } from '#lib/server/merchants.ts';
+import { atPayee, payeeSummary } from '#lib/server/payees.ts';
 import { orgMembers } from '#lib/server/orgs.ts';
 import { card as loadCard, grant as loadGrant } from '#lib/server/subject.ts';
 import { drawCard, shortCount, shortMoney, type Card, type Face } from '#lib/server/og.ts';
@@ -158,6 +159,25 @@ async function merchantCard(name: string): Promise<Card | null> {
 	};
 }
 
+async function payeeCard(name: string): Promise<Card | null> {
+	const s = await payeeSummary(name);
+	if (!s) return null;
+	const orgs = await sql<{ name: string; logo: string | null }[]>`
+		select o.name, o.logo from transactions t join orgs o on o.id = t.org_id
+		where ${LEDGER} and t.amount_cents < 0 and ${atPayee(name)}
+		group by o.id, o.name, o.logo
+		order by o.logo is null, sum(t.amount_cents) asc
+		limit 5
+	`;
+	return {
+		title: s.name,
+		picture: { src: null, name: s.name },
+		figure: { value: shortMoney(s.paid), label: 'paid' },
+		faces: orgs.map(orgFace),
+		facesTotal: s.orgs
+	};
+}
+
 async function txnCard(id: string): Promise<Card | null> {
 	const [t] = await sql<
 		{ memo: string | null; amount: number; org_name: string; org_logo: string | null; user_name: string | null; user_photo: string | null }[]
@@ -213,6 +233,7 @@ const KINDS: Record<string, (key: string) => Promise<Card | null>> = {
 	org: orgCard,
 	user: userCard,
 	merchant: merchantCard,
+	payee: payeeCard,
 	txn: txnCard,
 	card: cardCard,
 	grant: grantCard,

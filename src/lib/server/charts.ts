@@ -224,8 +224,7 @@ export async function personMoney(userId: string) {
 		`
 	]);
 	for (const m of moves) {
-		// A payee has no page, so their link is a search for what this person paid them.
-		if (m.kind === 'payment' && m.target !== 'Unknown payee') m.href = `/?q=${encodeURIComponent(`user:${userId} to:"${m.target.replaceAll('"', '')}"`)}`;
+		if (m.kind === 'payment' && m.target !== 'Unknown payee') m.href = `/payee/${encodeURIComponent(m.target)}`;
 	}
 	return { moves: [...moves], flags: flags[0], grantsIn: grantsIn[0], teams: [...teams] };
 }

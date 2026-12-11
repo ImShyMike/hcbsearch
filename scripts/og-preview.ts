@@ -33,6 +33,8 @@ const samples: [string, string | null][] = [
 	],
 	['user, no photo', await one(sql`select u.id as key from users u where u.photo is null and u.full_name is not null limit 1`)],
 	['merchant', 'Amazon'],
+	['payee', 'ISOURCE ASIA LIMITED'],
+	['payee, one payment', await one(sql`select beneficiary as key from transactions t where t.type = 'check' and ${LEDGER} and t.amount_cents < 0 and t.beneficiary is not null group by beneficiary having count(*) = 1 limit 1`)],
 	['merchant, one org', await one(sql`select merchant as key from transactions t where t.type = 'card_charge' and ${LEDGER} and t.merchant is not null group by merchant having count(distinct org_id) = 1 order by count(*) desc limit 1`)],
 	[
 		'txn, person',

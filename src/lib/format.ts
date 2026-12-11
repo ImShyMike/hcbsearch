@@ -12,13 +12,17 @@ export const date = (d: string | null) => (d ? dateFmt.format(new Date(d + 'T00:
 
 export const count = (n: number) => n.toLocaleString('en-US');
 
-const TYPE_LABELS: Record<string, string> = { card_charge: 'card transaction', card_force_capture: 'card transaction', hcb_fee: 'HCB fee', ach_transfer: 'ACH transfer', paypal_transfer: 'PayPal transfer' };
+const TYPE_LABELS: Record<string, string> = { card_charge: 'card transaction', card_force_capture: 'card transaction', hcb_fee: 'HCB fee', ach_transfer: 'ACH transfer', paypal_transfer: 'PayPal transfer', wise_transfer: 'Wise transfer' };
 export const typeLabel = (t: string | null) => (t && TYPE_LABELS[t]) ?? (t ?? 'unknown').replace(/_/g, ' ');
 
 /** HCB's own page for a transaction. Needs an HCB sign-in. */
 export const hcbTxnUrl = (id: string) => `https://hcb.hackclub.com/hcb/${id.replace(/^txn_/, '')}`;
 
 export const merchantHref = (name: string, exact = false) => `/merchant/${encodeURIComponent(name)}${exact ? '?exact' : ''}`;
+
+export const payeeHref = (name: string) => `/payee/${encodeURIComponent(name)}`;
+/** Money sent to someone outside HCB, which has a payee page. */
+export const PAYMENT_TYPES = ['ach_transfer', 'check', 'wire_transfer', 'wise_transfer', 'paypal_transfer'];
 
 export const hcbOrgUrl = (slug: string) => `https://hcb.hackclub.com/${slug}`;
 

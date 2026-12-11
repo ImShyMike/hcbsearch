@@ -108,7 +108,7 @@ export interface MerchantSpelling {
 }
 
 /** Spending per month or week, filled in to now. */
-async function spentPer(where: Fragment, unit: Unit) {
+export async function spentPer(where: Fragment, unit: Unit) {
 	const rows = await sql<{ month: string; spent: number }[]>`
 		select ${periodOf(unit)} as month, (-sum(t.amount_cents))::float8 as spent
 		from transactions t where ${where} and t.date is not null

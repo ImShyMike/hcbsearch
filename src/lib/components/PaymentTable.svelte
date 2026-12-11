@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { typeIcon } from '#lib/icons.ts';
 	import type { PaymentRow } from '#lib/server/records.ts';
-	import { date, money, statusInk, toneClass } from '#lib/format.ts';
+	import { date, money, payeeHref, statusInk, toneClass } from '#lib/format.ts';
 
 	let { rows }: { rows: PaymentRow[] } = $props();
 
@@ -35,7 +35,7 @@
 				<tr class={toneClass(p.status, p.kind)}>
 					<td class="date">{day(p.created_at)}</td>
 					<td>
-						<span class="what"><I />{p.name ?? k.label}</span>
+						<span class="what"><I />{#if p.name && p.txn_id}<a href={payeeHref(p.name)}>{p.name}</a>{:else}{p.name ?? k.label}{/if}</span>
 						<div class="meta">
 							{k.label}{#if p.purpose && p.purpose !== p.name}, for {p.purpose}{/if}{#if p.txn_id}, <a href="/txn/{p.txn_id}">transaction</a>{/if}
 						</div>

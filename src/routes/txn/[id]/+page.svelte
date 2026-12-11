@@ -5,7 +5,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import RecordTable from '#lib/components/RecordTable.svelte';
 	import ActivityList from '#lib/components/ActivityList.svelte';
-	import { date, hcbOrgUrl, hcbTxnUrl, merchantHref, money, signedMoney, typeLabel } from '#lib/format.ts';
+	import { PAYMENT_TYPES, date, hcbOrgUrl, hcbTxnUrl, merchantHref, money, payeeHref, signedMoney, typeLabel } from '#lib/format.ts';
 	let { data } = $props();
 	const t = $derived(data.txn);
 	const typeName = $derived(typeLabel(t.type).replace(/^./, (c) => c.toUpperCase()));
@@ -121,7 +121,9 @@
 	{#if t.beneficiary}
 		<dt>To</dt>
 		<dd>
-			{#if t.counterparty_slug && t.amount_cents < 0}<a href="/org/{t.counterparty_slug}">{t.beneficiary}</a>{:else}{t.beneficiary}{/if}
+			{#if t.counterparty_slug && t.amount_cents < 0}<a href="/org/{t.counterparty_slug}">{t.beneficiary}</a>
+			{:else if t.amount_cents < 0 && t.type && PAYMENT_TYPES.includes(t.type)}<a href={payeeHref(t.beneficiary)}>{t.beneficiary}</a>
+			{:else}{t.beneficiary}{/if}
 		</dd>
 	{/if}
 
