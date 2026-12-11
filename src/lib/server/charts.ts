@@ -225,6 +225,7 @@ export async function personMoney(userId: string) {
 	]);
 	for (const m of moves) {
 		if (m.kind === 'payment' && m.target !== 'Unknown payee') m.href = `/payee/${encodeURIComponent(m.target)}`;
+		else if (m.kind === 'reimbursed') m.href = `/?q=${encodeURIComponent(`user:${userId} type:reimbursed_expense`)}`;
 	}
 	return { moves: [...moves], flags: flags[0], grantsIn: grantsIn[0], teams: [...teams] };
 }
