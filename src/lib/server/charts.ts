@@ -156,8 +156,9 @@ export async function personMoney(userId: string) {
 						else coalesce(t.beneficiary, 'Unknown payee')
 					end as target,
 					case
-						when t.type = 'card_grant' then '/user/' || g.user_id
-						when topup.recipient is not null then '/user/' || topup.user_id
+						-- A grant whose person isn't known links to the grant itself.
+						when t.type = 'card_grant' then coalesce('/user/' || g.user_id, '/grant/' || g.id)
+						when topup.recipient is not null then coalesce('/user/' || topup.user_id, '/grant/' || topup.grant_id)
 						when t.type = 'transfer' then coalesce('/org/' || c.slug, '/private/' || p.slug)
 					end as href
 				from transactions t
@@ -166,17 +167,17 @@ export async function personMoney(userId: string) {
 				left join card_grants g on g.funding_txn_id = t.id
 				-- HCB files grant top-ups as plain transfers, so they count as card grant money here.
 				left join lateral (
-					select coalesce(item.recipient, case when t.memo ilike 'Topup of grant to %' then substr(t.memo, 19) end) as recipient, item.user_id
+					select coalesce(item.recipient, case when t.memo ilike 'Topup of grant to %' then substr(t.memo, 19) end) as recipient, item.user_id, item.grant_id
 					from (select 1) one
 					left join lateral (
-						select tg.recipient, tg.user_id from card_grant_items i join card_grants tg on tg.id = i.grant_id where i.txn_id = t.id limit 1
+						select tg.recipient, tg.user_id, tg.id as grant_id from card_grant_items i join card_grants tg on tg.id = i.grant_id where i.txn_id = t.id limit 1
 					) item on true
 					where t.type = 'transfer' and t.counterparty_org_id is null
 				) topup on true
 				where t.user_id = ${userId} and t.amount_cents < 0
 					and t.deleted_at is null and not t.ledger_dup and not t.never_settled
 			)
-			select m.org_id, o.slug as org_slug, o.name as org_name, m.kind, m.target, min(m.href) as href,
+			select m.org_id, o.slug as org_slug, o.name as org_name, m.kind, m.target, case when count(distinct m.href) = 1 then min(m.href) end as href,
 				count(*)::int as n, (-sum(m.amount_cents))::float8 as amount
 			from mine m left join orgs o on o.id = m.org_id
 			where m.kind is not null
@@ -225,6 +226,8 @@ export async function personMoney(userId: string) {
 	]);
 	for (const m of moves) {
 		if (m.kind === 'payment' && m.target !== 'Unknown payee') m.href = `/payee/${encodeURIComponent(m.target)}`;
+		// Grants to one name with no single page (several grants, nobody matched): a search for them.
+		else if (m.kind === 'grant' && !m.href) m.href = `/?q=${encodeURIComponent(`user:${userId} type:card_grant ${m.target}`)}`;
 		else if (m.kind === 'reimbursed') m.href = `/?q=${encodeURIComponent(`user:${userId} type:reimbursed_expense`)}`;
 	}
 	return { moves: [...moves], flags: flags[0], grantsIn: grantsIn[0], teams: [...teams] };
