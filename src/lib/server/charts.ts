@@ -115,7 +115,7 @@ export const grantMoney = kept(10 * 60_000, async (topOrgs: number = 30, topMerc
 	};
 }, (topOrgs = 30, topMerchants = 30) => `${topOrgs},${topMerchants}`);
 
-export type MoveKind = 'card' | 'reimbursed' | 'payment' | 'transfer' | 'grant';
+export type MoveKind = 'card' | 'grantcard' | 'reimbursed' | 'payment' | 'transfer' | 'grant';
 
 export interface PersonMove {
 	org_id: string;
@@ -141,6 +141,7 @@ export async function personMoney(userId: string) {
 			with mine as (
 				select t.org_id, t.amount_cents, t.type,
 					case
+						when t.type = 'card_charge' and t.card_grant_id is not null then 'grantcard'
 						when t.type = 'card_charge' then 'card'
 						when t.type = 'reimbursed_expense' then 'reimbursed'
 						when t.type in ('ach_transfer', 'wire_transfer', 'check', 'wise_transfer', 'paypal_transfer') then 'payment'

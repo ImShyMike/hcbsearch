@@ -19,6 +19,7 @@
 
 	const KINDS: Record<MoveKind, { label: string; tone: Tone }> = {
 		card: { label: 'Card transactions', tone: 'accent' },
+		grantcard: { label: 'Card grant spending', tone: 'accent' },
 		grant: { label: 'Grants given', tone: 'accent' },
 		payment: { label: 'Payments sent', tone: 'ink' },
 		reimbursed: { label: 'Paid back', tone: 'green' },
@@ -69,7 +70,7 @@
 				id: `t|${key}`,
 				label: target,
 				value: v,
-				href: kind === 'card' ? merchantHref(target) : linkTo(key),
+				href: kind === 'card' || kind === 'grantcard' ? merchantHref(target) : linkTo(key),
 				tip: `${target}: ${money(v)} (${KINDS[kind].label.toLowerCase()})`
 			};
 		});
