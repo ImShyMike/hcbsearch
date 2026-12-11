@@ -36,6 +36,7 @@
 			invoice: 'Invoices',
 			transfer: 'Transfers in',
 			card_charge: 'Card refunds',
+			grant_card: 'Card grant refunds',
 			card_grant: 'Card grants returned',
 			bank_account_transaction: 'Bank deposits',
 			check: 'Checks',
@@ -48,6 +49,7 @@
 		out: {
 			card_charge: 'Card spending',
 			card_force_capture: 'Card spending',
+			grant_card: 'Card grant spending',
 			transfer: 'Transfers out',
 			card_grant: 'Card grants',
 			reimbursed_expense: 'Reimbursements',

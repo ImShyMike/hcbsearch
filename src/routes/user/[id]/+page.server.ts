@@ -23,7 +23,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		grantPage(sql`g.user_id = ${user.id}`, pageFor('grants')),
 		activityPage({ user: user.id }, pageFor('activity')),
 		userTotals(user.id),
-		tab === 'charts' ? Promise.all([daily(mine, yearParam(url)), flows(mine), merchantSpend(mine)]) : null
+		tab === 'charts' ? Promise.all([daily(mine, yearParam(url)), flows(mine, true), merchantSpend(mine)]) : null
 	]);
 
 	return {

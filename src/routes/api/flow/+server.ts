@@ -23,5 +23,5 @@ export const GET: RequestHandler = async ({ url }) => {
 	const id = p.get('user') ?? '';
 	const user = /^usr_[A-Za-z0-9]{1,20}$/.test(id) ? await findUser(id) : null;
 	if (!user) error(404, 'User not found');
-	return json(await flowEnds(sql`t.user_id = ${user.id}`, `user:${user.id}`), { headers });
+	return json(await flowEnds(sql`t.user_id = ${user.id}`, `user:${user.id}`, true), { headers });
 };

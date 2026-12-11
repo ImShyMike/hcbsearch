@@ -63,16 +63,21 @@ export interface Flow {
 }
 
 /**
- * Money in and out by transaction type, biggest first. Ledger rows only, like the monthly chart: swipes only in
- * HCB's activity feed are mostly card grant spending, which the ledger already counts as the grant.
+ * Ledger rows only, like the monthly chart: swipes only in HCB's activity feed are mostly card grant spending, which
+ * an org's ledger already counts as the grant. For one person that spending is theirs, so `grantSpending` adds it.
  */
-export async function flows(scope: Fragment): Promise<{ in: Flow[]; out: Flow[] }> {
+function rowsFor(grantSpending: boolean) {
+	return grantSpending ? sql`(t.source = 'ledger' or (t.source = 'feed' and t.card_grant_id is not null))` : sql`t.source = 'ledger'`;
+}
+
+/** Money in and out by transaction type, biggest first. */
+export async function flows(scope: Fragment, grantSpending = false): Promise<{ in: Flow[]; out: Flow[] }> {
 	const rows = await sql<(Flow & { side: 'in' | 'out' })[]>`
 		select case when t.amount_cents > 0 then 'in' else 'out' end as side,
-			case when t.type = 'card_force_capture' then 'card_charge' else coalesce(t.type, 'other') end as type,
+			case when t.source = 'feed' then 'grant_card' when t.type = 'card_force_capture' then 'card_charge' else coalesce(t.type, 'other') end as type,
 			sum(abs(t.amount_cents))::float8 as cents, count(*)::int as count
 		from transactions t
-		where ${scope} and ${COUNTED} and t.source = 'ledger' and t.amount_cents <> 0
+		where ${scope} and ${COUNTED} and ${rowsFor(grantSpending)} and t.amount_cents <> 0
 		group by 1, 2 order by cents desc
 	`;
 	const pick = (side: 'in' | 'out') => rows.filter((r) => r.side === side).map(({ type, cents, count }) => ({ type, cents, count }));
@@ -98,11 +103,11 @@ const FLOW_MAX = 22;
  * Who money came from and went to, by kind: donors, the other org of a transfer, merchants, payees and the people
  * paid back or granted. `q` starts the searches that stand in for names without a page, such as "org:hq".
  */
-export async function flowEnds(scope: Fragment, q = ''): Promise<FlowEnd[]> {
+export async function flowEnds(scope: Fragment, q = '', grantSpending = false): Promise<FlowEnd[]> {
 	const rows = await sql<(FlowEnd & { search: boolean })[]>`
 		with t as (
 			select case when t.amount_cents > 0 then 'in' else 'out' end as side,
-				case when t.type = 'card_force_capture' then 'card_charge' else coalesce(t.type, 'other') end as type,
+				case when t.source = 'feed' then 'grant_card' when t.type = 'card_force_capture' then 'card_charge' else coalesce(t.type, 'other') end as type,
 				abs(t.amount_cents) as cents,
 				case
 					when t.type in ('card_charge', 'card_force_capture') and t.amount_cents < 0 then t.merchant
@@ -121,7 +126,7 @@ export async function flowEnds(scope: Fragment, q = ''): Promise<FlowEnd[]> {
 			left join orgs c on c.id = t.counterparty_org_id
 			left join private_orgs p on p.slug = t.other_slug and (t.transfer_lookup is null or t.transfer_lookup = 'private')
 			left join card_grants g on g.funding_txn_id = t.id and t.type = 'card_grant'
-			where ${scope} and ${COUNTED} and t.source = 'ledger' and t.amount_cents <> 0
+			where ${scope} and ${COUNTED} and ${rowsFor(grantSpending)} and t.amount_cents <> 0
 		),
 		named as (
 			select side, type, name, case when count(distinct href) = 1 then min(href) end as href, sum(cents) as cents, count(*) as n
@@ -151,7 +156,7 @@ export async function flowEnds(scope: Fragment, q = ''): Promise<FlowEnd[]> {
 	return rows.map((r) => {
 		let href = r.href;
 		if (r.name && !href) {
-			if (r.type === 'card_charge') href = `/merchant/${encodeURIComponent(r.name)}`;
+			if (r.type === 'card_charge' || r.type === 'grant_card') href = `/merchant/${encodeURIComponent(r.name)}`;
 			else if (['ach_transfer', 'check', 'wire_transfer', 'wise_transfer', 'paypal_transfer'].includes(r.type)) href = `/payee/${encodeURIComponent(r.name)}`;
 			else if (r.type === 'donation' || r.type === 'invoice') href = search(`from:${quoted(r.name)}`);
 		}
