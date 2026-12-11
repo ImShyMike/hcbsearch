@@ -48,6 +48,10 @@ const samples: [string, string | null][] = [
 		'people, busiest',
 		await one(sql`select user_id as key from transactions t where t.amount_cents < 0 and ${LEDGER} and t.user_id is not null group by 1 order by count(*) desc limit 1`)
 	],
+	[
+		'people, one org',
+		await one(sql`select t.user_id || '/' || o.slug as key from transactions t join orgs o on o.id = t.org_id where t.amount_cents < 0 and ${LEDGER} and t.user_id is not null and o.logo is not null group by t.user_id, o.slug order by count(*) desc limit 1`)
+	],
 	['people, no photo', await one(sql`select u.id as key from users u where u.photo is null and exists (select 1 from transactions t where t.user_id = u.id and t.amount_cents < 0) limit 1`)],
 	['private', await one(sql`select slug as key from private_orgs order by received_cents desc nulls last limit 1`)],
 	...['feed', 'merchants', 'rankings', 'stats', 'status', 'transfers', 'people', 'grants', 'mcp'].map((name): [string, string] => [`page, ${name}`, name])
@@ -62,7 +66,8 @@ for (const [label, key] of samples) {
 		console.log(`skip  ${label}: no example in the database`);
 		continue;
 	}
-	const path = key ? `/og/${kind(label)}/${encodeURIComponent(key)}` : '/og/site';
+	// A person's card can end in /<org slug>, a real path segment.
+	const path = key ? `/og/${kind(label)}/${key.split('/').map(encodeURIComponent).join('/')}` : '/og/site';
 	const res = await fetch(server + path);
 	if (!res.ok) {
 		console.log(`fail  ${label}: ${res.status} ${path}`);

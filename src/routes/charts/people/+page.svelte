@@ -124,6 +124,12 @@
 	let flowH = $state(0);
 	const moved = $derived(person ? person.money.moves.reduce((n, m) => n + m.amount, 0) : 0);
 	const movedFrom = $derived(person ? new Set(person.money.moves.map((m) => m.org_id)).size : 0);
+	// The org a shared link narrows the money panel to. The panel only picks it up in the browser, so link previews read the link.
+	const sharedOnly = $derived.by(() => {
+		const slug = page.url.searchParams.get('only');
+		const mine = slug && person ? person.money.moves.filter((m) => m.org_slug === slug) : [];
+		return slug && mine.length ? { slug, name: mine[0].org_name ?? slug, moved: mine.reduce((n, m) => n + m.amount, 0) } : null;
+	});
 	let ready = false;
 	$effect(() => {
 		void idOf;
@@ -451,13 +457,19 @@
 </script>
 
 <Meta
-	title={person ? `${person.user.full_name ?? 'Someone'}'s money` : selected ? `${selected.name} on the people chart` : 'People across orgs'}
+	title={person
+		? `${person.user.full_name ?? 'Someone'}'s money${sharedOnly ? ` from ${sharedOnly.name}` : ''}`
+		: selected
+			? `${selected.name} on the people chart`
+			: 'People across orgs'}
 	description={person
-		? `Where ${person.user.full_name ?? 'their'}'s money went: ${money(moved)} spent or sent from ${count(movedFrom)} ${movedFrom === 1 ? 'org' : 'orgs'} on HCB.`
+		? sharedOnly
+			? `Where ${person.user.full_name ?? 'their'}'s money from ${sharedOnly.name} went: ${money(sharedOnly.moved)} spent or sent on HCB.`
+			: `Where ${person.user.full_name ?? 'their'}'s money went: ${money(moved)} spent or sent from ${count(movedFrom)} ${movedFrom === 1 ? 'org' : 'orgs'} on HCB.`
 		: "Organizations on HCB linked by the people on both their teams, and where one person's money went."}
-	image={person ? `/og/people/${person.user.id}` : selected ? `/og/org/${selected.slug}` : '/og/page/people'}
+	image={person ? `/og/people/${person.user.id}${sharedOnly ? `/${sharedOnly.slug}` : ''}` : selected ? `/og/org/${selected.slug}` : '/og/page/people'}
 	index={!data.user}
-	keep={['u', 'org']}
+	keep={sharedOnly ? ['u', 'only'] : ['u', 'org']}
 />
 
 {#snippet face(src: string | null | undefined, name: string, kind: 'org' | 'user')}

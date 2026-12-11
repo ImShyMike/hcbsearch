@@ -1,5 +1,5 @@
 // Link preview images: /og/site, /og/org/<slug>, /og/user/<id>, /og/merchant/<name>, /og/payee/<name>, /og/txn/<id>,
-// /og/card/<id>, /og/grant/<id>, /og/people/<user id>, /og/private/<slug> and /og/page/<name> for the
+// /og/card/<id>, /og/grant/<id>, /og/people/<user id>[/<org slug>], /og/private/<slug> and /og/page/<name> for the
 // site's own pages. Only names and figures from the database go on a card, never text
 // from the address.
 import { error } from '@sveltejs/kit';
@@ -65,10 +65,25 @@ const SECTIONS: Record<string, () => Promise<Card>> = {
 const pageCard = (name: string) => (Object.hasOwn(SECTIONS, name) ? SECTIONS[name]() : Promise.resolve(null));
 
 /** One person on the people chart: what they spent or sent, and their teams. */
-async function peopleCard(id: string): Promise<Card | null> {
+/** One person's money, or with /<org slug> only what came out of that org. */
+async function peopleCard(key: string): Promise<Card | null> {
+	const [id, only] = key.split('/', 2);
 	const [u] = await sql<{ full_name: string | null; photo: string | null }[]>`select full_name, photo from users where id = ${id}`;
 	if (!u) return null;
 	const m = await personMoney(id);
+	if (only) {
+		const mine = m.moves.filter((x) => x.org_slug === only);
+		if (!mine.length) return null;
+		const logo = await orgLogo(only);
+		const name = mine[0].org_name ?? only;
+		return {
+			title: `${u.full_name ?? 'Someone'}'s money`,
+			picture: person(u.full_name, u.photo),
+			figure: { value: shortMoney(mine.reduce((n, x) => n + x.amount, 0)), label: 'spent or sent from' },
+			faces: logo ? [orgFace({ name, logo })] : [],
+			facesLabel: name
+		};
+	}
 	const moved = m.moves.reduce((n, x) => n + x.amount, 0);
 	const out = new Map<string, number>();
 	for (const x of m.moves) out.set(x.org_id, (out.get(x.org_id) ?? 0) + x.amount);
