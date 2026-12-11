@@ -18,6 +18,7 @@
 	import PaymentTable from '#lib/components/PaymentTable.svelte';
 	import ActivityList from '#lib/components/ActivityList.svelte';
 	import Pager from '#lib/components/Pager.svelte';
+	import FinesList from '#lib/components/FinesList.svelte';
 	import { categoryLabel, count, date, hcbOrgUrl, money } from '#lib/format.ts';
 	import { addFilter, filterToken } from '#lib/search/query.ts';
 	import { periodFilter } from '#lib/months.ts';
@@ -83,6 +84,24 @@
 			data.monthly > 0 && { label: 'Monthly donors', value: count(data.monthly), href: `/org/${org.slug}?tab=donors` }
 		].filter((f) => f !== false)
 	);
+	// Fines by status, for the summary above the list.
+	const fineSums = $derived.by(() => {
+		const s = { fined: 0, back: 0, open: 0, openCents: 0, resolved: 0 };
+		for (const f of data.fines) {
+			s.fined += f.amount_cents;
+			s.back += f.back_cents;
+			if (f.state === 'resolved') s.resolved++;
+			else {
+				s.open++;
+				s.openCents += f.amount_cents - f.back_cents;
+			}
+		}
+		return s;
+	});
+	let fineFilter = $state<'all' | 'open' | 'resolved'>('all');
+	const shownFines = $derived(
+		fineFilter === 'all' ? data.fines : data.fines.filter((f) => (fineFilter === 'resolved') === (f.state === 'resolved'))
+	);
 	const tabHref = (tab: string) => (tab === 'transactions' ? `/org/${org.slug}` : `/org/${org.slug}?tab=${tab}`);
 	const tabs = $derived(
 		[
@@ -96,7 +115,8 @@
 			{ key: 'members', label: 'Members', count: data.members.length, show: data.members.length > 0 },
 			{ key: 'activity', label: 'Activity', count: data.activity.total, show: data.activity.total > 0 },
 			{ key: 'suborgs', label: 'Sub-orgs', count: data.children.length, show: data.children.length > 0 },
-			{ key: 'records', label: 'Failed payments', count: data.failed.total, show: data.failed.total > 0 }
+			{ key: 'records', label: 'Failed payments', count: data.failed.total, show: data.failed.total > 0 },
+			{ key: 'fines', label: 'Fines', count: data.fineTotal, show: data.fineTotal > 0 }
 		]
 			.filter((t) => t.show || t.key === data.tab)
 			.map((t) => ({ href: tabHref(t.key), label: t.label, count: t.count, current: t.key === data.tab }))
@@ -318,6 +338,63 @@
 	<p class="muted">Payments that were canceled, rejected or returned, so they never reached the ledger.</p>
 	<RecordTable rows={data.failed.rows} />
 	{@render pager(data.failed)}
+{:else if data.tab === 'fines'}
+	<p class="muted fines-about">
+		{#if data.isFinesOrg}
+			When a spot check finds hours that shouldn't have been approved, the program that approved them pays a fine here: $12 per
+			removed hour. It earns $8.50 of each $12 back by re-processing the project, and HQ sends back fines it got wrong. A fine is
+			resolved once that money is back.
+		{:else}
+			Fines {org.name} paid for approved hours a spot check removed, $12 an hour. Re-processing a project earns $8.50 of each
+			$12 back; a fine is resolved once that money is back.
+		{/if}
+		<a href="https://news.hackclub.com" rel="noopener" target="_blank">How fines work<ExternalLink class="after" size={13} /></a>
+	</p>
+	<dl class="fine-sums">
+		<div><dt>Fined</dt><dd>{money(fineSums.fined)}</dd></div>
+		<div><dt>Sent back</dt><dd>{money(fineSums.back)}</dd></div>
+		<div><dt>Kept</dt><dd>{money(fineSums.fined - fineSums.back)}</dd></div>
+		<div><dt>Still open</dt><dd>{count(fineSums.open)} <span class="muted">· {money(fineSums.openCents)}</span></dd></div>
+		<div><dt>Resolved</dt><dd>{count(fineSums.resolved)}</dd></div>
+	</dl>
+	{#if data.isFinesOrg && data.programs.length}
+		<h2>By program</h2>
+		<div class="scroll programs">
+			<table>
+				<thead>
+					<tr>
+						<th>Program</th>
+						<th class="num">Fines</th>
+						<th class="num">Open</th>
+						<th class="num">Fined</th>
+						<th class="num">Back</th>
+						<th class="num">Kept</th>
+						<th>Last fine</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each data.programs as p (p.org_id ?? p.org_name)}
+						<tr>
+							<td>{#if p.org_slug}<a href="/org/{p.org_slug}?tab=fines">{p.org_name}</a>{:else}{p.org_name}{/if}</td>
+							<td class="num">{count(p.count)}</td>
+							<td class="num">{p.open ? count(p.open) : ''}</td>
+							<td class="num">{money(p.fined_cents)}</td>
+							<td class="num">{p.back_cents ? money(p.back_cents) : ''}</td>
+							<td class="num">{money(p.fined_cents - p.back_cents)}</td>
+							<td class="date">{date(p.last)}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+		<h2>Every fine</h2>
+	{/if}
+	<div class="fine-filter" role="group" aria-label="Show fines">
+		{#each [['all', 'All'], ['open', 'Open'], ['resolved', 'Resolved']] as [k, label] (k)}
+			<button type="button" aria-pressed={fineFilter === k} onclick={() => (fineFilter = k as typeof fineFilter)}>{label}</button>
+		{/each}
+	</div>
+	<FinesList fines={shownFines} showOrg={data.isFinesOrg} />
 {/if}
 
 {#if data.tab !== 'transactions' && !tabs.find((t) => t.current)?.count && data.tab !== 'activity' && data.tab !== 'charts'}
@@ -325,6 +402,57 @@
 {/if}
 
 <style>
+	.fines-about {
+		max-width: 75ch;
+		margin: 0 0 1rem;
+	}
+	.fines-about a {
+		color: var(--accent-ink);
+	}
+	.fine-sums {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem 2rem;
+		margin: 0 0 1.5rem;
+	}
+	.fine-sums dt {
+		color: var(--muted);
+		font-size: var(--fs-xs);
+	}
+	.fine-sums dd {
+		margin: 0;
+		font-size: 1.15rem;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+	}
+	.programs {
+		max-height: 28rem;
+		overflow-y: auto;
+		margin-bottom: 1.5rem;
+	}
+	.fine-filter {
+		display: inline-flex;
+		margin: 0 0 0.75rem;
+		border: 1px solid var(--border-strong);
+		border-radius: 6px;
+		overflow: hidden;
+	}
+	.fine-filter button {
+		padding: 0.25rem 0.75rem;
+		border: 0;
+		background: none;
+		color: var(--muted);
+		font: inherit;
+		font-size: var(--fs-sm);
+		cursor: pointer;
+	}
+	.fine-filter button + button {
+		border-left: 1px solid var(--border-strong);
+	}
+	.fine-filter button[aria-pressed='true'] {
+		background: var(--accent);
+		color: var(--on-accent);
+	}
 	.money {
 		margin: 0 0 1.75rem;
 	}
