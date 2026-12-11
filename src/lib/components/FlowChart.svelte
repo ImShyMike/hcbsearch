@@ -106,7 +106,9 @@
 	let mounted = $state(false);
 	onMount(() => (mounted = true));
 	$effect(() => {
-		if (mounted && source) keepInUrl({ flow: detailed ? 'detailed' : null, big });
+		const state = { flow: detailed ? 'detailed' : null, big };
+		// keepInUrl reads the address it changes, so only the switches may rerun this.
+		if (mounted && source) untrack(() => keepInUrl(state));
 	});
 	$effect(() => {
 		if (!detailed || !source || ends || failed) return;
