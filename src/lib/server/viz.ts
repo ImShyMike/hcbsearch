@@ -79,6 +79,86 @@ export async function flows(scope: Fragment): Promise<{ in: Flow[]; out: Flow[] 
 	return { in: pick('in'), out: pick('out') };
 }
 
+export interface FlowEnd {
+	side: 'in' | 'out';
+	type: string;
+	/** Who sent it or got it, or null for the rest of that kind put together. */
+	name: string | null;
+	href: string | null;
+	cents: number;
+	count: number;
+}
+
+/** Names each side shows: the biggest overall, plus each kind's biggest few. The rest is one "everyone else". */
+const FLOW_TOP = 10;
+const FLOW_EACH = 3;
+const FLOW_MAX = 22;
+
+/**
+ * Who money came from and went to, by kind: donors, the other org of a transfer, merchants, payees and the people
+ * paid back or granted. `q` starts the searches that stand in for names without a page, such as "org:hq".
+ */
+export async function flowEnds(scope: Fragment, q = ''): Promise<FlowEnd[]> {
+	const rows = await sql<(FlowEnd & { search: boolean })[]>`
+		with t as (
+			select case when t.amount_cents > 0 then 'in' else 'out' end as side,
+				case when t.type = 'card_force_capture' then 'card_charge' else coalesce(t.type, 'other') end as type,
+				abs(t.amount_cents) as cents,
+				case
+					when t.type in ('card_charge', 'card_force_capture') and t.amount_cents < 0 then t.merchant
+					when t.type = 'transfer' then coalesce(c.name, t.other_name)
+					when t.type in ('donation', 'invoice') then t.donor
+					when t.type = 'card_grant' and t.amount_cents < 0 then g.recipient
+					when t.type = 'reimbursed_expense' then t.user_name
+					when t.type in ('ach_transfer', 'check', 'wire_transfer', 'wise_transfer', 'paypal_transfer') and t.amount_cents < 0 then t.beneficiary
+				end as name,
+				case
+					when t.type = 'transfer' then coalesce('/org/' || c.slug, '/private/' || p.slug)
+					when t.type = 'card_grant' and t.amount_cents < 0 then coalesce('/user/' || g.user_id, '/grant/' || g.id)
+					when t.type = 'reimbursed_expense' then '/user/' || t.user_id
+				end as href
+			from transactions t
+			left join orgs c on c.id = t.counterparty_org_id
+			left join private_orgs p on p.slug = t.other_slug and (t.transfer_lookup is null or t.transfer_lookup = 'private')
+			left join card_grants g on g.funding_txn_id = t.id and t.type = 'card_grant'
+			where ${scope} and ${COUNTED} and t.source = 'ledger' and t.amount_cents <> 0
+		),
+		named as (
+			select side, type, name, case when count(distinct href) = 1 then min(href) end as href, sum(cents) as cents, count(*) as n
+			from t where name is not null and name <> ''
+			group by 1, 2, 3
+		),
+		ranked as (
+			select *, row_number() over (partition by side order by cents desc) as overall,
+				row_number() over (partition by side, type order by cents desc) as in_kind
+			from named
+		),
+		wanted as (
+			select *, row_number() over (partition by side order by (overall <= ${FLOW_TOP} or in_kind <= ${FLOW_EACH}) desc, cents desc) as pick
+			from ranked
+		),
+		folded as (
+			select side, type, case when keep then name end as name, case when keep then href end as href, cents, n
+			from (select *, (overall <= ${FLOW_TOP} or in_kind <= ${FLOW_EACH}) and pick <= ${FLOW_MAX} as keep from wanted) w
+		)
+		select side, type, name, min(href) as href, sum(cents)::float8 as cents, sum(n)::int as count
+		from folded
+		group by side, type, name
+		order by cents desc
+	`;
+	const search = (filter: string) => `/?q=${encodeURIComponent(`${q} ${filter}`.trim())}`;
+	const quoted = (name: string) => `"${name.replaceAll('"', '')}"`;
+	return rows.map((r) => {
+		let href = r.href;
+		if (r.name && !href) {
+			if (r.type === 'card_charge') href = `/merchant/${encodeURIComponent(r.name)}`;
+			else if (['ach_transfer', 'check', 'wire_transfer', 'wise_transfer', 'paypal_transfer'].includes(r.type)) href = `/payee/${encodeURIComponent(r.name)}`;
+			else if (r.type === 'donation' || r.type === 'invoice') href = search(`from:${quoted(r.name)}`);
+		}
+		return { side: r.side, type: r.type, name: r.name, href, cents: r.cents, count: r.count };
+	});
+}
+
 /**
  * Every public organization at once, without the money that only moves around: transfers between two public
  * organizations (each one is in and out once) and HCB Sweeps, HCB moving money between its own bank accounts.

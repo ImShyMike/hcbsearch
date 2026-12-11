@@ -76,6 +76,8 @@
 	inflows={data.flows.in}
 	outflows={data.flows.out}
 	center="Public organizations"
+	source="site"
+	held
 	href={(type, side) => search(`${filterToken('type', type)} is:${side === 'in' ? 'income' : 'expense'}`)}
 />
 <p class="muted small note">

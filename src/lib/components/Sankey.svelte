@@ -132,7 +132,8 @@
 		const roomL = Math.min(needL, Math.max(left, both - needR));
 		const roomR = last > 0 ? Math.min(needR, both - roomL) : 0;
 		const xs = columns.map((_, i) => (columns.length === 1 ? roomL : roomL + ((width - roomR - NODE - roomL) * i) / (columns.length - 1)));
-		const roomOf = (c: number) => (c === 0 ? roomL : c === last ? roomR : Infinity) - GAP;
+		// Inner columns' names sit in the space before the next column.
+		const roomOf = (c: number) => (c === 0 ? roomL : c === last ? roomR : xs[c + 1] - xs[c] - NODE) - GAP;
 		// More room between nodes the more columns' names have to fit beside them.
 		const gaps = columns.map((list) => Math.min(16, Math.max(4, (height * 0.25) / Math.max(1, list.length))));
 		// The biggest scale at which every column fits, found by halving (the row minimum makes it no simple sum).
@@ -150,7 +151,7 @@
 			const top = (height - end) / 2;
 			list.forEach((n, i) => {
 				const y = top + ys[i];
-				const shown = roomOf(c) === Infinity ? n.label : fit(n, roomOf(c));
+				const shown = fit(n, roomOf(c));
 				byId.set(n.id, { ...n, col: c, shown, x: xs[c], y, h: Math.max(1, n.value * scale), out: y, in: y });
 			});
 		});

@@ -162,6 +162,8 @@
 		inflows={data.flows.in}
 		outflows={data.flows.out}
 		center={org.name}
+		source="org={encodeURIComponent(org.slug)}"
+		held
 		href={(type, side) => `/org/${org.slug}?q=${encodeURIComponent(`type:${type} is:${side === 'in' ? 'income' : 'expense'}`)}`}
 	/>
 	{#if data.spend?.merchants.length}

@@ -70,6 +70,7 @@
 		inflows={data.flows.in}
 		outflows={data.flows.out}
 		center={name}
+		source="user={user.id}"
 		href={(type, side) => `/user/${user.id}?q=${encodeURIComponent(`type:${type} is:${side === 'in' ? 'income' : 'expense'}`)}`}
 	/>
 	{#if data.spend?.merchants.length}
