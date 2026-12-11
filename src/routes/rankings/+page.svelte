@@ -21,7 +21,7 @@
 	);
 </script>
 
-<Meta title="Rankings" description="Organizations on HCB ranked by money raised, spending, transactions or balance." />
+<Meta title="Rankings" description="Organizations on HCB ranked by money raised, spending, transactions or balance." image="/og/page/rankings" />
 
 <PageHeader title="Rankings">
 	{#snippet facts()}

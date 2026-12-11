@@ -17,7 +17,7 @@
 	]);
 </script>
 
-<Meta title={o.name} description="Transfers between {o.name} and public organizations on HCB." index={false} />
+<Meta title={o.name} description="Transfers between {o.name} and public organizations on HCB." image="/og/private/{o.slug}" index={false} />
 
 <PageHeader title={o.name} {figures}>
 	{#snippet facts()}

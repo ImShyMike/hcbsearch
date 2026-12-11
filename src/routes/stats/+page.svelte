@@ -65,7 +65,7 @@
 	}
 </script>
 
-<Meta title="Stats" description="Totals across organizations on HCB." />
+<Meta title="Stats" description="Totals across organizations on HCB." image="/og/page/stats" />
 
 <PageHeader title="Stats" {figures}>
 	{#snippet facts()}Updated <Ago at={data.at} serverNow={data.at} />{/snippet}

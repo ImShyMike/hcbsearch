@@ -41,7 +41,14 @@ const samples: [string, string | null][] = [
 	],
 	['txn, long memo', await one(sql`select t.id as key from transactions t where ${LEDGER} and t.date > now() - interval '60 days' order by length(t.memo) desc nulls last limit 1`)],
 	['card', await one(sql`select c.id as key from objects c where c.kind = 'card' and c.user_id is not null order by c.happened_at desc nulls last limit 1`)],
-	['grant', await one(sql`select id as key from card_grants where purpose is not null order by created_at desc limit 1`)]
+	['grant', await one(sql`select id as key from card_grants where purpose is not null order by created_at desc limit 1`)],
+	[
+		'people, busiest',
+		await one(sql`select user_id as key from transactions t where t.amount_cents < 0 and ${LEDGER} and t.user_id is not null group by 1 order by count(*) desc limit 1`)
+	],
+	['people, no photo', await one(sql`select u.id as key from users u where u.photo is null and exists (select 1 from transactions t where t.user_id = u.id and t.amount_cents < 0) limit 1`)],
+	['private', await one(sql`select slug as key from private_orgs order by received_cents desc nulls last limit 1`)],
+	...['feed', 'merchants', 'rankings', 'stats', 'status', 'transfers', 'people', 'grants', 'mcp'].map((name): [string, string] => [`page, ${name}`, name])
 ];
 await sql.end();
 

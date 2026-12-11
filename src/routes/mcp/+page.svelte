@@ -23,7 +23,7 @@
 	];
 </script>
 
-<Meta title="MCP server" description="Ask an AI assistant about the public finances of organizations on HCB." />
+<Meta title="MCP server" description="Ask an AI assistant about the public finances of organizations on HCB." image="/og/page/mcp" />
 
 <PageHeader title="MCP server" />
 

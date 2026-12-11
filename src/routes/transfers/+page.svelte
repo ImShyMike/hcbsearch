@@ -43,6 +43,9 @@
 	});
 	const byId = new Map(nodes.map((n) => [n.id, n]));
 	const bySlug = new Map(nodes.map((n) => [n.slug, n]));
+	// What a shared link is about, from the address, so link previews see it before any script runs.
+	const shareOrg = $derived(bySlug.get(page.url.searchParams.get('org') ?? '') ?? null);
+	const shareWho = $derived(page.url.searchParams.get('u') === data.who?.id ? data.who : null);
 	const links: Link[] = edges
 		.filter((e) => byId.has(e.source) && byId.has(e.target))
 		.map((e) => ({ source: byId.get(e.source)!, target: byId.get(e.target)!, amount: e.amount, count: e.count }));
@@ -406,7 +409,14 @@
 	});
 </script>
 
-<Meta title="Transfers between orgs" description="Money that moved between organizations on HCB." />
+<Meta
+	title={shareWho ? `${shareWho.full_name ?? 'Someone'}'s transfers` : shareOrg ? `${shareOrg.name}'s transfers` : 'Transfers between orgs'}
+	description={shareWho || shareOrg
+		? `Money ${shareWho ? (shareWho.full_name ?? 'they') : shareOrg?.name} moved between organizations on HCB.`
+		: 'Money that moved between organizations on HCB.'}
+	image={shareWho ? `/og/user/${shareWho.id}` : shareOrg ? `/og/org/${shareOrg.slug}` : '/og/page/transfers'}
+	keep={['u', 'org']}
+/>
 
 <PageHeader
 	title="Transfers between orgs"

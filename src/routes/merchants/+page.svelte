@@ -9,7 +9,7 @@
 	};
 </script>
 
-<Meta title="Merchants" description="Where organizations on HCB spend with their cards." />
+<Meta title="Merchants" description="Where organizations on HCB spend with their cards." image="/og/page/merchants" />
 
 <PageHeader title="Merchants">
 	{#snippet facts()}

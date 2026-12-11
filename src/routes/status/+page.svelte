@@ -103,7 +103,7 @@
 	const mb = (bytes: number) => `${count(Math.round(bytes / 1048576))} MB`;
 </script>
 
-<Meta title="Status" index={false} />
+<Meta title="Status" description="How much of HCB has been read, and how fresh it is." image="/og/page/status" index={false} />
 
 <PageHeader title="Status" {figures}>
 	{#snippet facts()}

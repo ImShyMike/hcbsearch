@@ -451,9 +451,13 @@
 </script>
 
 <Meta
-	title={person ? `${person.user.full_name ?? 'Someone'}'s money` : 'People across orgs'}
-	description="Organizations on HCB linked by the people on both their teams, and where one person's money went."
+	title={person ? `${person.user.full_name ?? 'Someone'}'s money` : selected ? `${selected.name} on the people chart` : 'People across orgs'}
+	description={person
+		? `Where ${person.user.full_name ?? 'their'}'s money went: ${money(moved)} spent or sent from ${count(movedFrom)} ${movedFrom === 1 ? 'org' : 'orgs'} on HCB.`
+		: "Organizations on HCB linked by the people on both their teams, and where one person's money went."}
+	image={person ? `/og/people/${person.user.id}` : selected ? `/og/org/${selected.slug}` : '/og/page/people'}
 	index={!data.user}
+	keep={['u', 'org']}
 />
 
 {#snippet face(src: string | null | undefined, name: string, kind: 'org' | 'user')}

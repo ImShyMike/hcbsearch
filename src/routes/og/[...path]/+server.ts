@@ -1,5 +1,6 @@
 // Link preview images: /og/site, /og/org/<slug>, /og/user/<id>, /og/merchant/<name>, /og/txn/<id>,
-// /og/card/<id> and /og/grant/<id>. Only names and figures from the database go on a card, never text
+// /og/card/<id>, /og/grant/<id>, /og/people/<user id>, /og/private/<slug> and /og/page/<name> for the
+// site's own pages. Only names and figures from the database go on a card, never text
 // from the address.
 import { error } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.ts';
@@ -8,6 +9,11 @@ import { orgMembers } from '#lib/server/orgs.ts';
 import { card as loadCard, grant as loadGrant } from '#lib/server/subject.ts';
 import { drawCard, shortCount, shortMoney, type Card, type Face } from '#lib/server/og.ts';
 import { siteTotals } from '#lib/server/totals.ts';
+import { grantMoney, peopleNetwork, personMoney } from '#lib/server/charts.ts';
+import { privateOrg } from '#lib/server/private.ts';
+import { siteStats } from '#lib/server/stats.ts';
+import { transferEdges } from '#lib/server/transfers.ts';
+import { toolCount } from '#lib/server/mcp/index.ts';
 import type { RequestHandler } from './$types';
 
 const LEDGER = sql`t.deleted_at is null and not t.ledger_dup and not t.never_settled`;
@@ -15,18 +21,79 @@ const orgFace = (o: { name: string; logo: string | null }): Face => ({ src: o.lo
 const person = (name: string | null, photo: string | null): Face => ({ src: photo, name: name ?? '?', round: true });
 
 async function siteCard(): Promise<Card> {
+	const totals = await siteTotals();
+	return sectionCard('HCB Search', { value: shortCount(totals.txns), label: 'public transactions' });
+}
+
+/** A page about the whole site: its name, the site's icon, one number, and the biggest orgs along the bottom. */
+async function sectionCard(title: string, figure: Card['figure']): Promise<Card> {
 	const [totals, orgs] = await Promise.all([
 		siteTotals(),
 		sql<{ name: string; logo: string | null }[]>`
 			select name, logo from orgs where logo is not null and not stale order by txn_total desc nulls last limit 5
 		`
 	]);
+	return { title, picture: null, figure, faces: orgs.map(orgFace), facesTotal: totals.orgs };
+}
+
+// The site's own pages, by the name in /og/page/<name>.
+const SECTIONS: Record<string, () => Promise<Card>> = {
+	feed: async () => sectionCard('Feed', { value: shortCount((await siteTotals()).txns), label: 'transactions' }),
+	merchants: async () => {
+		const cards = (await siteStats()).outgoing.find((t) => t.type === 'card_charge');
+		return sectionCard('Merchants', cards ? { value: shortMoney(cards.total), label: 'card spending' } : null);
+	},
+	rankings: async () => sectionCard('Rankings', { value: shortCount((await siteTotals()).orgs), label: 'organizations' }),
+	stats: async () => sectionCard('Stats', { value: shortMoney((await siteStats()).totals.balance), label: 'held by orgs' }),
+	status: async () => sectionCard('Status', { value: shortCount((await siteTotals()).txns), label: 'transactions' }),
+	transfers: async () =>
+		sectionCard('Transfers between orgs', { value: shortMoney((await transferEdges()).reduce((n, e) => n + e.amount, 0)), label: 'moved' }),
+	people: async () => {
+		// Counted like the chart counts them at first: people on 2 to 12 teams.
+		const many = (await peopleNetwork()).people.filter((p) => p.length <= 12).length;
+		return sectionCard('People across orgs', { value: shortCount(many), label: 'on 2+ teams' });
+	},
+	grants: async () =>
+		sectionCard('Where card grant money ends up', {
+			value: shortMoney((await grantMoney()).orgs.reduce((n, o) => n + o.given, 0)),
+			label: 'in card grants'
+		}),
+	mcp: async () => sectionCard('MCP server', { value: String(toolCount), label: 'read-only tools' })
+};
+
+const pageCard = (name: string) => (Object.hasOwn(SECTIONS, name) ? SECTIONS[name]() : Promise.resolve(null));
+
+/** One person on the people chart: what they spent or sent, and their teams. */
+async function peopleCard(id: string): Promise<Card | null> {
+	const [u] = await sql<{ full_name: string | null; photo: string | null }[]>`select full_name, photo from users where id = ${id}`;
+	if (!u) return null;
+	const m = await personMoney(id);
+	const moved = m.moves.reduce((n, x) => n + x.amount, 0);
+	const out = new Map<string, number>();
+	for (const x of m.moves) out.set(x.org_id, (out.get(x.org_id) ?? 0) + x.amount);
+	const teams = [...m.teams].sort((a, b) => (out.get(b.id) ?? 0) - (out.get(a.id) ?? 0));
 	return {
-		title: 'HCB Search',
-		picture: null,
-		figure: { value: shortCount(totals.txns), label: 'public transactions' },
-		faces: orgs.map(orgFace),
-		facesTotal: totals.orgs
+		title: `${u.full_name ?? 'Someone'}'s money`,
+		picture: person(u.full_name, u.photo),
+		figure: { value: shortMoney(moved), label: 'spent or sent' },
+		faces: teams.map(orgFace),
+		facesTotal: teams.length
+	};
+}
+
+/** An org that isn't public, from its transfers with public ones. */
+async function privateCard(slug: string): Promise<Card | null> {
+	const p = await privateOrg(slug);
+	if (!p) return null;
+	const slugs = p.partners.map((x) => x.slug);
+	const logos = await sql<{ slug: string; name: string; logo: string | null }[]>`select slug, name, logo from orgs where slug = any(${slugs})`;
+	const bySlug = new Map(logos.map((o) => [o.slug, o]));
+	return {
+		title: p.org.name,
+		picture: { src: null, name: p.org.name },
+		figure: { value: shortMoney(p.org.received), label: 'received' },
+		faces: slugs.flatMap((x) => bySlug.get(x) ?? []).map(orgFace),
+		facesTotal: slugs.length
 	};
 }
 
@@ -148,7 +215,10 @@ const KINDS: Record<string, (key: string) => Promise<Card | null>> = {
 	merchant: merchantCard,
 	txn: txnCard,
 	card: cardCard,
-	grant: grantCard
+	grant: grantCard,
+	page: pageCard,
+	people: peopleCard,
+	private: privateCard
 };
 
 export const GET: RequestHandler = async ({ params }) => {

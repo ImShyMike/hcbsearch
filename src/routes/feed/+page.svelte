@@ -24,7 +24,7 @@
 	]);
 </script>
 
-<Meta title="Feed" index={false} />
+<Meta title="Feed" description="The newest public transactions and activity on HCB, as they come in." image="/og/page/feed" index={false} />
 
 <PageHeader title="Feed">
 	{#snippet facts()}

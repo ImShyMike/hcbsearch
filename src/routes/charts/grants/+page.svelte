@@ -104,7 +104,12 @@
 	}
 </script>
 
-<Meta title="Where card grant money ends up" description="Card grant money on HCB: who gave it, what happened to it, and the shops it was spent at." />
+<Meta
+	title={onlyOrg ? `Where ${onlyOrg.name}'s card grant money ends up` : 'Where card grant money ends up'}
+	description="Card grant money on HCB: who gave it, what happened to it, and the shops it was spent at."
+	image={onlyOrg?.slug ? `/og/org/${onlyOrg.slug}` : '/og/page/grants'}
+	keep={['only']}
+/>
 
 <PageHeader
 	title="Where card grant money ends up"

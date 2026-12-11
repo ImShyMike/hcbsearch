@@ -1,7 +1,7 @@
 // The MCP server at /mcp: read-only tools over the same data and queries as the pages.
 // Every request gets a fresh server (stateless), so nothing is kept between calls.
 import { McpServer, createMcpHandler, type McpRequestContext } from '@modelcontextprotocol/server';
-import { kit } from './kit.ts';
+import { kit, type Kit } from './kit.ts';
 import { registerFind, SYNTAX } from './find.ts';
 import { registerOrg } from './org.ts';
 import { registerAcross } from './across.ts';
@@ -29,5 +29,16 @@ function build(ctx: McpRequestContext) {
 	);
 	return server;
 }
+
+/** How many tools the server has, counted by registering them into a stand-in. */
+export const toolCount = (() => {
+	let n = 0;
+	const count: Kit = { link: (path) => path, tool: () => void n++ };
+	registerFind(count);
+	registerOrg(count);
+	registerAcross(count);
+	registerThings(count);
+	return n;
+})();
 
 export const mcp = createMcpHandler(build, { responseMode: 'json', maxRequestBodySize: 64 * 1024 });
