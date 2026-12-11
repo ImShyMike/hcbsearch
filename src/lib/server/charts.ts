@@ -130,7 +130,7 @@ export interface PersonMove {
 
 /**
  * Money one person moved, by org, kind and where it went: their card swipes (merchants), reimbursements
- * paid to them, payments they sent (payees), transfers they made, and card grants they gave (recipients).
+ * paid to them, payments they sent (payees), transfers they made, and card grants they gave or topped up (recipients).
  * Refunds and other money in aren't counted; the flags show them.
  */
 export async function personMoney(userId: string) {
@@ -142,19 +142,28 @@ export async function personMoney(userId: string) {
 						when t.type = 'card_charge' then 'card'
 						when t.type = 'reimbursed_expense' then 'reimbursed'
 						when t.type in ('ach_transfer', 'wire_transfer', 'check', 'wise_transfer', 'paypal_transfer') then 'payment'
+						when t.type = 'card_grant' or topup.recipient is not null then 'grant'
 						when t.type = 'transfer' then 'transfer'
-						when t.type = 'card_grant' then 'grant'
 					end as kind,
 					case
 						when t.type = 'card_charge' then coalesce(t.merchant, 'Unknown merchant')
 						when t.type = 'reimbursed_expense' then 'Paid back to them'
-						when t.type = 'transfer' then coalesce(c.name, t.other_name, t.beneficiary, 'Unknown')
 						when t.type = 'card_grant' then coalesce(g.recipient, 'Unknown recipient')
+						when topup.recipient is not null then topup.recipient
+						when t.type = 'transfer' then coalesce(c.name, t.other_name, t.beneficiary, 'Unknown')
 						else coalesce(t.beneficiary, 'Unknown payee')
 					end as target
 				from transactions t
 				left join orgs c on c.id = t.counterparty_org_id
 				left join card_grants g on g.funding_txn_id = t.id
+				-- HCB files grant top-ups as plain transfers, so they count as card grant money here.
+				left join lateral (
+					select coalesce(
+						(select tg.recipient from card_grant_items i join card_grants tg on tg.id = i.grant_id where i.txn_id = t.id limit 1),
+						case when t.memo ilike 'Topup of grant to %' then substr(t.memo, 19) end
+					) as recipient
+					where t.type = 'transfer' and t.counterparty_org_id is null
+				) topup on true
 				where t.user_id = ${userId} and t.amount_cents < 0
 					and t.deleted_at is null and not t.ledger_dup and not t.never_settled
 			)

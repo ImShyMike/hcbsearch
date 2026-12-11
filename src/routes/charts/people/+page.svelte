@@ -474,7 +474,7 @@
 				<a href="/user/{person.user.id}"><Avatar src={person.user.photo} name={person.user.full_name ?? ''} kind="user" size={26} label={person.user.full_name ?? 'No name'} /></a>
 			</h2>
 			<p class="muted">
-				Moved {money(moved)} out of {count(movedFrom)} {movedFrom === 1 ? 'org' : 'orgs'}{#if person.money.grantsIn.n}, and got {count(person.money.grantsIn.n)}
+				Spent or sent {money(moved)} from {count(movedFrom)} {movedFrom === 1 ? 'org' : 'orgs'}{#if person.money.grantsIn.n}, and got {count(person.money.grantsIn.n)}
 					card grants worth {money(person.money.grantsIn.given)}{/if}.
 				<button type="button" class="link" onclick={() => (flowOpen = true)}>Where it went</button>
 			</p>
