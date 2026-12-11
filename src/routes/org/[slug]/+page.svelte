@@ -19,7 +19,7 @@
 	import ActivityList from '#lib/components/ActivityList.svelte';
 	import Pager from '#lib/components/Pager.svelte';
 	import { categoryLabel, count, date, hcbOrgUrl, money } from '#lib/format.ts';
-	import { addFilter, filterToken } from '#lib/search/query.ts';
+	import { addFilter, filterToken, flowQuery } from '#lib/search/query.ts';
 	import { periodFilter } from '#lib/months.ts';
 	import { img } from '#lib/image.ts';
 	import { markdownBlocks, markdownText } from '#lib/markdown.ts';
@@ -164,7 +164,7 @@
 		center={org.name}
 		source="org={encodeURIComponent(org.slug)}"
 		held
-		href={(type, side) => `/org/${org.slug}?q=${encodeURIComponent(`type:${type} is:${side === 'in' ? 'income' : 'expense'}`)}`}
+		href={(type, side) => `/org/${org.slug}?q=${encodeURIComponent(flowQuery(type, side))}`}
 	/>
 	{#if data.spend?.merchants.length}
 		<h2>Card spending by merchant</h2>

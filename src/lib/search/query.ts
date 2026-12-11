@@ -113,7 +113,7 @@ export function parseQuery(input: string): ParsedQuery {
 	return out;
 }
 
-export const IS_VALUES = ['pending', 'settled', 'income', 'expense', 'anonymous', 'deleted', 'feed', 'canceled', 'missing-receipt', 'recurring', 'never-settled', 'private'];
+export const IS_VALUES = ['pending', 'settled', 'income', 'expense', 'anonymous', 'deleted', 'feed', 'grant-spending', 'canceled', 'missing-receipt', 'recurring', 'never-settled', 'private'];
 /** First word of HCB's card grant status: "Converted to reimbursement" is `converted`. */
 export const GRANT_STATUSES = ['active', 'invited', 'returned', 'expired', 'converted', 'frozen', 'fraudulent'];
 const HAS_VALUES = ['receipt', 'receipts', 'comment', 'comments', 'tag', 'tags'];
@@ -377,6 +377,17 @@ export function modeFilters(mode: OtherMode, q: string) {
 export function filterToken(key: FilterKey, value: string): string {
 	const quote = /[\s"]/.test(value) || (EXACT_KEYS.includes(key) && !/^usr_/.test(value));
 	return `${key}:${quote ? `"${value.replace(/"/g, '')}"` : value}`;
+}
+
+/**
+ * The search behind one kind in a money flow chart. The charts count card spending from the ledger, and card grant
+ * spending (only in HCB's activity feed) as its own kind, so neither search may pull in the other's rows.
+ */
+export function flowQuery(type: string, side: 'in' | 'out'): string {
+	const way = `is:${side === 'in' ? 'income' : 'expense'}`;
+	if (type === 'grant_card') return `is:grant-spending ${way}`;
+	if (type === 'card_charge') return `${filterToken('type', type)} ${way} -is:feed`;
+	return `${filterToken('type', type)} ${way}`;
 }
 
 /** Adds a filter to a query string unless the exact token is already there. */

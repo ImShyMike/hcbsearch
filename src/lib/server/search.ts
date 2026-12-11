@@ -109,6 +109,8 @@ function filterCondition(f: Filter): Fragment {
 					return sql`t.receipts_missing`;
 				case 'feed':
 					return sql`t.source = 'feed'`;
+				case 'grant-spending':
+					return sql`t.source = 'feed' and t.card_grant_id is not null`;
 				case 'never-settled':
 					return sql`t.never_settled`;
 				case 'private':

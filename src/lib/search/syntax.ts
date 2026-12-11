@@ -50,6 +50,7 @@ const IS_HINTS: Record<string, string> = {
 	deleted: 'Removed by HCB, hidden otherwise',
 	'never-settled': 'Card charges that never settled, hidden otherwise',
 	feed: "Only in HCB's activity feed, mostly card grants",
+	'grant-spending': 'Spending from card grants',
 	canceled: 'Canceled card grants and their returns',
 	'missing-receipt': 'Needs a receipt and has none',
 	recurring: 'Monthly donations',

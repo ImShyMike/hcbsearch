@@ -6,7 +6,7 @@
 	import YearPicker from '#lib/components/YearPicker.svelte';
 	import FlowChart from '#lib/components/FlowChart.svelte';
 	import SpendTreemap from '#lib/components/SpendTreemap.svelte';
-	import { filterToken } from '#lib/search/query.ts';
+	import { filterToken, flowQuery } from '#lib/search/query.ts';
 	import SearchView from '#lib/components/SearchView.svelte';
 	import RecordTable from '#lib/components/RecordTable.svelte';
 	import GrantTable from '#lib/components/GrantTable.svelte';
@@ -71,7 +71,7 @@
 		outflows={data.flows.out}
 		center={name}
 		source="user={user.id}"
-		href={(type, side) => `/user/${user.id}?q=${encodeURIComponent(`type:${type} is:${side === 'in' ? 'income' : 'expense'}`)}`}
+		href={(type, side) => `/user/${user.id}?q=${encodeURIComponent(flowQuery(type, side))}`}
 	/>
 	{#if data.spend?.merchants.length}
 		<h2>Card spending by merchant</h2>

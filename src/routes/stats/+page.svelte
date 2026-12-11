@@ -2,7 +2,7 @@
 	import Meta from '#lib/components/Meta.svelte';
 	import { typeIcon } from '#lib/icons.ts';
 	import { categoryLabel, count, date, money } from '#lib/format.ts';
-	import { filterToken } from '#lib/search/query.ts';
+	import { filterToken, flowQuery } from '#lib/search/query.ts';
 	import Ago from '#lib/components/Ago.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import ActivityCalendar from '#lib/components/ActivityCalendar.svelte';
@@ -78,7 +78,7 @@
 	center="Public organizations"
 	source="site"
 	held
-	href={(type, side) => search(`${filterToken('type', type)} is:${side === 'in' ? 'income' : 'expense'}`)}
+	href={(type, side) => search(flowQuery(type, side))}
 />
 <p class="muted small note">
 	Leaves out transfers between public organizations and moves between HCB's own bank accounts. What comes in minus what goes
