@@ -99,13 +99,39 @@ export function registerAcross(k: Kit) {
 	k.tool(
 		'compare_orgs',
 		'Compare organizations',
-		'Two to five organizations side by side: figures plus money in and out per year, worked out the same way as org_cashflow.',
+		'Two to 25 organizations side by side: figures plus money in and out per year, worked out the same way as org_cashflow. combined adds them up as one group with the transfers between them taken out, so each dollar counts once: use in_from_outside_usd for how much money went through a set of organizations, such as every organization one person is on.',
 		z.object({
-			orgs: z.array(ORG).min(2).max(5).describe('Two to five organizations, each by slug (as in hcb.hackclub.com/<slug>), org_ ID, HCB link or exact name')
+			orgs: z.array(ORG).min(2).max(25).describe('Two to 25 organizations, each by slug (as in hcb.hackclub.com/<slug>), org_ ID, HCB link or exact name')
 		}),
 		async ({ orgs: args }) => {
-			const orgs = await Promise.all(args.map(orgArg));
+			const found = await Promise.all(args.map(orgArg));
+			const orgs = [...new Map(found.map((o) => [o.id, o])).values()];
+			const ids = orgs.map((o) => o.id);
+			// Ledger rows as org_cashflow counts them. A transfer from one of these orgs to another is inside the group.
+			const [all] = await sql<{ transactions: number; inn: number; out: number; inside_in: number; inside_out: number; held: number }[]>`
+				with t as (
+					select t.amount_cents, coalesce(t.type = 'transfer' and t.counterparty_org_id = any(${ids}), false) as inside
+					from transactions t
+					where t.org_id = any(${ids}) and t.source = 'ledger' and t.deleted_at is null and t.date is not null
+				)
+				select count(*)::int as transactions,
+					coalesce(sum(amount_cents) filter (where amount_cents > 0 and not inside), 0)::float8 as inn,
+					coalesce(-sum(amount_cents) filter (where amount_cents < 0 and not inside), 0)::float8 as out,
+					coalesce(sum(amount_cents) filter (where amount_cents > 0 and inside), 0)::float8 as inside_in,
+					coalesce(-sum(amount_cents) filter (where amount_cents < 0 and inside), 0)::float8 as inside_out,
+					(select coalesce(sum(balance_cents), 0) from orgs where id = any(${ids}))::float8 as held
+				from t
+			`;
 			return {
+				combined: {
+					organizations: orgs.length,
+					transactions: all.transactions,
+					in_from_outside_usd: usd(all.inn),
+					out_to_outside_usd: usd(all.out),
+					// Each transfer shows on both ledgers, so the larger side, in case one wasn't read.
+					moved_between_them_usd: usd(Math.max(all.inside_in, all.inside_out)),
+					balance_now_usd: usd(all.held)
+				},
 				orgs: await Promise.all(
 					orgs.map(async (org) => {
 						const [{ months }, txns] = await Promise.all([orgCashflow(org), orgTxnCount(org.id)]);
