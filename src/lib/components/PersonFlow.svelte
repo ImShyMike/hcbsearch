@@ -40,6 +40,12 @@
 		const orgOf = (m: PersonMove) => (topOrgs.has(m.org_id) ? m.org_id : 'other-orgs');
 		const targets = sumBy((m) => `${m.kind}|${m.target}`);
 		const hrefOf = new Map(moves.filter((m) => m.href).map((m) => [`${m.kind}|${m.target}`, m.href!]));
+		// Searches stay on the one org when the chart does.
+		const slug = org ? moves.find((m) => m.org_slug)?.org_slug : null;
+		const linkTo = (key: string) => {
+			const href = hrefOf.get(key);
+			return href?.startsWith('/?q=') && slug ? href + encodeURIComponent(` org:${slug}`) : href;
+		};
 		const topTargets = new Set(targets.slice(0, TARGETS).map(([k]) => k));
 		const targetOf = (m: PersonMove) => (topTargets.has(`${m.kind}|${m.target}`) ? `t|${m.kind}|${m.target}` : 'other-targets');
 
@@ -63,7 +69,7 @@
 				id: `t|${key}`,
 				label: target,
 				value: v,
-				href: kind === 'card' ? merchantHref(target) : hrefOf.get(key),
+				href: kind === 'card' ? merchantHref(target) : linkTo(key),
 				tip: `${target}: ${money(v)} (${KINDS[kind].label.toLowerCase()})`
 			};
 		});
