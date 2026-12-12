@@ -212,6 +212,34 @@
 				d.x += Math.max(-25, Math.min(25, d.vx));
 				d.y += Math.max(-25, Math.min(25, d.vy));
 			}
+			// Then a hard rule: no two clusters overlap, whatever pulls on them. Moved apart by however much they
+			// overlap, all of it on the one that can move.
+			for (let pass = 0; pass < 2; pass++) {
+				for (let i = 0; i < dirs.length; i++) {
+					const a = dirs[i];
+					for (let j = i + 1; j < dirs.length; j++) {
+						const b = dirs[j];
+						const fa = a.depth <= 1;
+						const fb = b.depth <= 1;
+						if (fa && fb) continue;
+						const dx = a.x - b.x;
+						const dy = a.y - b.y;
+						const min = a.r + b.r + 10;
+						if (Math.abs(dx) > min || Math.abs(dy) > min) continue;
+						const dist = Math.hypot(dx, dy) || 0.01;
+						if (dist >= min) continue;
+						const push = min - dist;
+						const ux = dx / dist;
+						const uy = dy / dist;
+						const sa = fa ? 0 : fb ? 1 : 0.5;
+						const sb = fb ? 0 : fa ? 1 : 0.5;
+						a.x += ux * push * sa;
+						a.y += uy * push * sa;
+						b.x -= ux * push * sb;
+						b.y -= uy * push * sb;
+					}
+				}
+			}
 		}
 	}
 
