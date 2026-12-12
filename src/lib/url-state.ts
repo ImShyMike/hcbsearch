@@ -12,10 +12,12 @@ export function urlInt(name: string, min: number, max: number, fallback: number)
  * Null and false leave the param out, true writes 1.
  */
 export function keepInUrl(params: Record<string, string | number | boolean | null>) {
-	const url = new URL(page.url.href);
+	// The address bar, not page.url: replaceState is async, so page.url can lag a step behind and a change
+	// back to the default would look like no change at all.
+	const url = new URL(location.href);
 	for (const [k, v] of Object.entries(params)) {
 		if (v === null || v === false) url.searchParams.delete(k);
 		else url.searchParams.set(k, v === true ? '1' : String(v));
 	}
-	if (url.href !== page.url.href) replaceState(url, page.state);
+	if (url.href !== location.href) replaceState(url, page.state);
 }
