@@ -447,6 +447,17 @@
 		}
 		ctx.stroke();
 
+		// Where branches meet: HCB, each category, and faintly each country, so every line ends on something.
+		for (const d of dirs) {
+			const r = d.depth === 0 ? 4 : d.depth === 1 ? 3.5 : 1.5;
+			ctx.globalAlpha = d.depth === 2 ? 0.5 : 1;
+			ctx.fillStyle = d.depth === 0 ? '#ffffff' : d.color;
+			ctx.beginPath();
+			ctx.arc(sx(d.x), sy(d.y), r, 0, Math.PI * 2);
+			ctx.fill();
+		}
+		ctx.globalAlpha = 1;
+
 		// Orgs, one path per color.
 		const byColor = new Map<string, number[]>();
 		for (const d of dirs) if (d.files.length) byColor.set(d.color, [...(byColor.get(d.color) ?? []), ...d.files]);
@@ -577,12 +588,12 @@
 			label(moments[sh.m].text, x, y, ctx.font, '#D7BAFF');
 		}
 		ctx.globalAlpha = 1;
-		label('HCB', sx(0), sy(0), '700 14px system-ui, sans-serif', '#ffffff');
+		label('HCB', sx(0), sy(0) - 14, '700 14px system-ui, sans-serif', '#ffffff');
 		for (const d of dirs) {
 			if (d.depth !== 1) continue;
-			const a = Math.atan2(d.y, d.x);
-			const x = sx(d.x) - Math.cos(a) * 4;
-			const y = sy(d.y) - Math.sin(a) * 14;
+			// Right above its own junction dot.
+			const x = sx(d.x);
+			const y = sy(d.y) - 13;
 			ctx.font = '600 13px system-ui, sans-serif';
 			const w = ctx.measureText(d.label).width;
 			if (free(x - w / 2, y - 8, w, 16)) label(d.label, x, y, ctx.font, '#ffffff');
