@@ -159,6 +159,9 @@ export async function flowEnds(scope: Fragment, q = '', grantSpending = false): 
 			if (r.type === 'card_charge' || r.type === 'grant_card') href = `/merchant/${encodeURIComponent(r.name)}`;
 			else if (['ach_transfer', 'check', 'wire_transfer', 'wise_transfer', 'paypal_transfer'].includes(r.type)) href = `/payee/${encodeURIComponent(r.name)}`;
 			else if (r.type === 'donation' || r.type === 'invoice') href = search(`from:${quoted(r.name)}`);
+			// One name for several people (two different "Acon"s got grants), so no single page fits: search them.
+			else if (r.type === 'card_grant') href = search(`type:card_grant to:${quoted(r.name)}`);
+			else if (r.type === 'reimbursed_expense') href = search(`type:reimbursed_expense user:${quoted(r.name)}`);
 		}
 		return { side: r.side, type: r.type, name: r.name, href, cents: r.cents, count: r.count };
 	});

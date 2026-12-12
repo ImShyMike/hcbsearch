@@ -45,8 +45,14 @@ function filterCondition(f: Filter): Fragment {
 		case 'user':
 			if (v.startsWith('usr_')) return sql`t.user_id = ${v}`;
 			return f.exact ? sql`lower(t.user_name) = ${v.toLowerCase()}` : sql`t.user_name ilike ${like(v)}`;
-		case 'to':
-			return f.exact ? sql`lower(t.beneficiary) = ${v.toLowerCase()}` : sql`t.beneficiary ilike ${like(v)}`;
+		case 'to': {
+			// A card grant's row only says "Grant to Acon", so its recipient comes from the grant itself.
+			const name = f.exact ? sql`lower(g.recipient) = ${v.toLowerCase()}` : sql`g.recipient ilike ${like(v)}`;
+			const grants = sql`t.id in (select g.funding_txn_id from card_grants g where ${name} and g.funding_txn_id is not null)`;
+			return f.exact
+				? sql`(lower(t.beneficiary) = ${v.toLowerCase()} or ${grants})`
+				: sql`(t.beneficiary ilike ${like(v)} or ${grants})`;
+		}
 		case 'from':
 			return f.exact ? sql`lower(t.donor) = ${v.toLowerCase()}` : sql`t.donor ilike ${like(v)}`;
 		case 'org':

@@ -113,7 +113,7 @@ export const FILTERS: Record<SearchMode, FilterSpec[]> = {
 		{ key: 'merchant', example: 'merchant:jlcpcb', hint: 'Card transactions at a merchant, however its name is spelled' },
 		{ key: 'org', example: 'org:hq', hint: 'Organization slug, name or org_ ID' },
 		{ key: 'user', example: 'user:"zach latta"', hint: 'User name or usr_ ID. In quotes, the whole name' },
-		{ key: 'to', example: 'to:airtable', hint: 'Recipient. In quotes, the whole name' },
+		{ key: 'to', example: 'to:airtable', hint: 'Who a payment or card grant went to. In quotes, the whole name' },
 		{ key: 'from', example: 'from:acme', hint: 'Donor, sponsor or sending organization. In quotes, the whole name' },
 		{ key: 'sponsor', example: 'sponsor:"jane street"', hint: 'Paid invoices from a sponsor, by its exact name' },
 		{
