@@ -54,6 +54,7 @@
 	const regions = new Intl.DisplayNames(['en'], { type: 'region' });
 	const countryName = (code: string | null) => {
 		if (!code) return 'No country';
+		if (code.startsWith('@')) return code.slice(1); // a satellite event's program
 		try {
 			return regions.of(code) ?? code;
 		} catch {
@@ -83,6 +84,8 @@
 		label: string;
 		color: string;
 		depth: number;
+		/** A category's spoke direction. */
+		angle?: number;
 	}
 	let root: Dir;
 	let dirs: Dir[] = [];
@@ -107,7 +110,7 @@
 		let cat = dirByKey.get(`c${ci}`);
 		if (!cat) {
 			const a = spokeAngle(ci);
-			cat = { parent: root, x: Math.cos(a) * 80, y: Math.sin(a) * 80, vx: 0, vy: 0, files: [], r: 20, label: catName(ci), color, depth: 1 };
+			cat = { parent: root, x: Math.cos(a) * 80, y: Math.sin(a) * 80, vx: 0, vy: 0, files: [], r: 20, label: catName(ci), color, depth: 1, angle: a };
 			dirs.push(cat);
 			dirByKey.set(`c${ci}`, cat);
 		}
@@ -155,31 +158,37 @@
 	const spokeAngle = (ci: number) => -Math.PI / 2 + spokes.indexOf(ci) * ((Math.PI * 2) / spokes.length);
 
 	function simulate(steps: number) {
+		// The stage is wider than tall, so the tree is too: spokes sit on an ellipse, and branches drift toward
+		// the middle line so they spread sideways instead of piling up and down.
+		const wide = Math.max(1, Math.min(2.4, width / (height || 1) || 1.6));
+		const kx = wide;
+		const ky = wide ** -0.5;
 		const span = new Map<Dir, number>();
 		for (const d of dirs) if (d.depth === 2) span.set(d.parent!, (span.get(d.parent!) ?? 0) + (d.r + 16) ** 2);
 		for (const d of dirs) {
 			if (d.depth !== 1) continue;
-			const a = Math.atan2(d.y, d.x);
+			const a = d.angle ?? Math.atan2(d.y, d.x);
 			const far = root.r + 60 + Math.sqrt(span.get(d) ?? 0) * 0.8;
-			d.x += (Math.cos(a) * far - d.x) * 0.1;
-			d.y += (Math.sin(a) * far - d.y) * 0.1;
+			d.x += (Math.cos(a) * far * kx - d.x) * 0.1;
+			d.y += (Math.sin(a) * far * ky - d.y) * 0.1;
 		}
 		for (let s = 0; s < steps; s++) {
 			for (const d of dirs) {
 				if (d.depth !== 2) continue;
 				const p = d.parent!;
-				// Pulled to a point just past the category, away from HCB.
-				const out = Math.atan2(p.y, p.x);
+				// Pulled to a point just past the category, away from HCB, leaning sideways on a wide stage.
+				const out = Math.atan2(p.y * ky, p.x * kx);
 				const tx = p.x + Math.cos(out) * (d.r + 30);
 				const ty = p.y + Math.sin(out) * (d.r + 30);
 				d.vx += (tx - d.x) * 0.02;
-				d.vy += (ty - d.y) * 0.02;
+				d.vy += (ty - d.y) * 0.02 - d.y * 0.015 * (wide - 1);
 			}
-			for (let i = 1; i < dirs.length; i++) {
+			// HCB and the categories stay put; branches get pushed off them and off each other.
+			for (let i = 0; i < dirs.length; i++) {
 				const a = dirs[i];
 				for (let j = i + 1; j < dirs.length; j++) {
 					const b = dirs[j];
-					if (a.depth === 1 && b.depth === 1) continue;
+					if (a.depth <= 1 && b.depth <= 1) continue;
 					const dx = a.x - b.x;
 					const dy = a.y - b.y;
 					const d2 = dx * dx + dy * dy || 1;
@@ -188,8 +197,8 @@
 					const dist = Math.sqrt(d2);
 					const f = dist < min ? (min - dist) * 0.5 : ((min * min) / d2) * 0.3;
 					// Category spokes don't move from pushing; their countries move twice as much instead.
-					const wa = a.depth === 1 ? 0 : b.depth === 1 ? 2 : 1;
-					const wb = b.depth === 1 ? 0 : a.depth === 1 ? 2 : 1;
+					const wa = a.depth <= 1 ? 0 : b.depth <= 1 ? 2 : 1;
+					const wb = b.depth <= 1 ? 0 : a.depth <= 1 ? 2 : 1;
 					a.vx += (dx / dist) * f * wa;
 					a.vy += (dy / dist) * f * wa;
 					b.vx -= (dx / dist) * f * wb;
@@ -570,8 +579,13 @@
 		ctx.textAlign = 'center';
 		const momentBoxes: number[][] = [];
 		for (const sh of showing) {
-			const placed = moments[sh.m].orgs.filter((o) => orgDir[o]);
-			if (!placed.length) continue;
+			const all = moments[sh.m].orgs.filter((o) => orgDir[o]);
+			if (!all.length) continue;
+			// Beside the branch holding most of them: a round split over two clusters would land in between.
+			const per = new Map<Dir, number>();
+			for (const o of all) per.set(orgDir[o]!, (per.get(orgDir[o]!) ?? 0) + 1);
+			const home = [...per].sort((a, b) => b[1] - a[1])[0][0];
+			const placed = all.filter((o) => orgDir[o] === home);
 			// Above the bulk of them: the middle by median, so a few strays don't drag it, and the edge
 			// most of them sit inside.
 			const pts = placed.map(orgPos);
@@ -588,9 +602,12 @@
 			if (y < 18) y = sy(cy) + reach + 20;
 			y = Math.max(18, Math.min(height - 12, y));
 			x = Math.max(w / 2 + 8, Math.min(width - w / 2 - 8, x));
-			// Two moments at once (Argosy and FTCSIM) stack instead of overlapping.
-			const hits = (b: number[]) => b[0] < x + w / 2 && b[2] > x - w / 2 && b[1] < y + 9 && b[3] > y - 9;
-			for (let tries = 0; tries < 6 && momentBoxes.some(hits); tries++) y += 20;
+			// Moments at once (Argosy and FTCSIM) never overlap: the nearest free spot above or below, or not
+			// at all this frame.
+			const hits = (yy: number) => momentBoxes.some((b) => b[0] < x + w / 2 + 6 && b[2] > x - w / 2 - 6 && b[1] < yy + 11 && b[3] > yy - 11);
+			const spot = [0, -22, 22, -44, 44, -66, 66, -88, 88].map((dy) => y + dy).find((yy) => yy > 14 && yy < height - 10 && !hits(yy));
+			if (spot === undefined) continue;
+			y = spot;
 			momentBoxes.push([x - w / 2, y - 9, x + w / 2, y + 9]);
 			// Always shown, even over another label: it's what's happening right now.
 			taken.push([x - w / 2, y - 9, x + w / 2, y + 9]);
@@ -609,7 +626,8 @@
 			if (free(x - w / 2, y - 8, w, 16)) label(d.label, x, y, ctx.font, '#ffffff');
 		}
 		for (const d of dirs) {
-			if (d.depth !== 2 || d.label === 'No country' || d.files.length < 25 || d.r * cam.scale < 18) continue;
+			const program = data.countries[data.orgs.country[d.files[0]]]?.startsWith('@');
+			if (d.depth !== 2 || d.label === 'No country' || d.files.length < (program ? 8 : 25) || d.r * cam.scale < (program ? 10 : 18)) continue;
 			const x = sx(d.x);
 			const y = sy(d.y) + d.r * cam.scale + 8;
 			ctx.font = '11px system-ui, sans-serif';

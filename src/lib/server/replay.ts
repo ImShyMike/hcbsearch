@@ -8,7 +8,7 @@ import { COUNTED } from './viz.ts';
 export interface Replay {
 	/** The day the first gap in `events.dd` counts from, YYYY-MM-DD. */
 	start: string;
-	/** Category and country names that orgs point into. */
+	/** Category and country names that orgs point into. A satellite event's "country" is its program, as `@Name`. */
 	categories: (string | null)[];
 	countries: (string | null)[];
 	/** Org i's name, page slug, its indexes into the lists above, and the day money first moved there. */
@@ -204,7 +204,7 @@ async function build(): Promise<string> {
 	const orgIds = [...orgUses].sort((a, b) => b[1] - a[1]).map(([id]) => id);
 	const userIds = [...userDays].sort((a, b) => b[1] - a[1]).map(([id]) => id);
 
-	const [orgRows, userRows] = await Promise.all([
+	const [orgRows, userRows, programRows] = await Promise.all([
 		// Orgs that sit under a Hack Club HQ org on HCB (Haven, Daydream, Campfire...) are its satellite events,
 		// whatever category they picked, so they get a branch of their own.
 		sql<{ id: string; name: string; slug: string; category: string | null; country_code: string | null }[]>`
@@ -215,7 +215,22 @@ async function build(): Promise<string> {
 				) then 'satellite_event' else o.category end as category
 			from orgs o where o.id = any(${orgIds})
 		`,
-		sql<{ id: string; full_name: string | null; photo: string | null }[]>`select id, full_name, photo from users where id = any(${userIds})`
+		sql<{ id: string; full_name: string | null; photo: string | null }[]>`select id, full_name, photo from users where id = any(${userIds})`,
+		// Each satellite event's program: its HQ parent, rolled up through parents named alike
+		// (Campfire Africa - Josias is part of Campfire; YSWS - Haven is not part of YSWS).
+		sql<{ id: string; program: string }[]>`
+			with recursive up as (
+				select x.id as org, p.id as pid, regexp_replace(p.name, '^YSWS[[:space:]]*-[[:space:]]*', '') as pname, 0 as lvl
+				from org_parents x join orgs p on p.id = x.parent_id
+				where p.category = 'hack_club_hq' and x.id = any(${orgIds})
+				union all
+				select u.org, g.id, regexp_replace(g.name, '^YSWS[[:space:]]*-[[:space:]]*', ''), u.lvl + 1
+				from up u join org_parents y on y.id = u.pid join orgs g on g.id = y.parent_id
+				where g.category = 'hack_club_hq' and u.lvl < 4
+					and split_part(regexp_replace(g.name, '^YSWS[[:space:]]*-[[:space:]]*', ''), ' ', 1) = split_part(u.pname, ' ', 1)
+			)
+			select distinct on (org) org as id, pid as program from up order by org, lvl desc
+		`
 	]);
 	const orgById = new Map(orgRows.map((o) => [o.id, o]));
 	const userById = new Map(userRows.map((u) => [u.id, u]));
@@ -227,6 +242,30 @@ async function build(): Promise<string> {
 		return i >= 0 ? i : list.push(v) - 1;
 	};
 
+	// Programs are named after their events (Build Guild, not Blueprint): the most common first word of the
+	// event names, then as many words as all of those share. Programs named the same (two Campfire parents) merge.
+	const kidsOf = new Map<string, string[]>();
+	for (const r of programRows) {
+		const o = orgById.get(r.id);
+		if (o?.category === 'satellite_event') kidsOf.set(r.program, [...(kidsOf.get(r.program) ?? []), o.name]);
+	}
+	const programName = new Map<string, string>();
+	for (const [pid, names] of kidsOf) {
+		const clean = names.map((n) => n.replace(/^\[[^\]]*\]\s*/, '').trim());
+		const firsts = new Map<string, number>();
+		for (const n of clean) firsts.set(n.split(/\s+/)[0], (firsts.get(n.split(/\s+/)[0]) ?? 0) + 1);
+		const top = [...firsts].sort((a, b) => b[1] - a[1])[0][0];
+		programName.set(pid, sharedStart(clean.filter((n) => n.split(/\s+/)[0] === top)) || top);
+	}
+	// Same first word, same program: the biggest one's name wins.
+	const byFirst = new Map<string, string>();
+	for (const [pid, name] of [...programName].sort((a, b) => kidsOf.get(b[0])!.length - kidsOf.get(a[0])!.length)) {
+		const first = name.split(/\s+/)[0].toLowerCase();
+		if (!byFirst.has(first)) byFirst.set(first, name);
+		programName.set(pid, byFirst.get(first)!);
+	}
+	const programOf = new Map(programRows.map((r) => [r.id, programName.get(r.program)]));
+
 	const orgAt = new Map<string, number>();
 	const orgs: Replay['orgs'] = { name: [], slug: [], category: [], country: [], born: [] };
 	for (const id of orgIds) {
@@ -236,7 +275,8 @@ async function build(): Promise<string> {
 		orgs.name.push(o.name);
 		orgs.slug.push(o.slug);
 		orgs.category.push(indexIn(categories, o.category));
-		orgs.country.push(indexIn(countries, o.country_code));
+		const program = o.category === 'satellite_event' ? programOf.get(id) : undefined;
+		orgs.country.push(indexIn(countries, program ? `@${program}` : o.country_code));
 	}
 	const personAt = new Map<string, number>();
 	const people: Replay['people'] = { name: [], photo: [] };
