@@ -121,9 +121,14 @@
 	});
 	$effect(() => {
 		if (!big) return;
+		// The chart covers the page, so the page's own scrollbar only gets in the way.
+		document.documentElement.classList.add('flow-big');
 		const esc = (e: KeyboardEvent) => e.key === 'Escape' && (big = false);
 		addEventListener('keydown', esc);
-		return () => removeEventListener('keydown', esc);
+		return () => {
+			removeEventListener('keydown', esc);
+			document.documentElement.classList.remove('flow-big');
+		};
 	});
 
 	const width = $derived(Math.max(320, (room || 800) - 8));
@@ -137,6 +142,27 @@
 	const tip = (n: Node) =>
 		`${n.label}: ${money(n.cents)}, ${share(n)}% of money ${n.side}, ${count(n.count)} transaction${n.count === 1 ? '' : 's'}`;
 	const id = (n: Node) => `${n.side}:${n.type}`;
+
+	const REST: Record<string, string> = {
+		card_charge: 'Other merchants',
+		card_force_capture: 'Other merchants',
+		grant_card: 'Other merchants',
+		transfer: 'Other organizations',
+		card_grant: 'Other grant recipients',
+		reimbursed_expense: 'Other people',
+		donation: 'Other donors',
+		invoice: 'Other sponsors',
+		ach_transfer: 'Other payees',
+		check: 'Other payees',
+		wire_transfer: 'Other payees',
+		wise_transfer: 'Other payees',
+		paypal_transfer: 'Other payees'
+	};
+	// The leftover of a kind: "Other merchants" beside named ones, the kind's own name when none have names.
+	function restName(kind: string, type: string, side: Side, named: boolean) {
+		if (kind === `${side}:`) return 'Everyone else';
+		return named ? (REST[type] ?? `Other ${name(type, side).toLowerCase()}`) : name(type, side);
+	}
 
 	const chart = $derived.by(() => {
 		const node = (n: Node): SankeyNode => ({ id: id(n), label: n.label, value: n.cents, href: link(n), tip: tip(n) });
@@ -164,41 +190,42 @@
 			const t = type === 'card_force_capture' ? 'card_charge' : type;
 			return (side === 'in' ? left : right).some((n) => n.type === t) ? `${side}:${t}` : `${side}:`;
 		};
-		// Names stay together by kind, in the kinds' order, so their bands don't cross; everyone else comes last.
-		interface End {
-			kind: string;
-			node: SankeyNode;
-			link: SankeyLink;
-		}
+		// Names stay together by kind, in the kinds' order, so their bands don't cross. Each kind ends with its
+		// own rest ("Other merchants"), so a big leftover doesn't pull every kind's bands into one bar.
 		const outer: Record<Side, SankeyNode[]> = { in: [], out: [] };
 		for (const side of ['in', 'out'] as const) {
 			const kinds = (side === 'in' ? left : right).map(id);
-			const at = (kind: string) => kinds.indexOf(kind);
+			const at = (kind: string) => (kinds.includes(kind) ? kinds.indexOf(kind) : kinds.length);
 			const tone = side === 'in' ? 'green' : 'accent';
-			const named: End[] = [];
-			const rest: End[] = [];
-			const rid = `${side}|rest`;
-			let restCents = 0;
+			const byKind = new Map<string, { named: { node: SankeyNode; link: SankeyLink }[]; rest: SankeyLink[]; restCents: number; type: string }>();
 			for (const e of ends.filter((x) => x.side === side)) {
 				const kind = kindOf(side, e.type);
+				const group = byKind.get(kind) ?? { named: [], rest: [], restCents: 0, type: e.type };
+				byKind.set(kind, group);
 				const what = name(e.type, side).toLowerCase();
-				const nid = e.name ? `${side}|${e.type}|${e.name}` : rid;
+				const nid = e.name ? `${side}|${e.type}|${e.name}` : `${side}|rest|${kind}`;
 				const t = e.name
 					? `${e.name}: ${money(e.cents)} (${what}), ${count(e.count)} transaction${e.count === 1 ? '' : 's'}`
-					: `Everyone else: ${money(e.cents)} (${what})`;
+					: `${restName(kind, group.type, side, group.named.length > 0)}: ${money(e.cents)} (${what})`;
 				const link: SankeyLink = side === 'in' ? { from: nid, to: kind, value: e.cents, tone, tip: t } : { from: kind, to: nid, value: e.cents, tone, tip: t };
-				if (e.name) named.push({ kind, link, node: { id: nid, label: e.name, value: e.cents, href: e.href ?? undefined, tip: t, group: kind } });
+				if (e.name) group.named.push({ link, node: { id: nid, label: e.name, value: e.cents, href: e.href ?? undefined, tip: t, group: kind } });
 				else {
-					restCents += e.cents;
-					rest.push({ kind, link, node: { id: rid, label: '', value: 0 } });
+					group.restCents += e.cents;
+					group.rest.push(link);
 				}
 			}
-			named.sort((a, b) => at(a.kind) - at(b.kind) || b.node.value - a.node.value);
-			rest.sort((a, b) => at(a.kind) - at(b.kind));
-			outer[side] = named.map((n) => n.node);
-			if (restCents > 0) outer[side].push({ id: rid, label: 'Everyone else', value: restCents, tip: `Everyone else: ${money(restCents)}`, group: 'rest' });
-			// Bands leave and join each bar in the order they're listed, so they go in the names' order too.
-			links.push(...named.map((n) => n.link), ...rest.map((n) => n.link));
+			outer[side] = [];
+			for (const [kind, group] of [...byKind].sort((a, b) => at(a[0]) - at(b[0]))) {
+				group.named.sort((a, b) => b.node.value - a.node.value);
+				outer[side].push(...group.named.map((n) => n.node));
+				// Bands leave and join each bar in the order they're listed, so they go in the names' order too.
+				links.push(...group.named.map((n) => n.link));
+				if (group.restCents > 0) {
+					const label = restName(kind, group.type, side, group.named.length > 0);
+					outer[side].push({ id: `${side}|rest|${kind}`, label, value: group.restCents, tip: `${label}: ${money(group.restCents)}`, group: kind });
+					links.push(...group.rest);
+				}
+			}
 		}
 		return { columns: [outer.in, left.map(node), [middle], outs, outer.out], links };
 	});
@@ -271,6 +298,9 @@
 		background: var(--bg);
 		display: flex;
 		flex-direction: column;
+	}
+	:global(html.flow-big) {
+		overflow: hidden;
 	}
 	.flow.big .body {
 		flex: 1;
