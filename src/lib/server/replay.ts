@@ -77,6 +77,50 @@ function busiest(days: number[], span: number) {
 /** A grant round needs this many orgs funded by it first. */
 const ROUND_MIN = 40;
 
+/**
+ * Grant rounds: lots of orgs whose first money in was the same grant, landing within a couple of months
+ * (Winter Hardware Wonderland, the 2023 Argosy grants). Grants over years, like hackathon grants, don't count.
+ */
+function grantRounds(fundedBy: (string | null)[], fundedOn: number[], born: number[]) {
+	const byMemo = new Map<string, number[]>();
+	fundedBy.forEach((memo, o) => {
+		// "Transfer from X Grants" is money from another org, which parents and name families already cover.
+		if (!memo || !/\bgrants?\b/i.test(memo) || /^transfer\b/i.test(memo) || born[o] === Number.MAX_SAFE_INTEGER) return;
+		byMemo.set(memo, [...(byMemo.get(memo) ?? []), o]);
+	});
+	const out: { name: string; orgs: number[]; days: number[] }[] = [];
+	for (const [memo, orgs] of byMemo) {
+		if (orgs.length < ROUND_MIN) continue;
+		// Dated by the grant itself: lots of teams were on HCB well before theirs.
+		const days = orgs.map((o) => fundedOn[o]).sort((a, b) => a - b);
+		if (busiest(days, 60) < days.length / 2) continue;
+		const name = memo
+			.replace(/\b(grants?|from|foundation)\b/gi, ' ')
+			.replace(/\s+/g, ' ')
+			.trim();
+		if (name) out.push({ name, orgs, days });
+	}
+	return out;
+}
+
+/** Names a group of orgs after them: the most common first word (years and "[Archived]" dropped), then as many
+ * words as all of those share. */
+function groupName(names: string[]) {
+	const clean = names.map((n) =>
+		n
+			.replace(/^\[[^\]]*\]\s*/, '')
+			.replace(/^\d{4}\s+/, '')
+			.trim()
+	);
+	const firsts = new Map<string, number>();
+	for (const n of clean) firsts.set(n.split(/\s+/)[0], (firsts.get(n.split(/\s+/)[0]) ?? 0) + 1);
+	const top = [...firsts].sort((a, b) => b[1] - a[1])[0][0];
+	return sharedStart(clean.filter((n) => n.split(/\s+/)[0] === top)) || top;
+}
+
+/** A grant program needs this many orgs under it to get its own branch. */
+const BRANCH_MIN = 20;
+
 /** The day a sorted list of days reaches a share of its length. */
 const reachDay = (days: number[], share: number) => days[Math.max(0, Math.ceil(days.length * share) - 1)];
 
@@ -118,26 +162,10 @@ function findMoments(
 	}
 
 	const inFamily = new Set(moments.flatMap((m) => m.orgs));
-	// Grant rounds: lots of orgs whose first money in was the same grant, landing within a couple of months
-	// (Winter Hardware Wonderland, the 2023 Argosy grants). Grants over years, like hackathon grants, don't count.
-	const rounds = new Map<string, number[]>();
-	fundedBy.forEach((memo, o) => {
-		// "Transfer from X Grants" is money from another org, which the name families already cover.
-		if (!memo || !/\bgrants?\b/i.test(memo) || /^transfer\b/i.test(memo) || born[o] === Number.MAX_SAFE_INTEGER) return;
-		rounds.set(memo, [...(rounds.get(memo) ?? []), o]);
-	});
-	for (const [memo, orgs] of rounds) {
-		if (orgs.length < ROUND_MIN) continue;
-		// Dated by the grant itself: lots of teams were on HCB well before theirs.
-		const days = orgs.map((o) => fundedOn[o]).sort((a, b) => a - b);
-		if (busiest(days, 60) < days.length / 2) continue;
+	for (const r of grantRounds(fundedBy, fundedOn, born)) {
 		// Already shown as a name family (the 2026 Argosy grants): one label is plenty.
-		if (orgs.filter((o) => inFamily.has(o)).length > orgs.length * 0.3) continue;
-		const name = memo
-			.replace(/\b(grants?|from|foundation)\b/gi, ' ')
-			.replace(/\s+/g, ' ')
-			.trim();
-		if (name) moments.push({ d: reachDay(days, WAVE_AT), text: name, orgs });
+		if (r.orgs.filter((o) => inFamily.has(o)).length > r.orgs.length * 0.3) continue;
+		moments.push({ d: reachDay(r.days, WAVE_AT), text: r.name, orgs: r.orgs });
 	}
 
 	const byOrg = new Map<number, number[]>();
@@ -204,7 +232,7 @@ async function build(): Promise<string> {
 	const orgIds = [...orgUses].sort((a, b) => b[1] - a[1]).map(([id]) => id);
 	const userIds = [...userDays].sort((a, b) => b[1] - a[1]).map(([id]) => id);
 
-	const [orgRows, userRows, programRows] = await Promise.all([
+	const [orgRows, userRows, programRows, rootRows] = await Promise.all([
 		// Orgs that sit under a Hack Club HQ org on HCB (Haven, Daydream, Campfire...) are its satellite events,
 		// whatever category they picked, so they get a branch of their own.
 		sql<{ id: string; name: string; slug: string; category: string | null; country_code: string | null }[]>`
@@ -230,6 +258,17 @@ async function build(): Promise<string> {
 					and split_part(regexp_replace(g.name, '^YSWS[[:space:]]*-[[:space:]]*', ''), ' ', 1) = split_part(u.pname, ' ', 1)
 			)
 			select distinct on (org) org as id, pid as program from up order by org, lvl desc
+		`,
+		// Every org's topmost parent, for grant programs that hand out orgs (the Argosy and FTCSIM grants).
+		sql<{ id: string; root: string; root_category: string | null }[]>`
+			with recursive up as (
+				select x.id as org, x.parent_id as pid, 0 as lvl from org_parents x where x.id = any(${orgIds})
+				union all
+				select u.org, y.parent_id, u.lvl + 1 from up u join org_parents y on y.id = u.pid where u.lvl < 6
+			)
+			select distinct on (u.org) u.org as id, u.pid as root, r.category as root_category
+			from up u join orgs r on r.id = u.pid
+			order by u.org, u.lvl desc
 		`
 	]);
 	const orgById = new Map(orgRows.map((o) => [o.id, o]));
@@ -250,13 +289,7 @@ async function build(): Promise<string> {
 		if (o?.category === 'satellite_event') kidsOf.set(r.program, [...(kidsOf.get(r.program) ?? []), o.name]);
 	}
 	const programName = new Map<string, string>();
-	for (const [pid, names] of kidsOf) {
-		const clean = names.map((n) => n.replace(/^\[[^\]]*\]\s*/, '').trim());
-		const firsts = new Map<string, number>();
-		for (const n of clean) firsts.set(n.split(/\s+/)[0], (firsts.get(n.split(/\s+/)[0]) ?? 0) + 1);
-		const top = [...firsts].sort((a, b) => b[1] - a[1])[0][0];
-		programName.set(pid, sharedStart(clean.filter((n) => n.split(/\s+/)[0] === top)) || top);
-	}
+	for (const [pid, names] of kidsOf) programName.set(pid, groupName(names));
 	// Same first word, same program: the biggest one's name wins.
 	const byFirst = new Map<string, string>();
 	for (const [pid, name] of [...programName].sort((a, b) => kidsOf.get(b[0])!.length - kidsOf.get(a[0])!.length)) {
@@ -290,6 +323,29 @@ async function build(): Promise<string> {
 
 	const start = [events[0]?.d, transfers[0]?.d, ...firsts.map((f) => f.d)].filter(Boolean).sort()[0] ?? new Date().toISOString().slice(0, 10);
 	const dayOf = (d: string) => Math.round((Date.parse(`${d}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000);
+
+	// Grant programs get a branch each instead of piling into one giant "no country" cluster: orgs under the same
+	// non-HQ parent (FTCSIM Grants 2026), then orgs first funded by the same grant round (Winter Hardware Wonderland).
+	const grouped = new Set<number>();
+	const nonprofit = categories.indexOf('nonprofit');
+	const branch = (members: number[], name: string) => {
+		const k = indexIn(countries, `@${name}`);
+		for (const o of members) {
+			// Only grant holders: robotics teams and hackathons who got a grant keep their own branch.
+			if (grouped.has(o) || orgs.category[o] !== nonprofit) continue;
+			orgs.country[o] = k;
+			grouped.add(o);
+		}
+	};
+	const underRoot = new Map<string, number[]>();
+	for (const r of rootRows) {
+		const o = orgAt.get(r.id);
+		if (o === undefined || r.root_category === 'hack_club_hq') continue;
+		underRoot.set(r.root, [...(underRoot.get(r.root) ?? []), o]);
+	}
+	for (const members of underRoot.values()) {
+		if (members.length >= BRANCH_MIN) branch(members, groupName(members.map((o) => orgs.name[o])));
+	}
 
 	const out: Replay = {
 		start,
@@ -349,6 +405,7 @@ async function build(): Promise<string> {
 		fundedBy[o] = f.memo;
 		fundedOn[o] = dayOf(f.d);
 	}
+	for (const r of grantRounds(fundedBy, fundedOn, born)) branch(r.orgs, r.name);
 	out.moments = findMoments(
 		orgs.name,
 		born,
