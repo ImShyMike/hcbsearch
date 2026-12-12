@@ -2,6 +2,7 @@
 import { sql } from './db.ts';
 import { kept } from './kept.ts';
 import { COUNTED, SITE_FLOWS, daily, flows, type CountryRow } from './viz.ts';
+import { UNITS, type TimeRow, type Unit } from '../time-buckets.ts';
 
 // Types in the donations and spending breakdowns. Bank account rows and HCB
 // transfers are left out there: many are moves between accounts or between orgs
@@ -20,62 +21,44 @@ export const OUT_TYPES = [
 	'hcb_fee'
 ];
 
-export interface CountMonth {
-	/** YYYY-MM */
-	month: string;
-	n: number;
-	/** The part of n drawn apart: new people among everyone active. */
-	part?: number;
-	/** Money behind n, in cents: what the month's card grants were worth. */
-	cents?: number;
-}
-
-/** Every month from the first one in the rows to this one, with gaps as zero. */
-function fillMonths(rows: readonly CountMonth[]): CountMonth[] {
-	if (!rows.length) return [];
-	const by = new Map(rows.map((r) => [r.month, r]));
-	const out: CountMonth[] = [];
-	const now = new Date();
-	const last = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
-	let [y, m] = rows[0].month.split('-').map(Number);
-	for (let key = rows[0].month; key <= last; ) {
-		out.push(by.get(key) ?? { month: key, n: 0, ...(rows[0].part !== undefined && { part: 0 }), ...(rows[0].cents !== undefined && { cents: 0 }) });
-		m += 1;
-		if (m > 12) [y, m] = [y + 1, 1];
-		key = `${y}-${String(m).padStart(2, '0')}`;
-	}
-	return out;
-}
-
-/** New organizations, people spending money (new ones apart) and card grants made, by month. */
+/** New organizations and card grants by day, and people spending money counted per day, week, month and year. */
 async function growth() {
-	const [orgs, people, grants] = await Promise.all([
-		sql<CountMonth[]>`
-			select to_char(created_at, 'YYYY-MM') as month, count(*)::int as n from orgs
+	const [orgs, grants, people] = await Promise.all([
+		sql<TimeRow[]>`
+			select to_char(created_at, 'YYYY-MM-DD') as d, count(*)::int as n from orgs
 			where created_at is not null and not coalesce(demo_mode, false)
 			group by 1 order by 1
 		`,
-		// A person counts in a month when money left an organization through them: their card, their
-		// reimbursement, a transfer they sent. Card grant spending only lives in HCB's activity feed.
-		sql<CountMonth[]>`
-			with active as (
-				select t.user_id, date_trunc('month', t.date) as m from transactions t
+		sql<TimeRow[]>`
+			select to_char(created_at, 'YYYY-MM-DD') as d, count(*)::int as n, coalesce(sum(amount_cents), 0)::float8 as cents
+			from card_grants where created_at is not null
+			group by 1 order by 1
+		`,
+		// A person counts when money left an organization through them: their card, their reimbursement, a
+		// transfer they sent. Card grant spending only lives in HCB's activity feed. Different people in a week
+		// can't be added up from days (one person would count once a day), so each unit is counted here.
+		sql<(TimeRow & { unit: Unit })[]>`
+			with active as materialized (
+				select t.user_id, t.date as d from transactions t
 				where t.user_id is not null and t.amount_cents < 0 and t.date is not null and ${COUNTED}
 					and (t.source = 'ledger' or (t.source = 'feed' and t.card_grant_id is not null))
 				group by 1, 2
 			),
-			first as (select user_id, min(m) as m from active group by 1)
-			select to_char(a.m, 'YYYY-MM') as month, count(*)::int as n, count(*) filter (where f.m = a.m)::int as part
-			from active a join first f using (user_id)
-			group by a.m order by a.m
-		`,
-		sql<CountMonth[]>`
-			select to_char(created_at, 'YYYY-MM') as month, count(*)::int as n, coalesce(sum(amount_cents), 0)::float8 as cents
-			from card_grants where created_at is not null
-			group by 1 order by 1
+			first as materialized (select user_id, min(d) as f from active group by 1),
+			units(unit) as (values ('day'), ('week'), ('month'), ('year')),
+			-- One row per person and bucket first: a plain group by hashes, where count(distinct) sorts on disk.
+			per as (
+				select u.unit, date_trunc(u.unit, a.d) as b, a.user_id, date_trunc(u.unit, f.f) = date_trunc(u.unit, a.d) as new
+				from active a join first f using (user_id) cross join units u
+				group by 1, 2, 3, 4
+			)
+			select unit, to_char(b, 'YYYY-MM-DD') as d, count(*)::int as n, count(*) filter (where new)::int as part
+			from per group by unit, b order by unit, b
 		`
 	]);
-	return { orgs: fillMonths(orgs), people: fillMonths(people), grants: fillMonths(grants) };
+	const byUnit = Object.fromEntries(UNITS.map((u) => [u, [] as TimeRow[]])) as Record<Unit, TimeRow[]>;
+	for (const { unit, ...row } of people) byUnit[unit].push(row);
+	return { orgs: [...orgs], grants: [...grants], people: byUnit };
 }
 
 async function compute() {

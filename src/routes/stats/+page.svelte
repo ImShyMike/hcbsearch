@@ -9,7 +9,7 @@
 	import YearPicker from '#lib/components/YearPicker.svelte';
 	import FlowChart from '#lib/components/FlowChart.svelte';
 	import WorldMap from '#lib/components/WorldMap.svelte';
-	import CountChart from '#lib/components/CountChart.svelte';
+	import TimeChart from '#lib/components/TimeChart.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
 	let { data } = $props();
 
@@ -181,21 +181,28 @@
 
 {#if data.growth}
 	{@const g = data.growth}
-	<h2>New organizations per month</h2>
-	<p class="muted small">{count(total(g.orgs))} organizations since {monthName(g.orgs[0]?.month)}.</p>
-	<CountChart months={g.orgs} label="New organizations" total="organizations by then" />
+	{@const since = (rows: { d: string }[]) => monthName(rows[0]?.d.slice(0, 7))}
+	<h2>New organizations</h2>
+	<p class="muted small">{count(total(g.orgs))} organizations since {since(g.orgs)}.</p>
+	<TimeChart id="orgs" hint rows={g.orgs} label="New organizations" total="organizations by then" />
 
-	<h2>People spending money per month</h2>
+	<h2>People spending money</h2>
 	<p class="muted small">
-		{count(total(g.people, 'part'))} people have spent money through HCB since {monthName(g.people[0]?.month)}, on a card, a card grant, a
+		{count(total(g.people.year, 'part'))} people have spent money through HCB since {since(g.people.day)}, on a card, a card grant, a
 		reimbursement or a transfer.
 	</p>
-	<CountChart months={g.people} label="People" partLabel="First time" restLabel="Spent before" total="people by then" />
+	<TimeChart id="people" units={g.people} label="People" partLabel="First time" restLabel="Spent before" total="people by then" />
 
-	<h2>Card grants per month</h2>
-	<p class="muted small">{count(total(g.grants))} card grants since {monthName(g.grants[0]?.month)}, worth {dollars(total(g.grants, 'cents'))}.</p>
-	<CountChart months={g.grants} label="Card grants" total="card grants by then" />
-
+	<h2>Card grants</h2>
+	<p class="muted small">{count(total(g.grants))} card grants since {since(g.grants)}, worth {dollars(total(g.grants, 'cents'))}.</p>
+	<TimeChart
+		id="grants"
+		rows={g.grants}
+		label="Card grants"
+		total="card grants by then"
+		amountLabel="Dollars given"
+		amountTotal="given by then"
+	/>
 {/if}
 
 {#if data.days}
