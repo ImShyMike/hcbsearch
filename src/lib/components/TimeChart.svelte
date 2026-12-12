@@ -253,9 +253,10 @@
 		{/each}
 	</div>
 	<div class="zoom">
+		<!-- Before + and −, so they stay put when it shows up. -->
+		{#if zoomed}<button type="button" class="tool" onclick={reset}>Reset zoom</button>{/if}
 		<button type="button" class="tool" aria-label="Zoom in" onclick={() => zoomAt((lo + hi) / 2, 0.5)} disabled={hi - lo <= MIN_SPAN}>+</button>
 		<button type="button" class="tool" aria-label="Zoom out" onclick={() => zoomAt((lo + hi) / 2, 2)} disabled={!zoomed}>−</button>
-		{#if zoomed}<button type="button" class="tool" onclick={reset}>Reset zoom</button>{/if}
 	</div>
 </div>
 
