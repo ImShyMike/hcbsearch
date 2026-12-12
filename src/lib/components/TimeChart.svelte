@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Bars over time that zoom and pan like a map: pinch or Ctrl+scroll zooms around the pointer, dragging sideways
+	// Bars over time that zoom and pan like a map: scrolling or pinching zooms around the pointer, dragging sideways
 	// pans, double-click resets. Days add up into weeks, months or years in the browser; counts that can't be added
 	// up (different people in a week) come already counted per unit. A part of each bar (new people among everyone
 	// active) can sit at its bottom in the darker color. What's shown goes in the address under the chart's id.
@@ -206,13 +206,27 @@
 		} else grab = null;
 	}
 
-	// Ctrl+scroll and trackpad pinches (which arrive as Ctrl+wheel) zoom; plain scrolling still scrolls the page.
+	// Scrolling over the chart zooms it around the pointer, like a map; scrolling sideways (a trackpad swipe or
+	// Shift+scroll) moves through time. Once it can't zoom out any further, scrolling down goes to the page again,
+	// so a chart never traps the page. Trackpad pinches arrive as Ctrl+scroll and zoom the same way.
 	$effect(() => {
 		const wheel = (e: WheelEvent) => {
-			if (!e.ctrlKey) return;
+			// Firefox counts mouse wheels in lines and some mice in pages; this makes them pixels like everyone else.
+			const unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1;
+			let dx = e.deltaX * unit;
+			let dy = e.deltaY * unit;
+			if (e.shiftKey && !dx) [dx, dy] = [dy, 0];
+			if (Math.abs(dx) > Math.abs(dy)) {
+				if (!zoomed) return;
+				e.preventDefault();
+				const shift = (dx / width) * (hi - lo);
+				place(lo + shift, hi + shift);
+				return;
+			}
+			if (!dy || (dy > 0 && !zoomed) || (dy < 0 && hi - lo <= MIN_SPAN)) return;
 			e.preventDefault();
-			// A wheel notch (deltaY 100) zooms about 20%; trackpad pinches send many small steps.
-			zoomAt(dayAt(xAt(e)), Math.exp(Math.max(-0.5, Math.min(0.5, e.deltaY * 0.002))));
+			// A wheel notch (100px) zooms about 20%; trackpads send many small steps.
+			zoomAt(dayAt(xAt(e)), Math.exp(Math.max(-0.5, Math.min(0.5, dy * 0.002))));
 		};
 		box.addEventListener('wheel', wheel, { passive: false });
 		return () => box.removeEventListener('wheel', wheel);
@@ -336,7 +350,7 @@
 		</div>
 	{/if}
 </div>
-{#if hint}<p class="hint">Pinch or Ctrl+scroll to zoom, drag to move through time, double-click to reset.</p>{/if}
+{#if hint}<p class="hint">Scroll over a chart to zoom, drag to move through time, double-click to reset.</p>{/if}
 
 <div class="sr-only">
 	<table>
