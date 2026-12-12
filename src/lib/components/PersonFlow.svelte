@@ -39,8 +39,11 @@
 		const orgs = sumBy((m) => m.org_id);
 		const topOrgs = new Set(orgs.slice(0, ORGS).map(([id]) => id));
 		const orgOf = (m: PersonMove) => (topOrgs.has(m.org_id) ? m.org_id : 'other-orgs');
-		const targets = sumBy((m) => `${m.kind}|${m.target}`);
-		const hrefOf = new Map(moves.filter((m) => m.href).map((m) => [`${m.kind}|${m.target}`, m.href!]));
+		// Two people or orgs can share a name, so their own page keeps them apart; other names go together.
+		const who = (m: PersonMove) => (m.href && /^\/(user|org|private)\//.test(m.href) ? m.href : '');
+		const keyOf = (m: PersonMove) => `${m.kind}|${who(m)}|${m.target}`;
+		const targets = sumBy(keyOf);
+		const hrefOf = new Map(moves.filter((m) => m.href).map((m) => [keyOf(m), m.href!]));
 		// Searches stay on the one org when the chart does.
 		const slug = org ? moves.find((m) => m.org_slug)?.org_slug : null;
 		const linkTo = (key: string) => {
@@ -48,7 +51,7 @@
 			return href?.startsWith('/?q=') && slug ? href + encodeURIComponent(` org:${slug}`) : href;
 		};
 		const topTargets = new Set(targets.slice(0, TARGETS).map(([k]) => k));
-		const targetOf = (m: PersonMove) => (topTargets.has(`${m.kind}|${m.target}`) ? `t|${m.kind}|${m.target}` : 'other-targets');
+		const targetOf = (m: PersonMove) => (topTargets.has(keyOf(m)) ? `t|${keyOf(m)}` : 'other-targets');
 
 		const name = new Map(moves.map((m) => [m.org_id, { name: m.org_name ?? 'An org that isn’t public', slug: m.org_slug }]));
 		const orgNodes: SankeyNode[] = orgs.slice(0, ORGS).map(([id, v]) => ({
@@ -65,7 +68,7 @@
 		const kindNodes: SankeyNode[] = sumBy((m) => m.kind).map(([k, v]) => ({ id: k, label: KINDS[k].label, value: v, tone: KINDS[k].tone, strong: true }));
 
 		const targetNodes: SankeyNode[] = targets.slice(0, TARGETS).map(([key, v]) => {
-			const [kind, target] = key.split(/\|(.*)/s) as [MoveKind, string];
+			const [, kind, , target] = /^([^|]*)\|([^|]*)\|(.*)$/s.exec(key) as unknown as [string, MoveKind, string, string];
 			return {
 				id: `t|${key}`,
 				label: target,

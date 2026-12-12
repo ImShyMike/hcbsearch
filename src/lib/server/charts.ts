@@ -178,11 +178,15 @@ export async function personMoney(userId: string) {
 				where t.user_id = ${userId} and t.amount_cents < 0
 					and t.deleted_at is null and not t.ledger_dup and not t.never_settled
 			)
-			select m.org_id, o.slug as org_slug, o.name as org_name, m.kind, m.target, case when count(distinct m.href) = 1 then min(m.href) end as href,
+			select m.org_id, o.slug as org_slug, o.name as org_name, m.kind, m.target,
+				coalesce(m.who, case when count(distinct m.href) = 1 then min(m.href) end) as href,
 				count(*)::int as n, (-sum(m.amount_cents))::float8 as amount
-			from mine m left join orgs o on o.id = m.org_id
+			from (
+				-- Two people or orgs can share a name, so a page of their own keeps them apart.
+				select *, case when href like '/user/%' or href like '/org/%' or href like '/private/%' then href end as who from mine
+			) m left join orgs o on o.id = m.org_id
 			where m.kind is not null
-			group by 1, 2, 3, 4, 5
+			group by 1, 2, 3, 4, 5, m.who
 		`,
 		sql<
 			{

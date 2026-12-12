@@ -128,10 +128,16 @@ export async function flowEnds(scope: Fragment, q = '', grantSpending = false): 
 			left join card_grants g on g.funding_txn_id = t.id and t.type = 'card_grant'
 			where ${scope} and ${COUNTED} and ${rowsFor(grantSpending)} and t.amount_cents <> 0
 		),
-		named as (
-			select side, type, name, case when count(distinct href) = 1 then min(href) end as href, sum(cents) as cents, count(*) as n
+		-- Two people or orgs can share a name (two different "Acon"s got grants), so a page of their own keeps
+		-- them apart. Names with no such page (merchants, unmatched grants) still go together by name.
+		keyed as (
+			select *, case when href like '/user/%' or href like '/org/%' or href like '/private/%' then href end as who
 			from t where name is not null and name <> ''
-			group by 1, 2, 3
+		),
+		named as (
+			select side, type, name, coalesce(who, case when count(distinct href) = 1 then min(href) end) as href, sum(cents) as cents, count(*) as n
+			from keyed
+			group by side, type, name, who
 		),
 		ranked as (
 			select *, row_number() over (partition by side order by cents desc) as overall,
@@ -146,9 +152,9 @@ export async function flowEnds(scope: Fragment, q = '', grantSpending = false): 
 			select side, type, case when keep then name end as name, case when keep then href end as href, cents, n
 			from (select *, (overall <= ${FLOW_TOP} or in_kind <= ${FLOW_EACH}) and pick <= ${FLOW_MAX} as keep from wanted) w
 		)
-		select side, type, name, min(href) as href, sum(cents)::float8 as cents, sum(n)::int as count
+		select side, type, name, href, sum(cents)::float8 as cents, sum(n)::int as count
 		from folded
-		group by side, type, name
+		group by side, type, name, href
 		order by cents desc
 	`;
 	const search = (filter: string) => `/?q=${encodeURIComponent(`${q} ${filter}`.trim())}`;

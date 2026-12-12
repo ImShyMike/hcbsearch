@@ -203,7 +203,7 @@
 				const group = byKind.get(kind) ?? { named: [], rest: [], restCents: 0, type: e.type };
 				byKind.set(kind, group);
 				const what = name(e.type, side).toLowerCase();
-				const nid = e.name ? `${side}|${e.type}|${e.name}` : `${side}|rest|${kind}`;
+				const nid = e.name ? `${side}|${e.type}|${e.href ?? ''}|${e.name}` : `${side}|rest|${kind}`;
 				const t = e.name
 					? `${e.name}: ${money(e.cents)} (${what}), ${count(e.count)} transaction${e.count === 1 ? '' : 's'}`
 					: `${restName(kind, group.type, side, group.named.length > 0)}: ${money(e.cents)} (${what})`;
