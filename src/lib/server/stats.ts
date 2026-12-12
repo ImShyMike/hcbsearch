@@ -20,9 +20,67 @@ export const OUT_TYPES = [
 	'hcb_fee'
 ];
 
+export interface CountMonth {
+	/** YYYY-MM */
+	month: string;
+	n: number;
+	/** The part of n drawn apart: new people among everyone active. */
+	part?: number;
+	/** Money behind n, in cents: what the month's card grants were worth. */
+	cents?: number;
+}
+
+/** Every month from the first one in the rows to this one, with gaps as zero. */
+function fillMonths(rows: readonly CountMonth[]): CountMonth[] {
+	if (!rows.length) return [];
+	const by = new Map(rows.map((r) => [r.month, r]));
+	const out: CountMonth[] = [];
+	const now = new Date();
+	const last = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+	let [y, m] = rows[0].month.split('-').map(Number);
+	for (let key = rows[0].month; key <= last; ) {
+		out.push(by.get(key) ?? { month: key, n: 0, ...(rows[0].part !== undefined && { part: 0 }), ...(rows[0].cents !== undefined && { cents: 0 }) });
+		m += 1;
+		if (m > 12) [y, m] = [y + 1, 1];
+		key = `${y}-${String(m).padStart(2, '0')}`;
+	}
+	return out;
+}
+
+/** New organizations, people spending money (new ones apart) and card grants made, by month. */
+async function growth() {
+	const [orgs, people, grants] = await Promise.all([
+		sql<CountMonth[]>`
+			select to_char(created_at, 'YYYY-MM') as month, count(*)::int as n from orgs
+			where created_at is not null and not coalesce(demo_mode, false)
+			group by 1 order by 1
+		`,
+		// A person counts in a month when money left an organization through them: their card, their
+		// reimbursement, a transfer they sent. Card grant spending only lives in HCB's activity feed.
+		sql<CountMonth[]>`
+			with active as (
+				select t.user_id, date_trunc('month', t.date) as m from transactions t
+				where t.user_id is not null and t.amount_cents < 0 and t.date is not null and ${COUNTED}
+					and (t.source = 'ledger' or (t.source = 'feed' and t.card_grant_id is not null))
+				group by 1, 2
+			),
+			first as (select user_id, min(m) as m from active group by 1)
+			select to_char(a.m, 'YYYY-MM') as month, count(*)::int as n, count(*) filter (where f.m = a.m)::int as part
+			from active a join first f using (user_id)
+			group by a.m order by a.m
+		`,
+		sql<CountMonth[]>`
+			select to_char(created_at, 'YYYY-MM') as month, count(*)::int as n, coalesce(sum(amount_cents), 0)::float8 as cents
+			from card_grants where created_at is not null
+			group by 1 order by 1
+		`
+	]);
+	return { orgs: fillMonths(orgs), people: fillMonths(people), grants: fillMonths(grants) };
+}
+
 async function compute() {
 	const live = sql`t.source = 'ledger' and t.deleted_at is null and not o.stale`;
-	const [[totals], types, years, top, categories, countries, grants, map, days, money] = await Promise.all([
+	const [[totals], types, years, top, categories, countries, grants, map, days, money, growing] = await Promise.all([
 		sql<{ orgs: number; balance: number; txns: number; first: string | null }[]>`
 			select (select count(*)::int from orgs where not stale and not coalesce(demo_mode, false)) as orgs,
 				(select coalesce(sum(balance_cents), 0)::float8 from orgs where not stale) as balance,
@@ -77,7 +135,8 @@ async function compute() {
 			group by 1 order by 3 desc
 		`,
 		daily(sql`t.source = 'ledger'`),
-		flows(SITE_FLOWS)
+		flows(SITE_FLOWS),
+		growth()
 	]);
 	const byType = new Map(types.map((t) => [t.type, t]));
 	const pick = (list: string[], sign: number) =>
@@ -97,6 +156,7 @@ async function compute() {
 		map: [...map],
 		days,
 		flows: money,
+		growth: growing,
 		at: new Date()
 	};
 }

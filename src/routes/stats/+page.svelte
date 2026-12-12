@@ -9,6 +9,7 @@
 	import YearPicker from '#lib/components/YearPicker.svelte';
 	import FlowChart from '#lib/components/FlowChart.svelte';
 	import WorldMap from '#lib/components/WorldMap.svelte';
+	import CountChart from '#lib/components/CountChart.svelte';
 	let { data } = $props();
 
 	const LABELS: Record<string, string> = {
@@ -27,6 +28,10 @@
 
 	// Whole dollars: cents are noise at this size.
 	const dollars = (cents: number) => money(Math.round(cents / 100) * 100).replace(/\.00$/, '');
+	const monthName = (m: string | undefined) =>
+		m ? new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${m}-01T00:00:00Z`)) : '';
+	const g = $derived(data.growth);
+	const total = (rows: { n: number; part?: number; cents?: number }[], key: 'n' | 'part' | 'cents' = 'n') => rows.reduce((n, r) => n + (r[key] ?? 0), 0);
 	const yearMax = $derived(Math.max(1, ...data.years.flatMap((y) => [y.moneyIn, y.moneyOut])));
 	const sum = (key: 'n' | 'given' | 'back' | 'balance', status?: string) =>
 		data.grants.filter((g) => !status || g.status === status).reduce((n, g) => n + g[key], 0);
@@ -156,6 +161,22 @@
 		</tbody>
 	</table>
 </div>
+
+<h2>Growth</h2>
+<h3>New organizations per month</h3>
+<p class="muted small">{count(total(g.orgs))} organizations since {monthName(g.orgs[0]?.month)}.</p>
+<CountChart months={g.orgs} label="New organizations" total="organizations by then" />
+
+<h3>People spending money per month</h3>
+<p class="muted small">
+	{count(total(g.people, 'part'))} people have spent money through HCB since {monthName(g.people[0]?.month)}, on a card, a card grant, a
+	reimbursement or a transfer.
+</p>
+<CountChart months={g.people} label="People" partLabel="First time" restLabel="Spent before" total="people by then" />
+
+<h3>Card grants per month</h3>
+<p class="muted small">{count(total(g.grants))} card grants since {monthName(g.grants[0]?.month)}, worth {dollars(total(g.grants, 'cents'))}.</p>
+<CountChart months={g.grants} label="Card grants" total="card grants by then" />
 
 <YearPicker years={data.days.years} year={data.days.year} href={(y) => (y ? `/stats?year=${y}` : '/stats')} />
 <h2>Transactions per day</h2>
