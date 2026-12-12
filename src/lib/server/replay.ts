@@ -64,6 +64,19 @@ function sharedStart(names: string[]) {
 		.replace(/[\s\-–—:|,]+$/, '');
 }
 
+/** How many of a sorted list of days fit in the busiest window this many days long. */
+function busiest(days: number[], span: number) {
+	let best = 0;
+	for (let i = 0, j = 0; i < days.length; i++) {
+		while (days[i] - days[j] > span) j++;
+		best = Math.max(best, i - j + 1);
+	}
+	return best;
+}
+
+/** A grant round needs this many orgs funded by it first. */
+const ROUND_MIN = 40;
+
 /** The day a sorted list of days reaches a share of its length. */
 const reachDay = (days: number[], share: number) => days[Math.max(0, Math.ceil(days.length * share) - 1)];
 
@@ -72,7 +85,14 @@ const reachDay = (days: number[], share: number) => days[Math.max(0, Math.ceil(d
  * (Counterspell, Campfire, "2026 Argosy Grant"); an org where lots of people spent money for the first time in a
  * burst is a program that brought them in (High Seas, Blueprint). Steady trickles over years don't count.
  */
-function findMoments(orgNames: string[], born: number[], firstOrgOf: number[], firstDayOf: number[]): Replay['moments'] {
+function findMoments(
+	orgNames: string[],
+	born: number[],
+	firstOrgOf: number[],
+	firstDayOf: number[],
+	fundedBy: (string | null)[],
+	fundedOn: number[]
+): Replay['moments'] {
 	const moments: Replay['moments'] = [];
 
 	const families = new Map<string, number[]>();
@@ -97,18 +117,36 @@ function findMoments(orgNames: string[], born: number[], firstOrgOf: number[], f
 		moments.push({ d: reachDay(days, WAVE_AT), text: name, orgs });
 	}
 
+	const inFamily = new Set(moments.flatMap((m) => m.orgs));
+	// Grant rounds: lots of orgs whose first money in was the same grant, landing within a couple of months
+	// (Winter Hardware Wonderland, the 2023 Argosy grants). Grants over years, like hackathon grants, don't count.
+	const rounds = new Map<string, number[]>();
+	fundedBy.forEach((memo, o) => {
+		// "Transfer from X Grants" is money from another org, which the name families already cover.
+		if (!memo || !/\bgrants?\b/i.test(memo) || /^transfer\b/i.test(memo) || born[o] === Number.MAX_SAFE_INTEGER) return;
+		rounds.set(memo, [...(rounds.get(memo) ?? []), o]);
+	});
+	for (const [memo, orgs] of rounds) {
+		if (orgs.length < ROUND_MIN) continue;
+		// Dated by the grant itself: lots of teams were on HCB well before theirs.
+		const days = orgs.map((o) => fundedOn[o]).sort((a, b) => a - b);
+		if (busiest(days, 60) < days.length / 2) continue;
+		// Already shown as a name family (the 2026 Argosy grants): one label is plenty.
+		if (orgs.filter((o) => inFamily.has(o)).length > orgs.length * 0.3) continue;
+		const name = memo
+			.replace(/\b(grants?|from|foundation)\b/gi, ' ')
+			.replace(/\s+/g, ' ')
+			.trim();
+		if (name) moments.push({ d: reachDay(days, WAVE_AT), text: name, orgs });
+	}
+
 	const byOrg = new Map<number, number[]>();
 	firstOrgOf.forEach((o, p) => byOrg.set(o, [...(byOrg.get(o) ?? []), firstDayOf[p]]));
 	for (const [o, list] of byOrg) {
 		if (list.length < PROGRAM_MIN) continue;
 		const days = list.sort((a, b) => a - b);
 		// A wave, not a trickle: the busiest 60 days hold a fifth of everyone.
-		let best = 0;
-		for (let i = 0, j = 0; i < days.length; i++) {
-			while (days[i] - days[j] > 60) j++;
-			best = Math.max(best, i - j + 1);
-		}
-		if (best < days.length * 0.2) continue;
+		if (busiest(days, 60) < days.length * 0.2) continue;
 		const name = orgNames[o].replace(/^YSWS\s*[-–—:]\s*/i, '').replace(/\s*[-–—]\s*YSWS$/i, '');
 		moments.push({ d: reachDay(days, WAVE_AT), text: name, orgs: [o] });
 	}
@@ -119,7 +157,7 @@ function findMoments(orgNames: string[], born: number[], firstOrgOf: number[], f
 const PHOTO_DAYS = 8;
 
 async function build(): Promise<string> {
-	const [events, transfers, firsts] = await Promise.all([
+	const [events, transfers, firsts, funding] = await Promise.all([
 		// Card grant spending only lives in HCB's activity feed, so those rows count too.
 		sql<{ d: string; user_id: string; org_id: string }[]>`
 			select distinct to_char(t.date, 'YYYY-MM-DD') as d, t.user_id, t.org_id from transactions t
@@ -139,6 +177,14 @@ async function build(): Promise<string> {
 			select t.org_id, to_char(min(t.date), 'YYYY-MM-DD') as d from transactions t
 			where t.date is not null and t.source = 'ledger' and ${COUNTED}
 			group by 1
+		`,
+		// What each org's first money in was, for grant rounds. Emoji and punctuation dropped.
+		sql<{ org_id: string; d: string; memo: string }[]>`
+			select distinct on (t.org_id) t.org_id, to_char(t.date, 'YYYY-MM-DD') as d,
+				trim(regexp_replace(t.memo, '[^[:alnum:][:space:]''&-]', '', 'g')) as memo
+			from transactions t
+			where t.source = 'ledger' and ${COUNTED} and t.amount_cents > 0 and t.date is not null
+			order by t.org_id, t.date, t.id
 		`
 	]);
 
@@ -159,8 +205,15 @@ async function build(): Promise<string> {
 	const userIds = [...userDays].sort((a, b) => b[1] - a[1]).map(([id]) => id);
 
 	const [orgRows, userRows] = await Promise.all([
+		// Orgs that sit under a Hack Club HQ org on HCB (Haven, Daydream, Campfire...) are its satellite events,
+		// whatever category they picked, so they get a branch of their own.
 		sql<{ id: string; name: string; slug: string; category: string | null; country_code: string | null }[]>`
-			select id, name, slug, category, country_code from orgs where id = any(${orgIds})
+			select o.id, o.name, o.slug, o.country_code,
+				case when o.category is distinct from 'hack_club_hq' and exists (
+					select 1 from org_parents x join orgs p on p.id = x.parent_id
+					where x.id = o.id and p.category = 'hack_club_hq'
+				) then 'satellite_event' else o.category end as category
+			from orgs o where o.id = any(${orgIds})
 		`,
 		sql<{ id: string; full_name: string | null; photo: string | null }[]>`select id, full_name, photo from users where id = any(${userIds})`
 	]);
@@ -248,11 +301,21 @@ async function build(): Promise<string> {
 	}
 	orgs.born.push(...born);
 	const seen = firstOrgOf.map((o, p) => [o, p]).filter(([o]) => o >= 0);
+	const fundedBy = Array<string | null>(orgs.name.length).fill(null);
+	const fundedOn = Array<number>(orgs.name.length).fill(0);
+	for (const f of funding) {
+		const o = orgAt.get(f.org_id);
+		if (o === undefined) continue;
+		fundedBy[o] = f.memo;
+		fundedOn[o] = dayOf(f.d);
+	}
 	out.moments = findMoments(
 		orgs.name,
 		born,
 		seen.map(([o]) => o),
-		seen.map(([, p]) => firstDayOf[p])
+		seen.map(([, p]) => firstDayOf[p]),
+		fundedBy,
+		fundedOn
 	);
 	return JSON.stringify(out);
 }

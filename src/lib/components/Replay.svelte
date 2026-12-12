@@ -16,15 +16,17 @@
 
 	// Categories biggest first get the validated dark palette's slots in order; each sits on its own labeled
 	// branch, so color is never the only way to tell them apart.
-	const CATEGORY_ORDER = ['nonprofit', 'robotics_team', 'hack_club_hq', 'hackathon', 'hack_club'];
-	const PALETTE = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23'];
+	const CATEGORY_ORDER = ['nonprofit', 'robotics_team', 'hack_club_hq', 'hackathon', 'hack_club', 'climate', 'satellite_event'];
+	const PALETTE = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9a6cf0'];
+	const OTHER = 5; // categories without a slot share climate's green
 	const CATEGORY_NAMES: Record<string, string> = {
 		nonprofit: 'Nonprofits',
 		robotics_team: 'Robotics teams',
 		hack_club_hq: 'Hack Club HQ',
 		hackathon: 'Hackathons',
 		hack_club: 'Hack Clubs',
-		climate: 'Climate'
+		climate: 'Climate',
+		satellite_event: 'Satellite events'
 	};
 	const SPEEDS = [
 		{ label: '1×', days: 7 },
@@ -61,7 +63,7 @@
 	const catSlot = (ci: number) => {
 		const slug = data.categories[ci];
 		const i = slug ? CATEGORY_ORDER.indexOf(slug) : -1;
-		return i >= 0 ? i : PALETTE.length - 1;
+		return i >= 0 ? i : OTHER;
 	};
 	const catName = (ci: number) => {
 		const slug = data.categories[ci];
@@ -566,22 +568,30 @@
 		};
 		// Moments first, beside the middle of the orgs they're about, so nothing else takes their spot.
 		ctx.textAlign = 'center';
+		const momentBoxes: number[][] = [];
 		for (const sh of showing) {
 			const placed = moments[sh.m].orgs.filter((o) => orgDir[o]);
 			if (!placed.length) continue;
-			let mx = 0;
-			let my = 0;
-			let top = Infinity;
-			for (const o of placed) {
-				const [x, y] = orgPos(o);
-				mx += x;
-				my += y;
-				top = Math.min(top, y);
-			}
-			const x = sx(mx / placed.length);
-			const y = Math.min(sy(my / placed.length), sy(top)) - 14;
+			// Above the bulk of them: the middle by median, so a few strays don't drag it, and the edge
+			// most of them sit inside.
+			const pts = placed.map(orgPos);
+			const mid = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1];
+			const cx = mid(pts.map((p) => p[0]));
+			const cy = mid(pts.map((p) => p[1]));
+			const dist = pts.map(([px, py]) => Math.hypot(px - cx, py - cy)).sort((a, b) => a - b);
+			const reach = dist[Math.floor((dist.length - 1) * 0.8)] * cam.scale;
+			let x = sx(cx);
+			let y = sy(cy) - reach - 12;
 			ctx.font = '700 15px system-ui, sans-serif';
 			const w = ctx.measureText(moments[sh.m].text).width;
+			// Kept on the stage: below the cluster when there's no room above.
+			if (y < 18) y = sy(cy) + reach + 20;
+			y = Math.max(18, Math.min(height - 12, y));
+			x = Math.max(w / 2 + 8, Math.min(width - w / 2 - 8, x));
+			// Two moments at once (Argosy and FTCSIM) stack instead of overlapping.
+			const hits = (b: number[]) => b[0] < x + w / 2 && b[2] > x - w / 2 && b[1] < y + 9 && b[3] > y - 9;
+			for (let tries = 0; tries < 6 && momentBoxes.some(hits); tries++) y += 20;
+			momentBoxes.push([x - w / 2, y - 9, x + w / 2, y + 9]);
 			// Always shown, even over another label: it's what's happening right now.
 			taken.push([x - w / 2, y - 9, x + w / 2, y + 9]);
 			ctx.globalAlpha = Math.min(1, sh.age * 3, (SHOW_SECONDS - sh.age) / 1.5);
