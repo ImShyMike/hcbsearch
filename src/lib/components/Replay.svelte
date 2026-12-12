@@ -729,7 +729,7 @@
 
 <div class="stage" class:big bind:this={stage}>
 	<div class="screen" bind:clientWidth={width} bind:clientHeight={height}>
-		<div role="img" aria-label="HCB growing over time: organizations appear on branches by category and country, and people fly to the ones they spend money at.">
+		<div role="img" aria-label="Replay of HCB organizations and the people spending at them">
 			<canvas bind:this={canvas} style:width="{width}px" style:height="{height}px"></canvas>
 		</div>
 		<div class="hud" aria-live="off">

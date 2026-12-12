@@ -7,6 +7,10 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Replay from '#lib/components/Replay.svelte';
 	import type { Replay as ReplayData } from '#lib/server/replay.ts';
+	import { count } from '#lib/format.ts';
+
+	let { data: page } = $props();
+	const since = $derived(new Date(`${page.figures.start}T00:00:00Z`).getUTCFullYear());
 
 	let data = $state<ReplayData | null>(null);
 	let failed = $state(false);
@@ -19,14 +23,19 @@
 	});
 </script>
 
-<Meta title="HCB replay" description="Watch HCB grow: every organization and person spending money, day by day since 2020." />
+<Meta title="HCB replay" description={`HCB's organizations and the people spending at them, day by day since ${since}.`} />
 
-<PageHeader title="HCB replay" />
+<PageHeader
+	title="HCB replay"
+	figures={[
+		{ label: 'Organizations', value: count(page.figures.orgs) },
+		{ label: 'People who spent', value: count(page.figures.people) },
+		{ label: 'Transfers between orgs', value: count(page.figures.transfers) }
+	]}
+>
+	<p class="lede">Each org shows up the day money first moved there. The moving dots are people spending.</p>
+</PageHeader>
 <ChartTabs />
-<p class="muted lede">
-	Every organization appears the first time money moves there, on a branch for its category and country. People fly to the organization
-	they spend at and fade out after three quiet weeks.
-</p>
 
 {#if data}
 	<Replay {data} />
@@ -38,9 +47,8 @@
 
 <style>
 	.lede {
-		max-width: 46rem;
-		margin: 0.25rem 0 1rem;
-		font-size: var(--fs-sm);
+		color: var(--muted);
+		margin: 0.6rem 0 0;
 	}
 	.loading {
 		display: grid;

@@ -419,3 +419,9 @@ async function build(): Promise<string> {
 
 /** The replay as JSON, ready to send. Building it reads every transaction, so it's kept for an hour. */
 export const replayJson = kept(60 * 60_000, build);
+
+/** The headline numbers for the replay page, from the same build so they always match what plays. */
+export const replayFigures = kept(60 * 60_000, async () => {
+	const r = JSON.parse(await replayJson()) as Replay;
+	return { orgs: r.orgs.name.length, people: r.people.name.length, transfers: r.transfers.a.length, start: r.start };
+});
