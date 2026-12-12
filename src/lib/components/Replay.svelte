@@ -252,6 +252,11 @@
 	let shownPeople = $state(0);
 	let evAt = 0;
 	let trAt = 0;
+	// Big moments: a caption shows under the date for a few seconds as the replay passes each one.
+	const moments = untrack(() => data.moments ?? []);
+	const CAPTION_SECONDS = 6;
+	let momentAt = 0;
+	let captions = $state<{ text: string; key: number; age: number }[]>([]);
 
 	const firstAfter = (list: number[], d: number) => {
 		let lo = 0;
@@ -273,6 +278,11 @@
 		sparks = [];
 		evAt = firstAfter(ev.d, day);
 		trAt = firstAfter(tr.d, day);
+		momentAt = firstAfter(
+			moments.map((m) => m.d),
+			day
+		);
+		captions = [];
 		for (let i = 0; i < evAt; i++) place(ev.o[i]);
 		for (let i = 0; i < trAt; i++) {
 			place(tr.a[i]);
@@ -297,6 +307,10 @@
 		}
 		if (beams.length > 1500) beams.splice(0, beams.length - 1500);
 		if (sparks.length > 400) sparks.splice(0, sparks.length - 400);
+		while (momentAt < moments.length && moments[momentAt].d <= to) {
+			captions = [{ text: moments[momentAt].text, key: momentAt, age: 0 }, ...captions].slice(0, 3);
+			momentAt++;
+		}
 	}
 
 	// Camera: follows the whole tree, easing so growth feels smooth.
@@ -333,6 +347,10 @@
 			if (day >= lastDay) playing = false;
 		}
 		simulate(3);
+		if (captions.length) {
+			for (const c of captions) c.age += dt;
+			if (captions.some((c) => c.age > CAPTION_SECONDS)) captions = captions.filter((c) => c.age <= CAPTION_SECONDS);
+		}
 
 		// Fade and move people, drop the ones gone quiet.
 		const ease = 1 - Math.exp(-dt * 3);
@@ -578,6 +596,12 @@
 		if (!playing && day >= lastDay) seek(0);
 		playing = !playing;
 	}
+	/** Jumps to a little before a moment, so it plays and its caption shows. */
+	function jump(to: number) {
+		seek(to - 10);
+		pickStars();
+		playing = true;
+	}
 	function scrub(e: Event) {
 		seek(Number((e.currentTarget as HTMLInputElement).value));
 		pickStars();
@@ -596,13 +620,30 @@
 		<div class="hud" aria-live="off">
 			<strong>{fmtDate.format(dateOf(day))}</strong>
 			<span>{count(shownOrgs)} organizations · {count(shownPeople)} people spending</span>
+			<ol class="captions">
+				{#each captions as c (c.key)}
+					<li style:opacity={Math.min(1, (CAPTION_SECONDS - c.age) / 1.5)}>{c.text}</li>
+				{/each}
+			</ol>
 		</div>
 	</div>
 	<div class="controls">
 		<button type="button" class="tool" onclick={toggle} aria-label={playing ? 'Pause' : 'Play'}>
 			{#if playing}<Pause size={15} aria-hidden="true" />{:else}<Play size={15} aria-hidden="true" />{/if}
 		</button>
-		<input type="range" min="0" max={lastDay} step="1" value={Math.floor(day)} oninput={scrub} aria-label="Day" />
+		<div class="track">
+			<input type="range" min="0" max={lastDay} step="1" value={Math.floor(day)} oninput={scrub} aria-label="Day" />
+			{#each moments as m, i (i)}
+				<button
+					type="button"
+					class="mark"
+					style:left="calc(8px + (100% - 16px) * {m.d / Math.max(1, lastDay)})"
+					title={`${m.text} (${fmtDate.format(dateOf(m.d))})`}
+					aria-label={`Jump to ${m.text}`}
+					onclick={() => jump(m.d)}
+				></button>
+			{/each}
+		</div>
 		<div class="modes" role="group" aria-label="Speed">
 			{#each SPEEDS as s, i (s.label)}
 				<button type="button" aria-pressed={speed === i} onclick={() => (speed = i)}>{s.label}</button>
@@ -670,10 +711,65 @@
 		align-items: center;
 		gap: 1rem;
 	}
-	.controls input {
+	.track {
+		position: relative;
 		flex: 1;
 		min-width: 0;
+		display: flex;
+		align-items: center;
+	}
+	.track input {
+		width: 100%;
 		accent-color: var(--accent-ink);
+	}
+	/* A tick above the slider for each big moment; the button is wider than its line to be easy to hit. */
+	.mark {
+		position: absolute;
+		top: -0.65rem;
+		width: 0.75rem;
+		height: 0.7rem;
+		margin-left: -0.375rem;
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: pointer;
+	}
+	.mark::before {
+		content: '';
+		position: absolute;
+		inset: 0 calc(50% - 1px);
+		background: var(--muted);
+	}
+	.mark:hover::before,
+	.mark:focus-visible::before {
+		background: var(--accent-ink);
+	}
+	.captions {
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+		margin: 0.5rem 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	.captions li {
+		font-size: var(--fs-sm);
+		font-weight: 600;
+		color: #d7baff;
+	}
+	.captions li:first-child {
+		animation: rise 0.4s ease-out;
+	}
+	@keyframes rise {
+		from {
+			opacity: 0;
+			transform: translateY(-4px);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.captions li:first-child {
+			animation: none;
+		}
 	}
 	.tool {
 		display: inline-flex;
@@ -741,7 +837,7 @@
 		.controls {
 			flex-wrap: wrap;
 		}
-		.controls input {
+		.track {
 			flex-basis: 100%;
 			order: 5;
 		}

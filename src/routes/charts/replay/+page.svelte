@@ -1,6 +1,7 @@
 <script lang="ts">
 	// HCB growing over time, in the spirit of Gource. The data is about a megabyte, so it loads after the page.
 	import { onMount } from 'svelte';
+	import { version } from '$app/env';
 	import ChartTabs from '#lib/components/ChartTabs.svelte';
 	import Meta from '#lib/components/Meta.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
@@ -10,7 +11,8 @@
 	let data = $state<ReplayData | null>(null);
 	let failed = $state(false);
 	onMount(() => {
-		fetch('/api/replay')
+		// The build in the address, so a deploy never meets a copy the browser kept from the one before.
+		fetch(`/api/replay?v=${version}`)
 			.then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
 			.then((d: ReplayData) => (data = d))
 			.catch(() => (failed = true));

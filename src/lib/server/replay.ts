@@ -19,6 +19,85 @@ export interface Replay {
 	events: { dd: number[]; p: number[]; o: number[] };
 	/** Org a moved c dollars to org b, `dd` days after the row before (the first counts from `start`). */
 	transfers: { dd: number[]; a: number[]; b: number[]; c: number[] };
+	/** Big moments found in the data, as captions: day (from `start`) and text. */
+	moments: { d: number; text: string }[];
+}
+
+/** A family of orgs needs this many members, a program this many first-time spenders, to get a caption. */
+const FAMILY_MIN = 25;
+const PROGRAM_MIN = 100;
+/** A caption shows when its family or program reaches this share of its final size: the wave starting. */
+const WAVE_AT = 0.15;
+/** First words too common to mean a shared event or program. */
+const GENERIC = new Set(
+	'the a an team frc ftc fll vex first hack hackclub club clubs project robotics ysws code school high community friends open new st san saint north south east west the of for and center foundation fund'.split(' ')
+);
+
+/** What a group of names starts with, word for word, leaving out years and anything after a dash: "Argosy Grant". */
+function sharedStart(names: string[]) {
+	const split = names.map((n) => n.split(/\s+/).filter((w) => !/^\d{4}$/.test(w)));
+	const out: string[] = [];
+	for (let i = 0; i < split[0].length; i++) {
+		const w = split[0][i];
+		if (!split.every((s) => s[i] === w)) break;
+		out.push(w);
+	}
+	return out
+		.join(' ')
+		.split(/\s+[-–—|:]\s*/)[0]
+		.replace(/[\s\-–—:|,]+$/, '');
+}
+
+/** The day a sorted list of days reaches a share of its length. */
+const reachDay = (days: number[], share: number) => days[Math.max(0, Math.ceil(days.length * share) - 1)];
+
+/**
+ * Captions for the replay. Orgs named alike that appear together are an event series or grant round
+ * (Counterspell, Campfire, "2026 Argosy Grant"); an org where lots of people spent money for the first time in a
+ * burst is a program that brought them in (High Seas, Blueprint). Steady trickles over years don't count.
+ */
+function findMoments(orgNames: string[], born: number[], firstOrgOf: number[], firstDayOf: number[]): Replay['moments'] {
+	const moments: { d: number; text: string; size: number; key: string }[] = [];
+
+	const families = new Map<string, number[]>();
+	orgNames.forEach((name, o) => {
+		if (born[o] === Number.MAX_SAFE_INTEGER) return;
+		const word = name.split(/\s+/).find((w) => !/^\d{4}$/.test(w)) ?? '';
+		const key = word.toLowerCase().replace(/[^a-z0-9]/g, '');
+		if (key.length < 3 || GENERIC.has(key)) return;
+		families.set(key, [...(families.get(key) ?? []), o]);
+	});
+	for (const [key, orgs] of families) {
+		if (orgs.length < FAMILY_MIN) continue;
+		const days = orgs.map((o) => born[o]).sort((a, b) => a - b);
+		// When the spelling differs (Argosy, ARGOSY), the most common one names the family.
+		const spellings = new Map<string, number>();
+		for (const o of orgs) {
+			const w = orgNames[o].split(/\s+/).find((x) => !/^\d{4}$/.test(x))!.replace(/[^\p{L}\p{N}]+$/u, '');
+			spellings.set(w, (spellings.get(w) ?? 0) + 1);
+		}
+		const common = [...spellings].sort((a, b) => b[1] - a[1])[0][0];
+		const name = sharedStart(orgs.map((o) => orgNames[o])) || common;
+		moments.push({ d: reachDay(days, WAVE_AT), text: `${name}: ${orgs.length.toLocaleString('en-US')} new organizations`, size: orgs.length, key });
+	}
+
+	const byOrg = new Map<number, number[]>();
+	firstOrgOf.forEach((o, p) => byOrg.set(o, [...(byOrg.get(o) ?? []), firstDayOf[p]]));
+	for (const [o, list] of byOrg) {
+		if (list.length < PROGRAM_MIN) continue;
+		const days = list.sort((a, b) => a - b);
+		// A wave, not a trickle: the busiest 60 days hold a fifth of everyone.
+		let best = 0;
+		for (let i = 0, j = 0; i < days.length; i++) {
+			while (days[i] - days[j] > 60) j++;
+			best = Math.max(best, i - j + 1);
+		}
+		if (best < days.length * 0.2) continue;
+		const name = orgNames[o].replace(/^YSWS\s*[-–—:]\s*/i, '').replace(/\s*[-–—]\s*YSWS$/i, '');
+		const key = name.toLowerCase().split(/\s+/)[0].replace(/[^a-z0-9]/g, '');
+		moments.push({ d: reachDay(days, WAVE_AT), text: `${name}: ${days.length.toLocaleString('en-US')} first-time spenders`, size: days.length, key: `p:${key}` });
+	}
+	return moments.sort((a, b) => a.d - b.d).map(({ d, text }) => ({ d, text }));
 }
 
 /** People with this many active days or more get a photo; the rest are dots. */
@@ -97,7 +176,10 @@ async function build(): Promise<string> {
 	const start = [events[0]?.d, transfers[0]?.d].filter(Boolean).sort()[0] ?? new Date().toISOString().slice(0, 10);
 	const dayOf = (d: string) => Math.round((Date.parse(`${d}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000);
 
-	const out: Replay = { start, categories, countries, orgs, people, events: { dd: [], p: [], o: [] }, transfers: { dd: [], a: [], b: [], c: [] } };
+	const out: Replay = { start, categories, countries, orgs, people, events: { dd: [], p: [], o: [] }, transfers: { dd: [], a: [], b: [], c: [] }, moments: [] };
+	const born = Array<number>(orgs.name.length).fill(Number.MAX_SAFE_INTEGER);
+	const firstOrgOf = Array<number>(people.name.length).fill(-1);
+	const firstDayOf = Array<number>(people.name.length).fill(0);
 	let last = 0;
 	for (const e of events) {
 		const o = orgAt.get(e.org_id);
@@ -108,6 +190,11 @@ async function build(): Promise<string> {
 		out.events.p.push(p);
 		out.events.o.push(o);
 		last = d;
+		born[o] = Math.min(born[o], d);
+		if (firstOrgOf[p] < 0) {
+			firstOrgOf[p] = o;
+			firstDayOf[p] = d;
+		}
 	}
 	last = 0;
 	for (const t of transfers) {
@@ -120,7 +207,16 @@ async function build(): Promise<string> {
 		out.transfers.b.push(b);
 		out.transfers.c.push(Math.round(t.cents / 100));
 		last = d;
+		born[a] = Math.min(born[a], d);
+		born[b] = Math.min(born[b], d);
 	}
+	const seen = firstOrgOf.map((o, p) => [o, p]).filter(([o]) => o >= 0);
+	out.moments = findMoments(
+		orgs.name,
+		born,
+		seen.map(([o]) => o),
+		seen.map(([, p]) => firstDayOf[p])
+	);
 	return JSON.stringify(out);
 }
 
