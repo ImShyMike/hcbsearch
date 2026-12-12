@@ -1,0 +1,749 @@
+<script lang="ts">
+	// HCB as a growing tree, in the spirit of Gource: HCB in the middle, a branch per category, a branch per country
+	// under each, and every organization as a dot that appears the first time money moves there. People fly to the
+	// org they spend at, with a beam, and drift away when they go quiet; money moved between orgs flies as a spark.
+	// The busiest people show their photo and name. Drawn on a canvas, one frame at a time.
+	import { onMount, untrack } from 'svelte';
+	import Maximize2 from '@lucide/svelte/icons/maximize-2';
+	import Minimize2 from '@lucide/svelte/icons/minimize-2';
+	import Pause from '@lucide/svelte/icons/pause';
+	import Play from '@lucide/svelte/icons/play';
+	import { count } from '#lib/format.ts';
+	import { img } from '#lib/image.ts';
+	import type { Replay } from '#lib/server/replay.ts';
+
+	let { data }: { data: Replay } = $props();
+
+	// Categories biggest first get the validated dark palette's slots in order; each sits on its own labeled
+	// branch, so color is never the only way to tell them apart.
+	const CATEGORY_ORDER = ['nonprofit', 'robotics_team', 'hack_club_hq', 'hackathon', 'hack_club'];
+	const PALETTE = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23'];
+	const CATEGORY_NAMES: Record<string, string> = {
+		nonprofit: 'Nonprofits',
+		robotics_team: 'Robotics teams',
+		hack_club_hq: 'Hack Club HQ',
+		hackathon: 'Hackathons',
+		hack_club: 'Hack Clubs',
+		climate: 'Climate'
+	};
+	const SPEEDS = [
+		{ label: '1×', days: 7 },
+		{ label: '4×', days: 30 },
+		{ label: '16×', days: 120 }
+	];
+	const IDLE_DAYS = 21; // people fade out after this long without spending
+	const PHOTOS = 60; // the busiest people on screen show their photo
+	const NAMES = 6; // and the busiest few their name
+	const FILE_GAP = 5; // world units between orgs in a branch's cluster
+	const STAGE = '#161519';
+
+	// Unpacking: days from gaps, and the day each org first shows up.
+	const absolute = (dd: number[]) => {
+		let d = 0;
+		return dd.map((g) => (d += g));
+	};
+	// Read once: a replay doesn't change under itself.
+	const ev = untrack(() => ({ d: absolute(data.events.dd), p: data.events.p, o: data.events.o }));
+	const tr = untrack(() => ({ d: absolute(data.transfers.dd), a: data.transfers.a, b: data.transfers.b, c: data.transfers.c }));
+	const lastDay = Math.max(ev.d.at(-1) ?? 0, tr.d.at(-1) ?? 0);
+	const t0 = untrack(() => Date.parse(`${data.start}T00:00:00Z`));
+	const dateOf = (day: number) => new Date(t0 + Math.floor(day) * 86_400_000);
+	const fmtDate = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+	const regions = new Intl.DisplayNames(['en'], { type: 'region' });
+	const countryName = (code: string | null) => {
+		if (!code) return 'No country';
+		try {
+			return regions.of(code) ?? code;
+		} catch {
+			return code;
+		}
+	};
+	const catSlot = (ci: number) => {
+		const slug = data.categories[ci];
+		const i = slug ? CATEGORY_ORDER.indexOf(slug) : -1;
+		return i >= 0 ? i : PALETTE.length - 1;
+	};
+	const catName = (ci: number) => {
+		const slug = data.categories[ci];
+		return slug ? (CATEGORY_NAMES[slug] ?? slug.replace(/_/g, ' ')) : 'Other';
+	};
+
+	// The tree. Branches (dirs) move under a small physics simulation; orgs sit in a sunflower pattern around
+	// their branch's center, so a branch's size follows its org count.
+	interface Dir {
+		parent: Dir | null;
+		x: number;
+		y: number;
+		vx: number;
+		vy: number;
+		files: number[];
+		r: number;
+		label: string;
+		color: string;
+		depth: number;
+	}
+	let root: Dir;
+	let dirs: Dir[] = [];
+	let dirByKey = new Map<string, Dir>();
+	let orgDir: (Dir | null)[] = [];
+	let orgSlot: number[] = [];
+	let orgHeat: Float32Array;
+
+	function resetTree() {
+		root = { parent: null, x: 0, y: 0, vx: 0, vy: 0, files: [], r: 30, label: 'HCB', color: '#ffffff', depth: 0 };
+		dirs = [root];
+		dirByKey = new Map();
+		orgDir = Array(data.orgs.name.length).fill(null);
+		orgSlot = Array(data.orgs.name.length).fill(0);
+		orgHeat = new Float32Array(data.orgs.name.length);
+	}
+
+	function dirFor(o: number): Dir {
+		const ci = data.orgs.category[o];
+		const ki = data.orgs.country[o];
+		const color = PALETTE[catSlot(ci)];
+		let cat = dirByKey.get(`c${ci}`);
+		if (!cat) {
+			const a = spokeAngle(ci);
+			cat = { parent: root, x: Math.cos(a) * 80, y: Math.sin(a) * 80, vx: 0, vy: 0, files: [], r: 20, label: catName(ci), color, depth: 1 };
+			dirs.push(cat);
+			dirByKey.set(`c${ci}`, cat);
+		}
+		let country = dirByKey.get(`c${ci}k${ki}`);
+		if (!country) {
+			const away = Math.atan2(cat.y, cat.x) + (Math.random() - 0.5) * 1.2;
+			country = {
+				parent: cat,
+				x: cat.x + Math.cos(away) * 50,
+				y: cat.y + Math.sin(away) * 50,
+				vx: 0,
+				vy: 0,
+				files: [],
+				r: 8,
+				label: countryName(data.countries[ki]),
+				color,
+				depth: 2
+			};
+			dirs.push(country);
+			dirByKey.set(`c${ci}k${ki}`, country);
+		}
+		return country;
+	}
+
+	function place(o: number) {
+		if (orgDir[o]) return;
+		const dir = dirFor(o);
+		orgSlot[o] = dir.files.length;
+		dir.files.push(o);
+		dir.r = FILE_GAP * Math.sqrt(dir.files.length) + 8;
+		orgDir[o] = dir;
+	}
+
+	const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+	function orgPos(o: number): [number, number] {
+		const dir = orgDir[o]!;
+		const k = orgSlot[o];
+		const r = FILE_GAP * Math.sqrt(k + 0.5);
+		return [dir.x + Math.cos(k * GOLDEN) * r, dir.y + Math.sin(k * GOLDEN) * r];
+	}
+
+	// Categories sit on fixed spokes around HCB, as far out as their countries need; countries fan out past their
+	// category and push each other apart, so clusters never sit on top of each other.
+	const spokes = untrack(() => [...new Set(data.orgs.category)].sort((a, b) => catSlot(a) - catSlot(b)));
+	const spokeAngle = (ci: number) => -Math.PI / 2 + spokes.indexOf(ci) * ((Math.PI * 2) / spokes.length);
+
+	function simulate(steps: number) {
+		const span = new Map<Dir, number>();
+		for (const d of dirs) if (d.depth === 2) span.set(d.parent!, (span.get(d.parent!) ?? 0) + (d.r + 16) ** 2);
+		for (const d of dirs) {
+			if (d.depth !== 1) continue;
+			const a = Math.atan2(d.y, d.x);
+			const far = root.r + 60 + Math.sqrt(span.get(d) ?? 0) * 0.8;
+			d.x += (Math.cos(a) * far - d.x) * 0.1;
+			d.y += (Math.sin(a) * far - d.y) * 0.1;
+		}
+		for (let s = 0; s < steps; s++) {
+			for (const d of dirs) {
+				if (d.depth !== 2) continue;
+				const p = d.parent!;
+				// Pulled to a point just past the category, away from HCB.
+				const out = Math.atan2(p.y, p.x);
+				const tx = p.x + Math.cos(out) * (d.r + 30);
+				const ty = p.y + Math.sin(out) * (d.r + 30);
+				d.vx += (tx - d.x) * 0.02;
+				d.vy += (ty - d.y) * 0.02;
+			}
+			for (let i = 1; i < dirs.length; i++) {
+				const a = dirs[i];
+				for (let j = i + 1; j < dirs.length; j++) {
+					const b = dirs[j];
+					if (a.depth === 1 && b.depth === 1) continue;
+					const dx = a.x - b.x;
+					const dy = a.y - b.y;
+					const d2 = dx * dx + dy * dy || 1;
+					const min = a.r + b.r + 14;
+					if (d2 > min * min * 4) continue;
+					const dist = Math.sqrt(d2);
+					const f = dist < min ? (min - dist) * 0.5 : ((min * min) / d2) * 0.3;
+					// Category spokes don't move from pushing; their countries move twice as much instead.
+					const wa = a.depth === 1 ? 0 : b.depth === 1 ? 2 : 1;
+					const wb = b.depth === 1 ? 0 : a.depth === 1 ? 2 : 1;
+					a.vx += (dx / dist) * f * wa;
+					a.vy += (dy / dist) * f * wa;
+					b.vx -= (dx / dist) * f * wb;
+					b.vy -= (dy / dist) * f * wb;
+				}
+			}
+			for (const d of dirs) {
+				if (d.depth !== 2) continue;
+				d.vx *= 0.75;
+				d.vy *= 0.75;
+				d.x += Math.max(-25, Math.min(25, d.vx));
+				d.y += Math.max(-25, Math.min(25, d.vy));
+			}
+		}
+	}
+
+	// People on screen, by index.
+	interface Person {
+		x: number;
+		y: number;
+		org: number;
+		last: number;
+		score: number;
+		seen: number;
+		angle: number;
+		alpha: number;
+	}
+	let people = new Map<number, Person>();
+	let beams: { p: number; o: number; life: number }[] = [];
+	let sparks: { a: number; b: number; t: number; size: number }[] = [];
+	const photos = new Map<number, HTMLImageElement>();
+	let starring: number[] = [];
+
+	function spend(p: number, o: number, day: number, animate: boolean) {
+		place(o);
+		const [ox, oy] = orgPos(o);
+		let who = people.get(p);
+		if (!who) {
+			const a = Math.random() * Math.PI * 2;
+			who = { x: ox + Math.cos(a) * 80, y: oy + Math.sin(a) * 80, org: o, last: day, score: 0, seen: day, angle: (p * 2.399) % (Math.PI * 2), alpha: 0 };
+			people.set(p, who);
+		}
+		who.score = who.score * Math.exp(-(day - who.seen) / 14) + 1;
+		who.seen = day;
+		who.org = o;
+		who.last = day;
+		if (!animate) {
+			who.x = ox + Math.cos(who.angle) * 12;
+			who.y = oy + Math.sin(who.angle) * 12;
+			who.alpha = 1;
+			return;
+		}
+		orgHeat[o] = 1;
+		beams.push({ p, o, life: 1 });
+	}
+
+	// Playback state.
+	let day = $state(0);
+	let playing = $state(false);
+	let speed = $state(1);
+	let shownOrgs = $state(0);
+	let shownPeople = $state(0);
+	let evAt = 0;
+	let trAt = 0;
+
+	const firstAfter = (list: number[], d: number) => {
+		let lo = 0;
+		let hi = list.length;
+		while (lo < hi) {
+			const m = (lo + hi) >> 1;
+			if (list[m] <= d) lo = m + 1;
+			else hi = m;
+		}
+		return lo;
+	};
+
+	/** Jumps to a day: everything up to it placed, people active in the last few weeks standing at their org. */
+	function seek(to: number) {
+		day = Math.max(0, Math.min(lastDay, to));
+		resetTree();
+		people = new Map();
+		beams = [];
+		sparks = [];
+		evAt = firstAfter(ev.d, day);
+		trAt = firstAfter(tr.d, day);
+		for (let i = 0; i < evAt; i++) place(ev.o[i]);
+		for (let i = 0; i < trAt; i++) {
+			place(tr.a[i]);
+			place(tr.b[i]);
+		}
+		simulate(500);
+		for (let i = firstAfter(ev.d, day - IDLE_DAYS); i < evAt; i++) spend(ev.p[i], ev.o[i], ev.d[i], false);
+		snapCamera = true;
+	}
+
+	function advance(to: number) {
+		while (evAt < ev.d.length && ev.d[evAt] <= to) {
+			spend(ev.p[evAt], ev.o[evAt], ev.d[evAt], true);
+			evAt++;
+		}
+		while (trAt < tr.d.length && tr.d[trAt] <= to) {
+			place(tr.a[trAt]);
+			place(tr.b[trAt]);
+			orgHeat[tr.a[trAt]] = 1;
+			sparks.push({ a: tr.a[trAt], b: tr.b[trAt], t: 0, size: 1.5 + Math.min(3, Math.log10(Math.max(10, tr.c[trAt])) - 1) });
+			trAt++;
+		}
+		if (beams.length > 1500) beams.splice(0, beams.length - 1500);
+		if (sparks.length > 400) sparks.splice(0, sparks.length - 400);
+	}
+
+	// Camera: follows the whole tree, easing so growth feels smooth.
+	let cam = { x: 0, y: 0, scale: 1 };
+	let snapCamera = true;
+	let canvas: HTMLCanvasElement;
+	let stage: HTMLElement;
+	let width = $state(0);
+	let height = $state(0);
+	let big = $state(false);
+
+	function pickStars() {
+		starring = [...people.entries()]
+			.filter(([, w]) => w.alpha > 0.5)
+			.sort((a, b) => b[1].score - a[1].score)
+			.slice(0, PHOTOS)
+			.map(([p]) => p);
+		for (const p of starring) {
+			const src = data.people.photo[p];
+			if (src && !photos.has(p)) {
+				const im = new Image();
+				im.decoding = 'async';
+				im.src = img(src);
+				photos.set(p, im);
+			}
+		}
+	}
+
+	function frame(dt: number) {
+		if (playing) {
+			const next = Math.min(lastDay, day + SPEEDS[speed].days * dt);
+			advance(next);
+			day = next;
+			if (day >= lastDay) playing = false;
+		}
+		simulate(3);
+
+		// Fade and move people, drop the ones gone quiet.
+		const ease = 1 - Math.exp(-dt * 3);
+		for (const [p, w] of people) {
+			const quiet = day - w.last > IDLE_DAYS;
+			w.alpha = Math.max(0, Math.min(1, w.alpha + (quiet ? -dt * 1.5 : dt * 3)));
+			if (quiet && w.alpha === 0) {
+				people.delete(p);
+				continue;
+			}
+			const [ox, oy] = orgPos(w.org);
+			w.x += (ox + Math.cos(w.angle) * 12 - w.x) * ease;
+			w.y += (oy + Math.sin(w.angle) * 12 - w.y) * ease;
+		}
+		const cool = Math.exp(-dt * 2);
+		for (let i = 0; i < orgHeat.length; i++) if (orgHeat[i] > 0.01) orgHeat[i] *= cool;
+		else orgHeat[i] = 0;
+		for (const b of beams) b.life -= dt * 2;
+		beams = beams.filter((b) => b.life > 0);
+		for (const s of sparks) s.t += dt * 1.2;
+		sparks = sparks.filter((s) => s.t < 1);
+
+		// Camera target: everything on screen, with room for labels.
+		let x0 = Infinity;
+		let y0 = Infinity;
+		let x1 = -Infinity;
+		let y1 = -Infinity;
+		for (const d of dirs) {
+			x0 = Math.min(x0, d.x - d.r);
+			y0 = Math.min(y0, d.y - d.r);
+			x1 = Math.max(x1, d.x + d.r);
+			y1 = Math.max(y1, d.y + d.r);
+		}
+		const pad = 60;
+		const scale = Math.min(3, (width - pad * 2) / Math.max(1, x1 - x0), (height - pad * 2) / Math.max(1, y1 - y0));
+		const target = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, scale };
+		const k = snapCamera ? 1 : 1 - Math.exp(-dt * 1.5);
+		cam = { x: cam.x + (target.x - cam.x) * k, y: cam.y + (target.y - cam.y) * k, scale: cam.scale + (target.scale - cam.scale) * k };
+		snapCamera = false;
+
+		draw();
+		shownOrgs = dirs.reduce((n, d) => n + d.files.length, 0);
+		shownPeople = people.size;
+	}
+
+	function draw() {
+		const ctx = canvas.getContext('2d');
+		if (!ctx || !width || !height) return;
+		const dpr = window.devicePixelRatio || 1;
+		if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+			canvas.width = Math.round(width * dpr);
+			canvas.height = Math.round(height * dpr);
+		}
+		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+		ctx.fillStyle = STAGE;
+		ctx.fillRect(0, 0, width, height);
+		const sx = (x: number) => (x - cam.x) * cam.scale + width / 2;
+		const sy = (y: number) => (y - cam.y) * cam.scale + height / 2;
+		const dot = Math.max(1.2, 1.8 * cam.scale);
+
+		// Branches.
+		ctx.lineWidth = 1;
+		ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+		ctx.beginPath();
+		for (const d of dirs) {
+			if (!d.parent) continue;
+			ctx.moveTo(sx(d.parent.x), sy(d.parent.y));
+			ctx.lineTo(sx(d.x), sy(d.y));
+		}
+		ctx.stroke();
+
+		// Orgs, one path per color.
+		const byColor = new Map<string, number[]>();
+		for (const d of dirs) if (d.files.length) byColor.set(d.color, [...(byColor.get(d.color) ?? []), ...d.files]);
+		for (const [color, orgs] of byColor) {
+			ctx.fillStyle = color;
+			ctx.beginPath();
+			for (const o of orgs) {
+				const [x, y] = orgPos(o);
+				ctx.moveTo(sx(x) + dot, sy(y));
+				ctx.arc(sx(x), sy(y), dot, 0, Math.PI * 2);
+			}
+			ctx.fill();
+		}
+
+		// Beams from people to where they spent.
+		ctx.lineWidth = 1;
+		for (const b of beams) {
+			const w = people.get(b.p);
+			if (!w || !orgDir[b.o]) continue;
+			const [ox, oy] = orgPos(b.o);
+			ctx.globalAlpha = Math.max(0, b.life) * 0.55 * w.alpha;
+			ctx.strokeStyle = orgDir[b.o]!.color;
+			ctx.beginPath();
+			ctx.moveTo(sx(w.x), sy(w.y));
+			ctx.lineTo(sx(ox), sy(oy));
+			ctx.stroke();
+		}
+		ctx.globalAlpha = 1;
+
+		// Orgs that just saw money glow.
+		for (let o = 0; o < orgHeat.length; o++) {
+			const h = orgHeat[o];
+			if (h < 0.05 || !orgDir[o]) continue;
+			const [x, y] = orgPos(o);
+			ctx.globalAlpha = h;
+			ctx.fillStyle = '#ffffff';
+			ctx.beginPath();
+			ctx.arc(sx(x), sy(y), dot + 2.5 * h, 0, Math.PI * 2);
+			ctx.fill();
+		}
+		ctx.globalAlpha = 1;
+
+		// Money moved between orgs.
+		ctx.fillStyle = '#D7BAFF';
+		for (const s of sparks) {
+			if (!orgDir[s.a] || !orgDir[s.b]) continue;
+			const [ax, ay] = orgPos(s.a);
+			const [bx, by] = orgPos(s.b);
+			const e = s.t * s.t * (3 - 2 * s.t);
+			ctx.globalAlpha = Math.sin(s.t * Math.PI);
+			ctx.beginPath();
+			ctx.arc(sx(ax + (bx - ax) * e), sy(ay + (by - ay) * e), s.size, 0, Math.PI * 2);
+			ctx.fill();
+		}
+		ctx.globalAlpha = 1;
+
+		// People: dots, then photos for the busiest.
+		const stars = new Set(starring);
+		ctx.fillStyle = '#ece6f5';
+		for (const [p, w] of people) {
+			if (stars.has(p) && photos.get(p)?.complete && photos.get(p)!.naturalWidth) continue;
+			ctx.globalAlpha = w.alpha * 0.85;
+			ctx.beginPath();
+			ctx.arc(sx(w.x), sy(w.y), 2.2, 0, Math.PI * 2);
+			ctx.fill();
+		}
+		ctx.globalAlpha = 1;
+		const size = 18;
+		for (const p of starring) {
+			const w = people.get(p);
+			const im = photos.get(p);
+			if (!w || !im?.complete || !im.naturalWidth) continue;
+			const x = sx(w.x);
+			const y = sy(w.y);
+			ctx.globalAlpha = w.alpha;
+			ctx.save();
+			ctx.beginPath();
+			ctx.arc(x, y, size / 2, 0, Math.PI * 2);
+			ctx.clip();
+			ctx.drawImage(im, x - size / 2, y - size / 2, size, size);
+			ctx.restore();
+			ctx.strokeStyle = '#D7BAFF';
+			ctx.lineWidth = 1.5;
+			ctx.beginPath();
+			ctx.arc(x, y, size / 2, 0, Math.PI * 2);
+			ctx.stroke();
+		}
+		ctx.globalAlpha = 1;
+
+		// Labels: categories always, countries once they're big enough, the busiest people's names.
+		ctx.textBaseline = 'middle';
+		ctx.lineWidth = 3;
+		ctx.strokeStyle = STAGE;
+		const label = (text: string, x: number, y: number, font: string, color: string) => {
+			ctx.font = font;
+			ctx.strokeText(text, x, y);
+			ctx.fillStyle = color;
+			ctx.fillText(text, x, y);
+		};
+		// Each label claims a box; a later one that would overlap is skipped.
+		const taken: [number, number, number, number][] = [];
+		const free = (x: number, y: number, w: number, h: number) => {
+			if (taken.some(([a, b, c, d]) => x < c && x + w > a && y < d && y + h > b)) return false;
+			taken.push([x, y, x + w, y + h]);
+			return true;
+		};
+		ctx.textAlign = 'center';
+		label('HCB', sx(0), sy(0), '700 14px system-ui, sans-serif', '#ffffff');
+		for (const d of dirs) {
+			if (d.depth !== 1) continue;
+			const a = Math.atan2(d.y, d.x);
+			const x = sx(d.x) - Math.cos(a) * 4;
+			const y = sy(d.y) - Math.sin(a) * 14;
+			ctx.font = '600 13px system-ui, sans-serif';
+			const w = ctx.measureText(d.label).width;
+			if (free(x - w / 2, y - 8, w, 16)) label(d.label, x, y, ctx.font, '#ffffff');
+		}
+		for (const d of dirs) {
+			if (d.depth !== 2 || d.label === 'No country' || d.files.length < 25 || d.r * cam.scale < 18) continue;
+			const x = sx(d.x);
+			const y = sy(d.y) + d.r * cam.scale + 8;
+			ctx.font = '11px system-ui, sans-serif';
+			const w = ctx.measureText(d.label).width;
+			if (free(x - w / 2, y - 7, w, 14)) label(d.label, x, y, ctx.font, 'rgba(255,255,255,0.6)');
+		}
+		ctx.textAlign = 'left';
+		let named = 0;
+		for (const p of starring) {
+			if (named >= NAMES) break;
+			const w = people.get(p);
+			if (!w || w.alpha < 0.5) continue;
+			const x = sx(w.x) + 13;
+			const y = sy(w.y);
+			ctx.font = '12px system-ui, sans-serif';
+			const name = data.people.name[p];
+			if (!free(x, y - 8, ctx.measureText(name).width, 16)) continue;
+			ctx.globalAlpha = w.alpha;
+			label(name, x, y, ctx.font, '#ece6f5');
+			named++;
+		}
+		ctx.globalAlpha = 1;
+	}
+
+	onMount(() => {
+		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		seek(still ? lastDay : 0);
+		playing = !still;
+		let raf = 0;
+		let prev = performance.now();
+		let stars = 0;
+		const loop = (now: number) => {
+			const dt = Math.min(0.1, (now - prev) / 1000);
+			prev = now;
+			stars -= dt;
+			if (stars <= 0) {
+				pickStars();
+				stars = 0.5;
+			}
+			frame(dt);
+			raf = requestAnimationFrame(loop);
+		};
+		raf = requestAnimationFrame(loop);
+		const onFull = () => (big = document.fullscreenElement === stage);
+		document.addEventListener('fullscreenchange', onFull);
+		return () => {
+			cancelAnimationFrame(raf);
+			document.removeEventListener('fullscreenchange', onFull);
+		};
+	});
+
+	function toggle() {
+		if (!playing && day >= lastDay) seek(0);
+		playing = !playing;
+	}
+	function scrub(e: Event) {
+		seek(Number((e.currentTarget as HTMLInputElement).value));
+		pickStars();
+	}
+	function fullscreen() {
+		if (document.fullscreenElement) void document.exitFullscreen();
+		else void stage.requestFullscreen?.();
+	}
+</script>
+
+<div class="stage" class:big bind:this={stage}>
+	<div class="screen" bind:clientWidth={width} bind:clientHeight={height}>
+		<div role="img" aria-label="HCB growing over time: organizations appear on branches by category and country, and people fly to the ones they spend money at.">
+			<canvas bind:this={canvas} style:width="{width}px" style:height="{height}px"></canvas>
+		</div>
+		<div class="hud" aria-live="off">
+			<strong>{fmtDate.format(dateOf(day))}</strong>
+			<span>{count(shownOrgs)} organizations · {count(shownPeople)} people spending</span>
+		</div>
+	</div>
+	<div class="controls">
+		<button type="button" class="tool" onclick={toggle} aria-label={playing ? 'Pause' : 'Play'}>
+			{#if playing}<Pause size={15} aria-hidden="true" />{:else}<Play size={15} aria-hidden="true" />{/if}
+		</button>
+		<input type="range" min="0" max={lastDay} step="1" value={Math.floor(day)} oninput={scrub} aria-label="Day" />
+		<div class="modes" role="group" aria-label="Speed">
+			{#each SPEEDS as s, i (s.label)}
+				<button type="button" aria-pressed={speed === i} onclick={() => (speed = i)}>{s.label}</button>
+			{/each}
+		</div>
+		<button type="button" class="tool" onclick={fullscreen}>
+			{#if big}<Minimize2 size={15} aria-hidden="true" /> Exit full screen{:else}<Maximize2 size={15} aria-hidden="true" /> Full screen{/if}
+		</button>
+	</div>
+	<ul class="legend">
+		{#each spokes as ci (ci)}
+			<li><i style:background={PALETTE[catSlot(ci)]}></i>{catName(ci)}</li>
+		{/each}
+		<li><i class="person"></i>A person spending</li>
+		<li><i class="spark"></i>Money moved between orgs</li>
+	</ul>
+</div>
+
+<style>
+	.stage {
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+	}
+	.screen {
+		position: relative;
+		height: min(70vh, 720px);
+		min-height: 360px;
+		border-radius: 8px;
+		overflow: hidden;
+		background: #161519;
+	}
+	.stage.big {
+		background: var(--bg);
+		padding: 1rem;
+	}
+	.stage.big .screen {
+		flex: 1;
+		height: auto;
+	}
+	canvas {
+		display: block;
+	}
+	.hud {
+		position: absolute;
+		top: 0.8rem;
+		left: 1rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		color: #ece6f5;
+		font-variant-numeric: tabular-nums;
+		pointer-events: none;
+		text-shadow: 0 1px 3px #161519;
+	}
+	.hud strong {
+		font-size: 1.25rem;
+	}
+	.hud span {
+		font-size: var(--fs-sm);
+		color: rgb(236 230 245 / 0.75);
+	}
+	.controls {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+	}
+	.controls input {
+		flex: 1;
+		min-width: 0;
+		accent-color: var(--accent-ink);
+	}
+	.tool {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		font: inherit;
+		font-size: 0.85rem;
+		padding: 0.3rem 0.7rem;
+		border: 1px solid var(--border-strong);
+		border-radius: 6px;
+		background: var(--surface);
+		color: var(--text);
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	.modes {
+		display: flex;
+		gap: 0.8rem;
+	}
+	.modes button {
+		font: inherit;
+		font-size: var(--fs-sm);
+		padding: 0.15rem 0;
+		border: 0;
+		border-bottom: 2px solid transparent;
+		background: none;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.modes button[aria-pressed='true'] {
+		color: var(--text);
+		font-weight: 600;
+		border-bottom-color: var(--accent-ink);
+	}
+	.legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem 1.1rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		color: var(--muted);
+		font-size: var(--fs-sm);
+	}
+	.legend li {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.legend i {
+		width: 0.6rem;
+		height: 0.6rem;
+		border-radius: 50%;
+		forced-color-adjust: none;
+	}
+	.legend i.person {
+		background: #ece6f5;
+		outline: 1px solid var(--border-strong);
+	}
+	.legend i.spark {
+		background: #d7baff;
+		outline: 1px solid var(--border-strong);
+	}
+	@media (max-width: 600px) {
+		.controls {
+			flex-wrap: wrap;
+		}
+		.controls input {
+			flex-basis: 100%;
+			order: 5;
+		}
+	}
+</style>

@@ -97,7 +97,7 @@ console.log(`serving ${relative(root, dir)} on http://${process.env.HOST}:${proc
 // Pages whose numbers take seconds to work out. They're kept for a few minutes once worked out, so loading
 // each one now means the first visitors don't wait. /healthz answers 503 until this is done, so a host that
 // waits for a healthy check only sends visitors here once it's warm. Gives up after WARM_LIMIT.
-const WARM = ['/?mode=transactions', '/stats', '/status', '/merchants', '/rankings', '/transfers', '/charts/people', '/charts/grants'];
+const WARM = ['/?mode=transactions', '/stats', '/status', '/merchants', '/rankings', '/transfers', '/charts/people', '/charts/grants', '/api/replay'];
 const WARM_LIMIT = 30_000;
 async function warm() {
 	const started = Date.now();
