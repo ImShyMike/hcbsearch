@@ -252,11 +252,21 @@
 	let shownPeople = $state(0);
 	let evAt = 0;
 	let trAt = 0;
-	// Big moments: a caption shows under the date for a few seconds as the replay passes each one.
+	// Orgs appear the first day money moves there, in that order.
+	const born = untrack(() => data.orgs.born ?? []);
+	const bornOrder = born.map((_, o) => o).sort((a, b) => born[a] - born[b]);
+	const bornDays = bornOrder.map((o) => born[o]);
+	let bornAt = 0;
+	// Big moments: a name shows beside the orgs it's about for a few seconds, and HCB-wide news in the corner.
 	const moments = untrack(() => data.moments ?? []);
-	const CAPTION_SECONDS = 6;
+	const news = untrack(() => data.news ?? []);
+	const momentDays = moments.map((m) => m.d);
+	const newsDays = news.map((n) => n.d);
+	const SHOW_SECONDS = 7;
 	let momentAt = 0;
-	let captions = $state<{ text: string; key: number; age: number }[]>([]);
+	let newsAt = 0;
+	let showing: { m: number; age: number }[] = [];
+	let headlines = $state<{ text: string; key: number; age: number }[]>([]);
 
 	const firstAfter = (list: number[], d: number) => {
 		let lo = 0;
@@ -278,11 +288,12 @@
 		sparks = [];
 		evAt = firstAfter(ev.d, day);
 		trAt = firstAfter(tr.d, day);
-		momentAt = firstAfter(
-			moments.map((m) => m.d),
-			day
-		);
-		captions = [];
+		momentAt = firstAfter(momentDays, day);
+		newsAt = firstAfter(newsDays, day);
+		showing = [];
+		headlines = [];
+		bornAt = firstAfter(bornDays, day);
+		for (let i = 0; i < bornAt; i++) place(bornOrder[i]);
 		for (let i = 0; i < evAt; i++) place(ev.o[i]);
 		for (let i = 0; i < trAt; i++) {
 			place(tr.a[i]);
@@ -307,9 +318,19 @@
 		}
 		if (beams.length > 1500) beams.splice(0, beams.length - 1500);
 		if (sparks.length > 400) sparks.splice(0, sparks.length - 400);
+		while (bornAt < bornOrder.length && bornDays[bornAt] <= to) {
+			place(bornOrder[bornAt]);
+			orgHeat[bornOrder[bornAt]] = 0.7;
+			bornAt++;
+		}
 		while (momentAt < moments.length && moments[momentAt].d <= to) {
-			captions = [{ text: moments[momentAt].text, key: momentAt, age: 0 }, ...captions].slice(0, 3);
+			showing = [...showing, { m: momentAt, age: 0 }];
+			for (const o of moments[momentAt].orgs) if (orgDir[o]) orgHeat[o] = 1;
 			momentAt++;
+		}
+		while (newsAt < news.length && news[newsAt].d <= to) {
+			headlines = [{ text: news[newsAt].text, key: newsAt, age: 0 }, ...headlines].slice(0, 3);
+			newsAt++;
 		}
 	}
 
@@ -347,9 +368,13 @@
 			if (day >= lastDay) playing = false;
 		}
 		simulate(3);
-		if (captions.length) {
-			for (const c of captions) c.age += dt;
-			if (captions.some((c) => c.age > CAPTION_SECONDS)) captions = captions.filter((c) => c.age <= CAPTION_SECONDS);
+		if (showing.length) {
+			for (const sh of showing) sh.age += dt;
+			showing = showing.filter((sh) => sh.age <= SHOW_SECONDS);
+		}
+		if (headlines.length) {
+			for (const h of headlines) h.age += dt;
+			if (headlines.some((h) => h.age > SHOW_SECONDS + 2)) headlines = headlines.filter((h) => h.age <= SHOW_SECONDS + 2);
 		}
 
 		// Fade and move people, drop the ones gone quiet.
@@ -528,7 +553,30 @@
 			taken.push([x, y, x + w, y + h]);
 			return true;
 		};
+		// Moments first, beside the middle of the orgs they're about, so nothing else takes their spot.
 		ctx.textAlign = 'center';
+		for (const sh of showing) {
+			const placed = moments[sh.m].orgs.filter((o) => orgDir[o]);
+			if (!placed.length) continue;
+			let mx = 0;
+			let my = 0;
+			let top = Infinity;
+			for (const o of placed) {
+				const [x, y] = orgPos(o);
+				mx += x;
+				my += y;
+				top = Math.min(top, y);
+			}
+			const x = sx(mx / placed.length);
+			const y = Math.min(sy(my / placed.length), sy(top)) - 14;
+			ctx.font = '700 15px system-ui, sans-serif';
+			const w = ctx.measureText(moments[sh.m].text).width;
+			// Always shown, even over another label: it's what's happening right now.
+			taken.push([x - w / 2, y - 9, x + w / 2, y + 9]);
+			ctx.globalAlpha = Math.min(1, sh.age * 3, (SHOW_SECONDS - sh.age) / 1.5);
+			label(moments[sh.m].text, x, y, ctx.font, '#D7BAFF');
+		}
+		ctx.globalAlpha = 1;
 		label('HCB', sx(0), sy(0), '700 14px system-ui, sans-serif', '#ffffff');
 		for (const d of dirs) {
 			if (d.depth !== 1) continue;
@@ -620,12 +668,12 @@
 		<div class="hud" aria-live="off">
 			<strong>{fmtDate.format(dateOf(day))}</strong>
 			<span>{count(shownOrgs)} organizations · {count(shownPeople)} people spending</span>
-			<ol class="captions">
-				{#each captions as c (c.key)}
-					<li style:opacity={Math.min(1, (CAPTION_SECONDS - c.age) / 1.5)}>{c.text}</li>
-				{/each}
-			</ol>
 		</div>
+		<ol class="news" aria-live="polite">
+			{#each headlines as h (h.key)}
+				<li style:opacity={Math.min(1, (SHOW_SECONDS + 2 - h.age) / 1.5)}>{h.text}</li>
+			{/each}
+		</ol>
 	</div>
 	<div class="controls">
 		<button type="button" class="tool" onclick={toggle} aria-label={playing ? 'Pause' : 'Play'}>
@@ -633,10 +681,11 @@
 		</button>
 		<div class="track">
 			<input type="range" min="0" max={lastDay} step="1" value={Math.floor(day)} oninput={scrub} aria-label="Day" />
-			{#each moments as m, i (i)}
+			{#each [...news.map((n) => ({ ...n, all: true })), ...moments.map((m) => ({ ...m, all: false }))] as m, i (i)}
 				<button
 					type="button"
 					class="mark"
+					class:all={m.all}
 					style:left="calc(8px + (100% - 16px) * {m.d / Math.max(1, lastDay)})"
 					title={`${m.text} (${fmtDate.format(dateOf(m.d))})`}
 					aria-label={`Jump to ${m.text}`}
@@ -744,20 +793,27 @@
 	.mark:focus-visible::before {
 		background: var(--accent-ink);
 	}
-	.captions {
+	/* HCB-wide news: top right, newest first. */
+	.news {
+		position: absolute;
+		top: 0.8rem;
+		right: 1rem;
 		display: flex;
 		flex-direction: column;
-		gap: 0.2rem;
-		margin: 0.5rem 0 0;
+		align-items: flex-end;
+		gap: 0.25rem;
+		margin: 0;
 		padding: 0;
 		list-style: none;
+		pointer-events: none;
 	}
-	.captions li {
-		font-size: var(--fs-sm);
-		font-weight: 600;
-		color: #d7baff;
+	.news li {
+		font-size: 1rem;
+		font-weight: 700;
+		color: #ffffff;
+		text-shadow: 0 1px 3px #161519;
 	}
-	.captions li:first-child {
+	.news li:first-child {
 		animation: rise 0.4s ease-out;
 	}
 	@keyframes rise {
@@ -766,8 +822,13 @@
 			transform: translateY(-4px);
 		}
 	}
+	/* News ticks stand a little taller than org moments. */
+	.mark.all {
+		top: -0.85rem;
+		height: 0.9rem;
+	}
 	@media (prefers-reduced-motion: reduce) {
-		.captions li:first-child {
+		.news li:first-child {
 			animation: none;
 		}
 	}

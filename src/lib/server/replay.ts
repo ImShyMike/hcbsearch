@@ -11,17 +11,33 @@ export interface Replay {
 	/** Category and country names that orgs point into. */
 	categories: (string | null)[];
 	countries: (string | null)[];
-	/** Org i's name, page slug and its indexes into the lists above. */
-	orgs: { name: string[]; slug: string[]; category: number[]; country: number[] };
+	/** Org i's name, page slug, its indexes into the lists above, and the day money first moved there. */
+	orgs: { name: string[]; slug: string[]; category: number[]; country: number[]; born: number[] };
 	/** Person i's name, and their photo when they're busy enough to show one. */
 	people: { name: string[]; photo: (string | null)[] };
 	/** Person p spent money at org o, `dd` days after the row before (the first counts from `start`). */
 	events: { dd: number[]; p: number[]; o: number[] };
 	/** Org a moved c dollars to org b, `dd` days after the row before (the first counts from `start`). */
 	transfers: { dd: number[]; a: number[]; b: number[]; c: number[] };
-	/** Big moments found in the data, as captions: day (from `start`) and text. */
-	moments: { d: number; text: string }[];
+	/** Big moments found in the data: a name shown beside the orgs it's about, from day `d` (from `start`). */
+	moments: { d: number; text: string; orgs: number[] }[];
+	/** Moments for all of HCB, from its own announcements. */
+	news: { d: number; text: string }[];
 }
+
+/** HCB's own milestones, from its announcements. Shown on their day, apart from any org. */
+const HISTORY = [
+	// Slack #announcements, 2018-06-28: Hack Club Bank posted to Hacker News and Product Hunt.
+	{ date: '2018-06-28', text: 'Hack Club Bank launches' },
+	// Slack and Hack Club on Twitter, 2020-05-18: "New on Hack Club Bank: Transparency Mode".
+	{ date: '2020-05-18', text: 'Transparency Mode' },
+	// changelog.hcb.hackclub.com/hack-club-bank-is-now-hcb-273207, posted 2023-08-31.
+	{ date: '2023-08-31', text: 'Hack Club Bank becomes HCB' },
+	// changelog.hcb.hackclub.com/reimbursements-289630: "Starting today".
+	{ date: '2024-04-02', text: 'Reimbursements' },
+	// hackclub.com/fiscal-sponsorship/open-source, 2025-03-29.
+	{ date: '2025-03-29', text: 'HCB goes open source' }
+];
 
 /** A family of orgs needs this many members, a program this many first-time spenders, to get a caption. */
 const FAMILY_MIN = 25;
@@ -57,7 +73,7 @@ const reachDay = (days: number[], share: number) => days[Math.max(0, Math.ceil(d
  * burst is a program that brought them in (High Seas, Blueprint). Steady trickles over years don't count.
  */
 function findMoments(orgNames: string[], born: number[], firstOrgOf: number[], firstDayOf: number[]): Replay['moments'] {
-	const moments: { d: number; text: string; size: number; key: string }[] = [];
+	const moments: Replay['moments'] = [];
 
 	const families = new Map<string, number[]>();
 	orgNames.forEach((name, o) => {
@@ -78,7 +94,7 @@ function findMoments(orgNames: string[], born: number[], firstOrgOf: number[], f
 		}
 		const common = [...spellings].sort((a, b) => b[1] - a[1])[0][0];
 		const name = sharedStart(orgs.map((o) => orgNames[o])) || common;
-		moments.push({ d: reachDay(days, WAVE_AT), text: `${name}: ${orgs.length.toLocaleString('en-US')} new organizations`, size: orgs.length, key });
+		moments.push({ d: reachDay(days, WAVE_AT), text: name, orgs });
 	}
 
 	const byOrg = new Map<number, number[]>();
@@ -94,17 +110,16 @@ function findMoments(orgNames: string[], born: number[], firstOrgOf: number[], f
 		}
 		if (best < days.length * 0.2) continue;
 		const name = orgNames[o].replace(/^YSWS\s*[-–—:]\s*/i, '').replace(/\s*[-–—]\s*YSWS$/i, '');
-		const key = name.toLowerCase().split(/\s+/)[0].replace(/[^a-z0-9]/g, '');
-		moments.push({ d: reachDay(days, WAVE_AT), text: `${name}: ${days.length.toLocaleString('en-US')} first-time spenders`, size: days.length, key: `p:${key}` });
+		moments.push({ d: reachDay(days, WAVE_AT), text: name, orgs: [o] });
 	}
-	return moments.sort((a, b) => a.d - b.d).map(({ d, text }) => ({ d, text }));
+	return moments.sort((a, b) => a.d - b.d);
 }
 
 /** People with this many active days or more get a photo; the rest are dots. */
 const PHOTO_DAYS = 8;
 
 async function build(): Promise<string> {
-	const [events, transfers] = await Promise.all([
+	const [events, transfers, firsts] = await Promise.all([
 		// Card grant spending only lives in HCB's activity feed, so those rows count too.
 		sql<{ d: string; user_id: string; org_id: string }[]>`
 			select distinct to_char(t.date, 'YYYY-MM-DD') as d, t.user_id, t.org_id from transactions t
@@ -118,6 +133,12 @@ async function build(): Promise<string> {
 			where t.counterparty_org_id is not null and t.counterparty_org_id <> t.org_id and t.amount_cents < 0
 				and t.date is not null and t.source = 'ledger' and ${COUNTED}
 			order by 1
+		`,
+		// Most early transactions aren't tied to a person, so an org shows up the first day any money moves there.
+		sql<{ org_id: string; d: string }[]>`
+			select t.org_id, to_char(min(t.date), 'YYYY-MM-DD') as d from transactions t
+			where t.date is not null and t.source = 'ledger' and ${COUNTED}
+			group by 1
 		`
 	]);
 
@@ -133,6 +154,7 @@ async function build(): Promise<string> {
 		bump(orgUses, t.org_id);
 		bump(orgUses, t.to_id);
 	}
+	for (const f of firsts) if (!orgUses.has(f.org_id)) orgUses.set(f.org_id, 0);
 	const orgIds = [...orgUses].sort((a, b) => b[1] - a[1]).map(([id]) => id);
 	const userIds = [...userDays].sort((a, b) => b[1] - a[1]).map(([id]) => id);
 
@@ -153,7 +175,7 @@ async function build(): Promise<string> {
 	};
 
 	const orgAt = new Map<string, number>();
-	const orgs: Replay['orgs'] = { name: [], slug: [], category: [], country: [] };
+	const orgs: Replay['orgs'] = { name: [], slug: [], category: [], country: [], born: [] };
 	for (const id of orgIds) {
 		const o = orgById.get(id);
 		if (!o) continue;
@@ -173,11 +195,25 @@ async function build(): Promise<string> {
 		people.photo.push((userDays.get(id) ?? 0) >= PHOTO_DAYS ? u.photo : null);
 	}
 
-	const start = [events[0]?.d, transfers[0]?.d].filter(Boolean).sort()[0] ?? new Date().toISOString().slice(0, 10);
+	const start = [events[0]?.d, transfers[0]?.d, ...firsts.map((f) => f.d)].filter(Boolean).sort()[0] ?? new Date().toISOString().slice(0, 10);
 	const dayOf = (d: string) => Math.round((Date.parse(`${d}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000);
 
-	const out: Replay = { start, categories, countries, orgs, people, events: { dd: [], p: [], o: [] }, transfers: { dd: [], a: [], b: [], c: [] }, moments: [] };
+	const out: Replay = {
+		start,
+		categories,
+		countries,
+		orgs,
+		people,
+		events: { dd: [], p: [], o: [] },
+		transfers: { dd: [], a: [], b: [], c: [] },
+		moments: [],
+		news: HISTORY.map((h) => ({ d: dayOf(h.date), text: h.text }))
+	};
 	const born = Array<number>(orgs.name.length).fill(Number.MAX_SAFE_INTEGER);
+	for (const f of firsts) {
+		const o = orgAt.get(f.org_id);
+		if (o !== undefined) born[o] = dayOf(f.d);
+	}
 	const firstOrgOf = Array<number>(people.name.length).fill(-1);
 	const firstDayOf = Array<number>(people.name.length).fill(0);
 	let last = 0;
@@ -210,6 +246,7 @@ async function build(): Promise<string> {
 		born[a] = Math.min(born[a], d);
 		born[b] = Math.min(born[b], d);
 	}
+	orgs.born.push(...born);
 	const seen = firstOrgOf.map((o, p) => [o, p]).filter(([o]) => o >= 0);
 	out.moments = findMoments(
 		orgs.name,
