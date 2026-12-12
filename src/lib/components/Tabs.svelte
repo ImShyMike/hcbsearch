@@ -43,7 +43,9 @@
 	.tabs {
 		display: flex;
 		gap: 1.5rem;
-		border-bottom: 1px solid var(--border);
+		/* The line under the row is drawn inside it, so the current tab's underline sits on top of it: the row
+		   scrolls sideways and clips anything outside its box, and Firefox clipped an underline that hung over. */
+		box-shadow: inset 0 -1px 0 var(--border);
 		margin-bottom: 1.25rem;
 		overflow-x: auto;
 		overflow-y: hidden;
@@ -66,7 +68,6 @@
 		display: inline-flex;
 		align-items: center;
 		padding: 0.55rem 0 0.5rem;
-		margin-bottom: -1px;
 		border-bottom: 2px solid transparent;
 		color: var(--muted);
 		font-size: var(--fs-sm);
