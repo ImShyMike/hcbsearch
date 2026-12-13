@@ -10,6 +10,23 @@
 
 Advanced search for everything from organizations and transactions to users, cards and card grants. All the data comes from [HCB](https://hcb.hackclub.com) and it's [public API](https://hcb.hackclub.com/docs/api/v3).
 
+<table>
+  <tr>
+    <td width="50%" align="center"><img width="100%" alt="The home page with recent activity" src="./docs/screenshots/home.webp" /><br /><b>Home</b></td>
+    <td width="50%" align="center"><img width="100%" alt="Search results for pizza" src="./docs/screenshots/search.webp" /><br /><b>Search</b></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img width="100%" alt="Hack Club HQ's org page" src="./docs/screenshots/org.webp" /><br /><b>Organizations</b></td>
+    <td width="50%" align="center"><img width="100%" alt="Where Hack Club HQ's money comes from and goes, in detail" src="./docs/screenshots/flow.webp" /><br /><b>Money flow</b></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img width="100%" alt="Transactions and money per day on the stats page" src="./docs/screenshots/stats.webp" /><br /><b>Stats</b></td>
+    <td width="50%" align="center"><img width="100%" alt="Transfers between orgs" src="./docs/screenshots/transfers.webp" /><br /><b>Transfers</b></td>
+  </tr>
+</table>
+
+![The HCB replay feature](./docs/gifs/hcb-replay.gif)
+
 ## Agentic?
 
 Just add the MCP to your AI tool of choice:
@@ -162,6 +179,7 @@ bun run check
 ## Thanks
 
 - The [HCB API](https://hcb.hackclub.com/docs/api/v3) for being the primary data source
+- Hack Club's [yellow_pages](https://github.com/hackclub/yellow_pages) for all the merchant icons
 - [HCBScan](https://github.com/3kh0/hcbscan) by [Echo](https://github.com/3kh0) for the project inspiration
 - [Luke](https://github.com/Luke-Oldenburg) for merging my [HCB bugfix PR](https://github.com/hackclub/hcb/pull/16331) in 3 minutes
 
