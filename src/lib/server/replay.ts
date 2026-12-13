@@ -336,12 +336,13 @@ async function build(): Promise<string> {
 	// Grant programs get a branch each instead of piling into one giant "no country" cluster: orgs under the same
 	// non-HQ parent (FTCSIM Grants 2026), then orgs first funded by the same grant round (Winter Hardware Wonderland).
 	const grouped = new Set<number>();
-	const nonprofit = categories.indexOf('nonprofit');
+	const grantees = new Set([categories.indexOf('nonprofit'), categories.indexOf('robotics_team')]);
 	const branch = (members: number[], name: string) => {
 		const k = indexIn(countries, `@${name}`);
 		for (const o of members) {
-			// Only grant holders: robotics teams and hackathons who got a grant keep their own branch.
-			if (grouped.has(o) || orgs.category[o] !== nonprofit) continue;
+			// Grant holders and robotics teams (a team from a grant round still sits under Robotics teams, in
+			// that round's branch); hackathons and the rest keep their own branch.
+			if (grouped.has(o) || !grantees.has(orgs.category[o])) continue;
 			orgs.country[o] = k;
 			grouped.add(o);
 		}

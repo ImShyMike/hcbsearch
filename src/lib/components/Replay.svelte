@@ -58,7 +58,7 @@
 	const fmtDate = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 	const regions = new Intl.DisplayNames(['en'], { type: 'region' });
 	const countryName = (code: string | null) => {
-		if (!code) return 'No country';
+		if (!code) return 'Other';
 		if (code.startsWith('@')) return code.slice(1); // a satellite event's program
 		try {
 			return regions.of(code) ?? code;
@@ -807,16 +807,23 @@
 			const w = ctx.measureText(d.label).width;
 			if (free(x - w / 2, y - 8, w, 16)) label(d.label, x, y, ctx.font, '#ffffff');
 		}
-		for (const d of dirs) {
+		// Bigger clusters pick their spot first. A big cluster's name sits in its middle, where it can't be
+		// mistaken for a neighbor's; a small one's goes under it, or above it, and is skipped when both are taken.
+		for (const d of [...dirs].sort((a, b) => b.files.length - a.files.length)) {
 			const program = data.countries[data.orgs.country[d.files[0]]]?.startsWith('@');
-			if (d.depth !== 2 || d.label === 'No country' || d.files.length < (program ? 8 : 25) || d.r * cam.scale < (program ? 10 : 18)) continue;
+			// "Other" only says something next to named siblings.
+			if (d.label === 'Other' && !dirs.some((e) => e.parent === d.parent && e !== d && e.files.length)) continue;
+			if (d.depth !== 2 || d.files.length < (program ? 8 : 25) || d.r * cam.scale < (program ? 10 : 18)) continue;
 			const x = sx(d.x);
-			// Under its cluster, or above it when that would fall off the bottom of the stage.
-			let y = sy(d.y) + d.r * cam.scale + 8;
-			if (y > height - 8) y = sy(d.y) - d.r * cam.scale - 8;
+			const r = d.r * cam.scale;
 			ctx.font = '11px system-ui, sans-serif';
-			const w = ctx.measureText(d.label).width;
-			if (free(x - w / 2, y - 7, w, 14)) label(d.label, x, y, ctx.font, 'rgba(255,255,255,0.6)');
+			const big = r >= 30;
+			if (big) ctx.font = '600 12px system-ui, sans-serif';
+			const wide = ctx.measureText(d.label).width;
+			const spot = (big ? [0, 16, -16] : [r + 8, -r - 8])
+				.map((dy) => sy(d.y) + dy)
+				.find((y) => y > 12 && y < height - 8 && free(x - wide / 2, y - 7, wide, 14));
+			if (spot !== undefined) label(d.label, x, spot, ctx.font, big ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.6)');
 		}
 		ctx.textAlign = 'left';
 		let named = 0;
