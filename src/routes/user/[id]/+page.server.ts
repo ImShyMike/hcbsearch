@@ -6,7 +6,7 @@ import { findUser, userOrgs, userTotals } from '#lib/server/users.ts';
 import { daily, flows, merchantSpend, yearParam } from '#lib/server/viz.ts';
 import type { PageServerLoad } from './$types';
 
-const USER_TABS = ['transactions', 'charts', 'cards', 'grants', 'activity'] as const;
+const USER_TABS = ['transactions', 'charts', 'cards', 'grants', 'orgs', 'activity'] as const;
 
 export const load: PageServerLoad = async ({ params, url }) => {
 	const user = await findUser(params.id);

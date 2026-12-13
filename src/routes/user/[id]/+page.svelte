@@ -12,6 +12,7 @@
 	import GrantTable from '#lib/components/GrantTable.svelte';
 	import ActivityList from '#lib/components/ActivityList.svelte';
 	import Pager from '#lib/components/Pager.svelte';
+	import Avatar from '#lib/components/Avatar.svelte';
 	import { count, money } from '#lib/format.ts';
 	let { data } = $props();
 	const user = $derived(data.user);
@@ -28,6 +29,7 @@
 			{ key: 'charts', label: 'Charts', count: null, show: data.stats.txns > 0 },
 			{ key: 'cards', label: 'Cards', count: data.cards.total, show: data.cards.total > 0 },
 			{ key: 'grants', label: 'Card grants', count: data.grants.total, show: data.grants.total > 0 },
+			{ key: 'orgs', label: 'Organizations', count: data.orgs.length, show: data.orgs.length > 0 },
 			{ key: 'activity', label: 'Activity', count: data.activity.total, show: data.activity.total > 0 }
 		]
 			.filter((t) => t.show || t.key === data.tab)
@@ -50,14 +52,7 @@
 	round
 	badge={user.admin ? 'HCB admin' : user.auditor ? 'HCB auditor' : null}
 	{figures}
->
-	{#snippet facts()}
-		{#if data.orgs.length}
-			Member of
-			{#each data.orgs as o, i (o.slug)}<a href="/org/{o.slug}">{o.name}</a>{i < data.orgs.length - 1 ? ', ' : ''}{/each}
-		{/if}
-	{/snippet}
-</PageHeader>
+/>
 
 <Tabs {tabs} label="{name} sections" />
 
@@ -90,7 +85,40 @@
 {:else if data.tab === 'grants'}
 	<GrantTable rows={data.grants.rows} showOrg />
 	{@render pager(data.grants)}
+{:else if data.tab === 'orgs'}
+	<ul class="orgs">
+		{#each data.orgs as o (o.slug)}
+			<li>
+				<a href="/org/{o.slug}"><Avatar src={o.logo} name={o.name} kind="org" size={24} />{o.name}</a>
+				{#if o.created}<span class="badge">Created</span>{/if}
+			</li>
+		{/each}
+	</ul>
 {:else if data.tab === 'activity'}
 	<ActivityList rows={data.activity.rows} show={['org', 'txn']} />
 	{@render pager(data.activity)}
 {/if}
+
+<style>
+	.orgs {
+		columns: 16rem;
+		column-gap: 2rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.orgs li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		padding: 0.3rem 0;
+		break-inside: avoid;
+		border-bottom: 1px solid var(--border);
+	}
+	.orgs a {
+		display: flex;
+		align-items: center;
+		min-width: 0;
+	}
+</style>

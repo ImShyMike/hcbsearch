@@ -65,6 +65,7 @@ export async function orgMembers(orgId: string) {
  * Who made the org. HCB's "organization created" activity has no user, but making an org sends its
  * first team invites in the same moment, and an invite names who sent it. Invites sent later say
  * nothing about who made it, so only one within a few seconds of the org's creation time counts.
+ * userOrgs picks creators the same way.
  */
 export async function orgCreator(orgId: string) {
 	const [creator] = await sql<{ id: string; full_name: string | null }[]>`

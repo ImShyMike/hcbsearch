@@ -186,7 +186,7 @@ export function registerThings(k: Kit) {
 	k.tool(
 		'get_user',
 		'Get a person',
-		'One person on public HCB organizations, by usr_ ID (find it with search_users): their organizations, how much they spent, their cards and card grants, and their newest transactions and activity.',
+		'One person on public HCB organizations, by usr_ ID (find it with search_users): their organizations and the ones they created, how much they spent, their cards and card grants, and their newest transactions and activity.',
 		z.object({ id: z.string().trim().regex(/^usr_[A-Za-z0-9]+$/, 'A usr_ ID; find one with search_users') }),
 		async ({ id }) => {
 			const user = await findUser(id);
@@ -203,7 +203,8 @@ export function registerThings(k: Kit) {
 				id: user.id,
 				name: user.full_name,
 				hcb_staff: user.admin || user.auditor,
-				orgs: orgs.map((o) => orgRef(k, o)),
+				orgs: orgs.filter((o) => o.member).map((o) => orgRef(k, o)),
+				created_orgs: orgs.filter((o) => o.created).map((o) => orgRef(k, o)),
 				transactions: totals.txns,
 				spent_usd: usd(totals.spent),
 				cards_total: cards.length,
