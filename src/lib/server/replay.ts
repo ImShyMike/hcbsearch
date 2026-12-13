@@ -232,7 +232,7 @@ async function build(): Promise<string> {
 	const orgIds = [...orgUses].sort((a, b) => b[1] - a[1]).map(([id]) => id);
 	const userIds = [...userDays].sort((a, b) => b[1] - a[1]).map(([id]) => id);
 
-	const [orgRows, userRows, programRows, rootRows] = await Promise.all([
+	const [orgRows, userRows, programRows, rootRows, yswsRows] = await Promise.all([
 		// Orgs that sit under a Hack Club HQ org on HCB (Haven, Daydream, Campfire...) are its satellite events,
 		// whatever category they picked, so they get a branch of their own.
 		sql<{ id: string; name: string; slug: string; category: string | null; country_code: string | null }[]>`
@@ -269,6 +269,15 @@ async function build(): Promise<string> {
 			select distinct on (u.org) u.org as id, u.pid as root, r.category as root_category
 			from up u join orgs r on r.id = u.pid
 			order by u.org, u.lvl desc
+		`,
+		// HQ's YSWS budgets: the org named YSWS and everything under it, however deep.
+		sql<{ id: string }[]>`
+			with recursive down as (
+				select id from orgs where name = 'YSWS' and category = 'hack_club_hq'
+				union
+				select x.id from org_parents x join down d on x.parent_id = d.id
+			)
+			select id from down where id = any(${orgIds})
 		`
 	]);
 	const orgById = new Map(orgRows.map((o) => [o.id, o]));
@@ -345,6 +354,13 @@ async function build(): Promise<string> {
 	}
 	for (const members of underRoot.values()) {
 		if (members.length >= BRANCH_MIN) branch(members, groupName(members.map((o) => orgs.name[o])));
+	}
+	// The YSWS budgets get a branch of their own under HQ, instead of an unnamed "no country" blob.
+	const hq = categories.indexOf('hack_club_hq');
+	const ysws = indexIn(countries, '@YSWS');
+	for (const r of yswsRows) {
+		const o = orgAt.get(r.id);
+		if (o !== undefined && orgs.category[o] === hq) orgs.country[o] = ysws;
 	}
 
 	const out: Replay = {
