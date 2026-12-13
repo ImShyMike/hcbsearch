@@ -63,15 +63,17 @@ export async function orgMembers(orgId: string) {
 
 /**
  * Who made the org. HCB's "organization created" activity has no user, but making an org sends its
- * first team invites in the same moment, and an invite names who sent it. Invites sent later say
- * nothing about who made it, so only one within a few seconds of the org's creation time counts.
+ * first team invites in the same moment, and an invite names who sent it. Invites sent much later say
+ * nothing about who made it, so only one within ten minutes of the org's creation counts. Orgs from
+ * HCB's old apply site are the reason it isn't a few seconds: their first invite came from the API
+ * with no user on it, so the first one we see is the applicant inviting their team a minute later.
  * userOrgs picks creators the same way.
  */
 export async function orgCreator(orgId: string) {
 	const [creator] = await sql<{ id: string; full_name: string | null }[]>`
 		select u.id, u.full_name from orgs o
 		join activities a on a.org_id = o.id and a.key = 'organizer_position_invite.create' and a.user_id is not null
-			and a.created_at between o.created_at - interval '5 seconds' and o.created_at + interval '5 seconds'
+			and a.created_at between o.created_at - interval '5 seconds' and o.created_at + interval '10 minutes'
 		join users u on u.id = a.user_id
 		where o.id = ${orgId}
 		order by abs(extract(epoch from a.created_at - o.created_at)), a.created_at

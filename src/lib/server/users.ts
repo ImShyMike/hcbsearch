@@ -24,7 +24,7 @@ export async function userOrgs(userId: string) {
 			left join lateral (
 				select a.user_id from activities a
 				where a.org_id = o.id and a.key = 'organizer_position_invite.create' and a.user_id is not null
-					and a.created_at between o.created_at - interval '5 seconds' and o.created_at + interval '5 seconds'
+					and a.created_at between o.created_at - interval '5 seconds' and o.created_at + interval '10 minutes'
 				order by abs(extract(epoch from a.created_at - o.created_at)), a.created_at
 				limit 1
 			) c on true
@@ -33,7 +33,7 @@ export async function userOrgs(userId: string) {
 				union
 				select a.org_id from activities a join orgs i on i.id = a.org_id
 				where a.user_id = ${userId} and a.key = 'organizer_position_invite.create'
-					and a.created_at between i.created_at - interval '5 seconds' and i.created_at + interval '5 seconds'
+					and a.created_at between i.created_at - interval '5 seconds' and i.created_at + interval '10 minutes'
 			)
 				and (m.user_id is not null or c.user_id = ${userId})
 			order by o.name
