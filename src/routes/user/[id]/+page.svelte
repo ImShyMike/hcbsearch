@@ -90,7 +90,7 @@
 		{#each data.orgs as o (o.slug)}
 			<li>
 				<a href="/org/{o.slug}" title={o.name}><Avatar src={o.logo} name={o.name} kind="org" size={24} /><span class="name">{o.name}</span></a>
-				{#if o.created}<span class="badge">Created</span>{/if}
+				{#if o.created}<span class="badge">Creator</span>{/if}
 			</li>
 		{/each}
 	</ul>
