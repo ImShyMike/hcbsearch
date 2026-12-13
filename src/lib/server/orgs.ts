@@ -84,6 +84,38 @@ export async function orgCreator(orgId: string) {
 	return creator ?? null;
 }
 
+export interface CreatorHit {
+	id: string;
+	full_name: string;
+	photo: string | null;
+	/** Orgs they made that the org search shows. */
+	orgs: number;
+	/** Others who made orgs under the same name. */
+	namesakes: number;
+}
+
+/** People whose name has `text` in it and who made orgs, for the creator: filter's suggestions. */
+export async function findCreators(text: string, limit = 8) {
+	const name = `%${text.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
+	return [
+		...(await sql<CreatorHit[]>`
+			with made as (
+				select u.id, u.full_name, u.photo, count(*)::int as orgs from (
+					select distinct a.org_id from activities a join users u on u.id = a.user_id
+					where a.key = 'organizer_position_invite.create' and u.full_name ilike ${name}
+					offset 0
+				) c
+				join orgs o on o.id = c.org_id and not o.stale and not coalesce(o.demo_mode, false)
+				join users u on u.id = ${creatorOfO()}
+				where u.full_name ilike ${name}
+				group by u.id
+			)
+			select id, full_name, photo, orgs, (count(*) over (partition by lower(full_name)) - 1)::int as namesakes
+			from made order by orgs desc, full_name limit ${limit}
+		`)
+	];
+}
+
 /** The org this one is part of, and its own sub-organizations. */
 export async function orgFamily(orgId: string) {
 	const [[parent], children] = await Promise.all([

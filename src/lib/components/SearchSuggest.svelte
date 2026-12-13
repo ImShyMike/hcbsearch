@@ -221,6 +221,26 @@
 		}));
 	}
 
+	/**
+	 * People who made orgs, for creator:. The whole name goes in quotes so creator:"Alex Ren" isn't everyone
+	 * with Alex in their name, and the usr_ ID when someone else who made orgs has the same name.
+	 */
+	async function creatorItems(f: { neg: string; partial: string; at: number }): Promise<Suggestion[]> {
+		controller?.abort();
+		controller = new AbortController();
+		const res = await fetch(`/api/creators?v=${encodeURIComponent(f.partial)}`, { signal: controller.signal });
+		const found: { id: string; full_name: string; photo: string | null; orgs: number; namesakes: number }[] = (await res.json()).creators;
+		return found.map((c) => {
+			const token = `${f.neg}creator:${c.namesakes ? c.id : `"${c.full_name.replace(/"/g, '')}"`}`;
+			return {
+				label: c.full_name,
+				detail: `Made ${count(c.orgs)} ${c.orgs === 1 ? 'organization' : 'organizations'}`,
+				avatar: { src: c.photo, kind: 'user' as const },
+				...putToken(f.at, token)
+			};
+		});
+	}
+
 	function show(next: { title: string; items: Suggestion[] }[]) {
 		groups = next.filter((g) => g.items.length);
 		active = -1;
@@ -283,10 +303,10 @@
 					}
 				]);
 			}
-			if (!NAMED[key] || p.length < 2) return show([]);
+			if ((!NAMED[key] && key !== 'creator') || p.length < 2) return show([]);
 			timer = setTimeout(async () => {
 				try {
-					show([{ title: `${key}:`, items: await namedItems(key as 'org' | 'user', f) }]);
+					show([{ title: `${key}:`, items: key === 'creator' ? await creatorItems(f) : await namedItems(key as 'org' | 'user', f) }]);
 				} catch (e) {
 					if ((e as Error).name !== 'AbortError') show([]);
 				}
