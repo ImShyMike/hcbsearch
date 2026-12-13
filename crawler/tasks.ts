@@ -367,13 +367,21 @@ export async function discover(limit = 60, lookupTransfers = true) {
 
 /**
  * Reads sub_organizations.csv for orgs not checked in 30 days, biggest first.
+ * Orgs that already have sub-orgs are read again daily, so new ones get their parent soon.
  * HCB's org list leaves out some public orgs, but their parents list them.
  * New ids go to org_refs, where discover() looks them up.
  */
 export async function crawlSubOrgs(limit = 25) {
 	const orgs = await sql<{ id: string; slug: string }[]>`
 		select id, slug from orgs
-		where not stale and (sub_orgs_checked_at is null or sub_orgs_checked_at < now() - interval '30 days')
+		where not stale and (
+			sub_orgs_checked_at is null
+			or sub_orgs_checked_at < now() - interval '30 days'
+			or (
+				sub_orgs_checked_at < now() - interval '1 day'
+				and exists (select 1 from org_parents p where p.parent_id = orgs.id)
+			)
+		)
 		order by sub_orgs_checked_at nulls first, txn_total desc nulls last
 		limit ${limit}
 	`;

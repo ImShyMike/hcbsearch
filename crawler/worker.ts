@@ -468,7 +468,7 @@ const schedules: Schedule[] = [
 		every: 10 * MIN,
 		async run() {
 			const r = await crawlSubOrgs(30);
-			return r.checked ? `${r.checked} orgs checked, ${r.links} parent links, ${r.newRefs} new org refs` : 'all checked this month';
+			return r.checked ? `${r.checked} orgs checked, ${r.links} parent links, ${r.newRefs} new org refs` : 'all checked (parents daily, the rest monthly)';
 		}
 	},
 	{
