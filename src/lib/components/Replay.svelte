@@ -502,6 +502,7 @@
 	let tree: HTMLCanvasElement | null = null;
 	let treeKey = '';
 	let treeAt = 0;
+	let treeCam = { x: 0, y: 0, scale: 1 };
 	let drawnSize = '';
 
 	function drawTree(c: CanvasRenderingContext2D, sx: (x: number) => number, sy: (y: number) => number, dot: number) {
@@ -566,12 +567,16 @@
 		// drawn onto its own canvas and copied in; everything that moves goes on top.
 		const key = `${layout}|${cam.x}|${cam.y}|${cam.scale}|${canvas.width}|${canvas.height}`;
 		tree ??= document.createElement('canvas');
-		// While playing, the tree drifts slowly enough that 15 redraws a second look the same as 30.
+		// While playing a big tree that's barely drifting, 15 redraws a second look the same as 30. Early on, or
+		// whenever the camera really moves, every frame gets one so nothing steps.
 		const now = performance.now();
 		const sized = tree.width === canvas.width && tree.height === canvas.height;
-		if (key !== treeKey && (!playing || !sized || now - treeAt > 66)) {
+		const drift = Math.max(Math.abs(cam.x - treeCam.x) * cam.scale, Math.abs(cam.y - treeCam.y) * cam.scale, Math.abs(cam.scale / treeCam.scale - 1) * width);
+		const cheap = !playing || !sized || shownOrgs < 1500 || drift > 0.5 || now - treeAt > 66;
+		if (key !== treeKey && cheap) {
 			treeKey = key;
 			treeAt = now;
+			treeCam = { ...cam };
 			if (tree.width !== canvas.width || tree.height !== canvas.height) {
 				tree.width = canvas.width;
 				tree.height = canvas.height;
