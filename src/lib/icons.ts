@@ -45,6 +45,7 @@ import ListOrdered from '@lucide/svelte/icons/list-ordered';
 import Tag from '@lucide/svelte/icons/tag';
 import TrendingUp from '@lucide/svelte/icons/trending-up';
 import User from '@lucide/svelte/icons/user';
+import UserStar from '@lucide/svelte/icons/user-star';
 import { ACTIVITY_GROUPS, type ActivityGroup } from './activity';
 import type { SearchMode } from './search/modes';
 
@@ -154,6 +155,7 @@ export const FILTER_ICONS: Record<string, Icon> = {
 	'grant-status': Gift,
 	country: Flag,
 	continent: Globe,
+	creator: UserStar,
 	balance: Wallet,
 	raised: TrendingUp,
 	transactions: ArrowLeftRight,

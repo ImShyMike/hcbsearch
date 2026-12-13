@@ -16,7 +16,7 @@
 	};
 	const REPEAT: Record<SearchMode, string> = {
 		transactions: 'org:, user:, type:, to:, from:, memo:, merchant:, sponsor:, tag: or category:',
-		orgs: 'category:, country: or continent:',
+		orgs: 'category:, country:, continent: or creator:',
 		users: 'org:',
 		cards: 'status: or type:',
 		grants: 'status:',
