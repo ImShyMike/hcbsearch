@@ -12,19 +12,19 @@ Advanced search for everything from organizations and transactions to users, car
 
 <table>
   <tr>
-    <td width="50%" align="center"><img width="100%" alt="The home page with recent activity" src="./docs/screenshots/home.webp" /><br /><a href="https://hcbsearch.shymike.dev/"><b>Home</b></a></td>
-    <td width="50%" align="center"><img width="100%" alt="Search results for pizza" src="./docs/screenshots/search.webp" /><br /><a href="https://hcbsearch.shymike.dev/?q=pizza"><b>Search</b></a></td>
+    <td width="50%" align="center"><a href="https://hcbsearch.shymike.dev/"><img width="100%" alt="The home page with recent activity" src="./docs/screenshots/home.webp" /></a><br /><a href="https://hcbsearch.shymike.dev/"><b>Home</b></a></td>
+    <td width="50%" align="center"><a href="https://hcbsearch.shymike.dev/?q=pizza"><img width="100%" alt="Search results for pizza" src="./docs/screenshots/search.webp" /></a><br /><a href="https://hcbsearch.shymike.dev/?q=pizza"><b>Search</b></a></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img width="100%" alt="Hack Club HQ's org page" src="./docs/screenshots/org.webp" /><br /><a href="https://hcbsearch.shymike.dev/org/hq"><b>Organizations</b></a></td>
-    <td width="50%" align="center"><img width="100%" alt="Where Hack Club HQ's money comes from and goes, in detail" src="./docs/screenshots/flow.webp" /><br /><a href="https://hcbsearch.shymike.dev/org/hq?tab=charts&amp;flow=detailed&amp;big=1"><b>Money flow</b></a></td>
+    <td width="50%" align="center"><a href="https://hcbsearch.shymike.dev/org/hq"><img width="100%" alt="Hack Club HQ's org page" src="./docs/screenshots/org.webp" /></a><br /><a href="https://hcbsearch.shymike.dev/org/hq"><b>Organizations</b></a></td>
+    <td width="50%" align="center"><a href="https://hcbsearch.shymike.dev/org/hq?tab=charts&amp;flow=detailed&amp;big=1"><img width="100%" alt="Where Hack Club HQ's money comes from and goes, in detail" src="./docs/screenshots/flow.webp" /></a><br /><a href="https://hcbsearch.shymike.dev/org/hq?tab=charts&amp;flow=detailed&amp;big=1"><b>Money flow</b></a></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img width="100%" alt="Transactions and money per day on the stats page" src="./docs/screenshots/stats.webp" /><br /><a href="https://hcbsearch.shymike.dev/stats?tab=daily"><b>Stats</b></a></td>
-    <td width="50%" align="center"><img width="100%" alt="Transfers between orgs" src="./docs/screenshots/transfers.webp" /><br /><a href="https://hcbsearch.shymike.dev/transfers?big=1"><b>Transfers</b></a></td>
+    <td width="50%" align="center"><a href="https://hcbsearch.shymike.dev/stats?tab=daily"><img width="100%" alt="Transactions and money per day on the stats page" src="./docs/screenshots/stats.webp" /></a><br /><a href="https://hcbsearch.shymike.dev/stats?tab=daily"><b>Stats</b></a></td>
+    <td width="50%" align="center"><a href="https://hcbsearch.shymike.dev/transfers?big=1"><img width="100%" alt="Transfers between orgs" src="./docs/screenshots/transfers.webp" /></a><br /><a href="https://hcbsearch.shymike.dev/transfers?big=1"><b>Transfers</b></a></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img width="100%" alt="The HCB replay feature" src="./docs/gifs/hcb-replay.gif" /><br /><a href="https://hcbsearch.shymike.dev/charts/replay"><b>Replay</b></a></td>
+    <td colspan="2" align="center"><a href="https://hcbsearch.shymike.dev/charts/replay"><img width="100%" alt="The HCB replay feature" src="./docs/gifs/hcb-replay.gif" /></a><br /><a href="https://hcbsearch.shymike.dev/charts/replay"><b>Replay</b></a></td>
   </tr>
 </table>
 
