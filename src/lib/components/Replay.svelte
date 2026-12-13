@@ -811,7 +811,9 @@
 			const program = data.countries[data.orgs.country[d.files[0]]]?.startsWith('@');
 			if (d.depth !== 2 || d.label === 'No country' || d.files.length < (program ? 8 : 25) || d.r * cam.scale < (program ? 10 : 18)) continue;
 			const x = sx(d.x);
-			const y = sy(d.y) + d.r * cam.scale + 8;
+			// Under its cluster, or above it when that would fall off the bottom of the stage.
+			let y = sy(d.y) + d.r * cam.scale + 8;
+			if (y > height - 8) y = sy(d.y) - d.r * cam.scale - 8;
 			ctx.font = '11px system-ui, sans-serif';
 			const w = ctx.measureText(d.label).width;
 			if (free(x - w / 2, y - 7, w, 14)) label(d.label, x, y, ctx.font, 'rgba(255,255,255,0.6)');
