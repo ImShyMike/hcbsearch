@@ -902,10 +902,15 @@
 		font-size: var(--fs-sm);
 		color: rgb(236 230 245 / 0.75);
 	}
+	/* Bottoms line up with the slider's, so the buttons sit level with the bar rather than below the ticks. */
 	.controls {
 		display: flex;
-		align-items: center;
+		align-items: flex-end;
 		gap: 1rem;
+	}
+	/* Play and full screen match in height, whether or not they have text. */
+	.controls .tool {
+		height: 1.875rem;
 	}
 	.track {
 		position: relative;
@@ -916,6 +921,7 @@
 	}
 	.track input {
 		width: 100%;
+		margin: 0;
 		accent-color: var(--accent-ink);
 	}
 	/* A tick above the slider for each big moment; the button is wider than its line to be easy to hit. */
