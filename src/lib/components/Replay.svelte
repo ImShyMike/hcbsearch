@@ -317,14 +317,16 @@
 	let bornAt = 0;
 
 	// Auto speed: the sleepiest stretches fly by at 32×, the busiest bursts slow to 1×, with a step for every
-	// doubling in between. Busy means the next 30 days hold more activity (people spending and orgs appearing)
-	// than most of the replay's 30-day spans.
+	// doubling in between. Busy means the next 30 days hold more activity than most of the replay's 30-day
+	// spans. A new org counts as much as 25 people spending, since the tree jumping around is the jarring part,
+	// and each transfer between orgs counts once.
 	let auto = $state(true);
 	const AHEAD = 30;
 	const busyness = (() => {
 		const perDay = new Float32Array(lastDay + AHEAD + 2);
 		for (const d of ev.d) perDay[d]++;
-		for (const d of bornDays) if (d <= lastDay) perDay[d]++;
+		for (const d of bornDays) if (d <= lastDay) perDay[d] += 25;
+		for (const d of tr.d) perDay[d]++;
 		const sum = new Float64Array(perDay.length + 1);
 		for (let i = 0; i < perDay.length; i++) sum[i + 1] = sum[i] + perDay[i];
 		// The last month has fewer than 30 days ahead, so it counts the 30 days up to the end instead.
@@ -341,6 +343,15 @@
 		const i = steps.findIndex((at) => n >= at);
 		return i < 0 ? SPEEDS.length - 1 : i;
 	};
+	/** The fastest speed whose next `secs` seconds of playback, starting on day `d`, stay calm enough for it. */
+	function fits(d: number, secs: number) {
+		for (let c = SPEEDS.length - 1; c > 0; c--) {
+			let ok = true;
+			for (let k = 0; k <= 12 && ok; k++) ok = autoSpeed(d + (SPEEDS[c].days * secs * k) / 12) >= c;
+			if (ok) return c;
+		}
+		return 0;
+	}
 	// A new speed has to hold for a moment before it's used, so a short burst doesn't make it flicker.
 	let wanted = 1;
 	let wantedFor = 0;
@@ -382,7 +393,7 @@
 	function seek(to: number) {
 		day = Math.max(0, Math.min(lastDay, to));
 		if (auto) {
-			wanted = autoSpeed(day);
+			wanted = fits(day, 0.5);
 			wantedFor = 0;
 			setSpeed(wanted, false);
 		}
@@ -467,15 +478,14 @@
 
 	function frame(dt: number) {
 		if (playing && auto) {
-			// Looks as far ahead as the next half second of playback covers, so it eases off just before a
-			// burst (Winter Hardware Wonderland) rather than in the middle of it or months early. Slowing down
-			// happens right away; speeding up waits a moment.
-			const reach = SPEEDS[speed].days / 2;
-			let want = SPEEDS.length - 1;
-			for (let k = 0; k <= 8; k++) want = Math.min(want, autoSpeed(day + (reach * k) / 8));
+			// Slowing down looks half a second ahead and happens right away, so it eases off just before a burst. Speeding up needs
+			// a second and a half of calm ahead and has to hold for a moment, so it doesn't bounce back and forth.
+			const slow = fits(day, 0.5);
+			const fast = fits(day, 1.5);
+			const want = slow < speed ? slow : fast > speed ? fast : speed;
 			wantedFor = want === wanted ? wantedFor + dt : 0;
 			wanted = want;
-			if (want < speed || wantedFor > 1.2) setSpeed(want, true);
+			if (want < speed || (want > speed && wantedFor > 1.2)) setSpeed(want, true);
 		}
 		if (speedNote) {
 			noteAge += dt;
@@ -918,7 +928,7 @@
 				aria-pressed={auto}
 				onclick={() => {
 					auto = true;
-					wanted = autoSpeed(day);
+					wanted = fits(day, 0.5);
 					wantedFor = 0;
 					setSpeed(wanted, true);
 				}}>Auto</button
