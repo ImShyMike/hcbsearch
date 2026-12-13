@@ -28,11 +28,16 @@
 		climate: 'Climate',
 		satellite_event: 'Satellite events'
 	};
+	// Auto steps through all of these; the buttons offer 1×, 4× and 16×.
 	const SPEEDS = [
 		{ label: '1×', days: 7 },
+		{ label: '2×', days: 15 },
 		{ label: '4×', days: 30 },
-		{ label: '16×', days: 120 }
+		{ label: '8×', days: 60 },
+		{ label: '16×', days: 120 },
+		{ label: '32×', days: 240 }
 	];
+	const MANUAL = [0, 2, 4];
 	const IDLE_DAYS = 21; // people fade out after this long without spending
 	const PHOTOS = 60; // the busiest people on screen show their photo
 	const NAMES = 6; // and the busiest few their name
@@ -300,7 +305,7 @@
 	// Playback state.
 	let day = $state(0);
 	let playing = $state(false);
-	let speed = $state(1);
+	let speed = $state(2);
 	let shownOrgs = $state(0);
 	let shownPeople = $state(0);
 	let evAt = 0;
@@ -310,6 +315,47 @@
 	const bornOrder = born.map((_, o) => o).sort((a, b) => born[a] - born[b]);
 	const bornDays = bornOrder.map((o) => born[o]);
 	let bornAt = 0;
+
+	// Auto speed: the sleepiest stretches fly by at 32×, the busiest bursts slow to 1×, with a step for every
+	// doubling in between. Busy means the next 30 days hold more activity (people spending and orgs appearing)
+	// than most of the replay's 30-day spans.
+	let auto = $state(true);
+	const AHEAD = 30;
+	const busyness = (() => {
+		const perDay = new Float32Array(lastDay + AHEAD + 2);
+		for (const d of ev.d) perDay[d]++;
+		for (const d of bornDays) if (d <= lastDay) perDay[d]++;
+		const sum = new Float64Array(perDay.length + 1);
+		for (let i = 0; i < perDay.length; i++) sum[i + 1] = sum[i] + perDay[i];
+		// The last month has fewer than 30 days ahead, so it counts the 30 days up to the end instead.
+		return Array.from({ length: lastDay + 1 }, (_, d) => {
+			const from = Math.max(0, Math.min(d, lastDay + 1 - AHEAD));
+			return sum[from + AHEAD] - sum[from];
+		});
+	})();
+	const ranked = busyness.filter((n) => n > 0).sort((a, b) => a - b);
+	// How busy a span has to be for each step, slowest first: busier than 95% of spans gets 1×, and so on.
+	const steps = [0.95, 0.85, 0.65, 0.45, 0.2].map((q) => ranked[Math.floor(ranked.length * q)] ?? Infinity);
+	const autoSpeed = (d: number) => {
+		const n = busyness[Math.max(0, Math.min(lastDay, Math.floor(d)))];
+		const i = steps.findIndex((at) => n >= at);
+		return i < 0 ? SPEEDS.length - 1 : i;
+	};
+	// A new speed has to hold for a moment before it's used, so a short burst doesn't make it flicker.
+	let wanted = 1;
+	let wantedFor = 0;
+	// The speed it just changed to, shown in the corner for a couple of seconds.
+	let speedNote = $state<{ label: string; key: number } | null>(null);
+	let noteAge = 0;
+	function showSpeed() {
+		speedNote = { label: SPEEDS[speed].label, key: (speedNote?.key ?? 0) + 1 };
+		noteAge = 0;
+	}
+	function setSpeed(i: number, note: boolean) {
+		if (i === speed) return;
+		speed = i;
+		if (note) showSpeed();
+	}
 	// Big moments: a name shows beside the orgs it's about for a few seconds, and HCB-wide news in the corner.
 	const moments = untrack(() => data.moments ?? []);
 	const news = untrack(() => data.news ?? []);
@@ -335,6 +381,11 @@
 	/** Jumps to a day: everything up to it placed, people active in the last few weeks standing at their org. */
 	function seek(to: number) {
 		day = Math.max(0, Math.min(lastDay, to));
+		if (auto) {
+			wanted = autoSpeed(day);
+			wantedFor = 0;
+			setSpeed(wanted, false);
+		}
 		resetTree();
 		people = new Map();
 		beams = [];
@@ -415,6 +466,21 @@
 	}
 
 	function frame(dt: number) {
+		if (playing && auto) {
+			// Looks as far ahead as the next half second of playback covers, so it eases off just before a
+			// burst (Winter Hardware Wonderland) rather than in the middle of it or months early. Slowing down
+			// happens right away; speeding up waits a moment.
+			const reach = SPEEDS[speed].days / 2;
+			let want = SPEEDS.length - 1;
+			for (let k = 0; k <= 8; k++) want = Math.min(want, autoSpeed(day + (reach * k) / 8));
+			wantedFor = want === wanted ? wantedFor + dt : 0;
+			wanted = want;
+			if (want < speed || wantedFor > 1.2) setSpeed(want, true);
+		}
+		if (speedNote) {
+			noteAge += dt;
+			if (noteAge > 2.5) speedNote = null;
+		}
 		if (playing) {
 			const next = Math.min(lastDay, day + SPEEDS[speed].days * dt);
 			advance(next);
@@ -762,6 +828,7 @@
 		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		seek(still ? lastDay : 0);
 		playing = !still;
+		if (playing) showSpeed();
 		let raf = 0;
 		let prev = performance.now();
 		let stars = 0;
@@ -790,12 +857,14 @@
 	function toggle() {
 		if (!playing && day >= lastDay) seek(0);
 		playing = !playing;
+		if (playing) showSpeed();
 	}
 	/** Jumps to a little before a moment, so it plays and its caption shows. */
 	function jump(to: number) {
 		seek(to - 10);
 		pickStars();
 		playing = true;
+		showSpeed();
 	}
 	function scrub(e: Event) {
 		seek(Number((e.currentTarget as HTMLInputElement).value));
@@ -816,6 +885,9 @@
 			<strong>{fmtDate.format(dateOf(day))}</strong>
 			<span>{count(shownOrgs)} organizations · {count(shownPeople)} people spending</span>
 		</div>
+		{#if speedNote}
+			{#key speedNote.key}<p class="speed-note">{speedNote.label}</p>{/key}
+		{/if}
 		<ol class="news" aria-live="polite">
 			{#each headlines as h (h.key)}
 				<li style:opacity={Math.min(1, (SHOW_SECONDS + 2 - h.age) / 1.5)}>{h.text}</li>
@@ -841,8 +913,26 @@
 			{/each}
 		</div>
 		<div class="modes" role="group" aria-label="Speed">
-			{#each SPEEDS as s, i (s.label)}
-				<button type="button" aria-pressed={speed === i} onclick={() => (speed = i)}>{s.label}</button>
+			<button
+				type="button"
+				aria-pressed={auto}
+				onclick={() => {
+					auto = true;
+					wanted = autoSpeed(day);
+					wantedFor = 0;
+					setSpeed(wanted, true);
+				}}>Auto</button
+			>
+			{#each MANUAL as i (i)}
+				{@const s = SPEEDS[i]}
+				<button
+					type="button"
+					aria-pressed={!auto && speed === i}
+					onclick={() => {
+						auto = false;
+						setSpeed(i, false);
+					}}>{s.label}</button
+				>
 			{/each}
 		</div>
 		<button type="button" class="tool" onclick={fullscreen}>
@@ -945,6 +1035,38 @@
 	.mark:hover::before,
 	.mark:focus-visible::before {
 		background: var(--accent-ink);
+	}
+	/* Auto speed's latest pick, bottom right, gone after a couple of seconds. */
+	.speed-note {
+		position: absolute;
+		right: 1rem;
+		bottom: 0.8rem;
+		margin: 0;
+		font-size: 1rem;
+		font-weight: 700;
+		color: #ffffff;
+		text-shadow: 0 1px 3px #161519;
+		pointer-events: none;
+		animation: note 2.5s ease-out forwards;
+	}
+	@keyframes note {
+		0% {
+			opacity: 0;
+			transform: translateY(4px);
+		}
+		12%,
+		70% {
+			opacity: 1;
+			transform: none;
+		}
+		100% {
+			opacity: 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.speed-note {
+			animation: none;
+		}
 	}
 	/* HCB-wide news: top right, newest first. */
 	.news {
