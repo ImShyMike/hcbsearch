@@ -119,6 +119,7 @@
 	{#snippet facts()}
 		{#if org.category}{categoryLabel(org.category)} · {/if}
 		{#if org.country}{org.country} · {/if}
+		{#if data.creator}Created by <a href="/user/{data.creator.id}">{data.creator.full_name ?? data.creator.id}</a> · {/if}
 		<a href={hcbOrgUrl(org.slug)} rel="noopener" target="_blank">View on HCB<ExternalLink class="after" size={13} /></a>
 		{#if org.website} · <a href={org.website} rel="noopener nofollow" target="_blank">Website<ExternalLink class="after" size={13} /></a>{/if}
 		· <FeedLink href="/org/{org.slug}/feed.atom" title="Follow new transactions in a feed reader or with Slack's /feed" />

@@ -61,6 +61,24 @@ export async function orgMembers(orgId: string) {
 	];
 }
 
+/**
+ * Who made the org. HCB's "organization created" activity has no user, but making an org sends its
+ * first team invites in the same moment, and an invite names who sent it. Invites sent later say
+ * nothing about who made it, so only one within a few seconds of the org's creation time counts.
+ */
+export async function orgCreator(orgId: string) {
+	const [creator] = await sql<{ id: string; full_name: string | null }[]>`
+		select u.id, u.full_name from orgs o
+		join activities a on a.org_id = o.id and a.key = 'organizer_position_invite.create' and a.user_id is not null
+			and a.created_at between o.created_at - interval '5 seconds' and o.created_at + interval '5 seconds'
+		join users u on u.id = a.user_id
+		where o.id = ${orgId}
+		order by abs(extract(epoch from a.created_at - o.created_at)), a.created_at
+		limit 1
+	`;
+	return creator ?? null;
+}
+
 /** The org this one is part of, and its own sub-organizations. */
 export async function orgFamily(orgId: string) {
 	const [[parent], children] = await Promise.all([
