@@ -89,7 +89,7 @@
 	<ul class="orgs">
 		{#each data.orgs as o (o.slug)}
 			<li>
-				<a href="/org/{o.slug}"><Avatar src={o.logo} name={o.name} kind="org" size={24} />{o.name}</a>
+				<a href="/org/{o.slug}" title={o.name}><Avatar src={o.logo} name={o.name} kind="org" size={24} /><span class="name">{o.name}</span></a>
 				{#if o.created}<span class="badge">Created</span>{/if}
 			</li>
 		{/each}
@@ -100,8 +100,10 @@
 {/if}
 
 <style>
+	/* A grid, not columns, so rows line up across. Names stay on one line so every row is the same height. */
 	.orgs {
-		columns: 16rem;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
 		column-gap: 2rem;
 		margin: 0;
 		padding: 0;
@@ -113,12 +115,19 @@
 		justify-content: space-between;
 		gap: 0.5rem;
 		padding: 0.3rem 0;
-		break-inside: avoid;
 		border-bottom: 1px solid var(--border);
 	}
 	.orgs a {
 		display: flex;
 		align-items: center;
 		min-width: 0;
+	}
+	.orgs .badge {
+		flex-shrink: 0;
+	}
+	.orgs .name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 </style>
