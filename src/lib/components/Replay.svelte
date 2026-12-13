@@ -142,6 +142,8 @@
 		dir.files.push(o);
 		dir.r = FILE_GAP * Math.sqrt(dir.files.length) + 8;
 		orgDir[o] = dir;
+		calm = 0;
+		layout++;
 	}
 
 	const GOLDEN = Math.PI * (3 - Math.sqrt(5));
@@ -157,7 +159,10 @@
 	const spokes = untrack(() => [...new Set(data.orgs.category)].sort((a, b) => catSlot(a) - catSlot(b)));
 	const spokeAngle = (ci: number) => -Math.PI / 2 + spokes.indexOf(ci) * ((Math.PI * 2) / spokes.length);
 
+	/** Moves the branches; returns how far the furthest one went, so a settled tree can stop. */
 	function simulate(steps: number) {
+		const px = dirs.map((d) => d.x);
+		const py = dirs.map((d) => d.y);
 		// The stage is wider than tall, so the tree is too: spokes sit on an ellipse, and branches drift toward
 		// the middle line so they spread sideways instead of piling up and down.
 		const wide = Math.max(1, Math.min(2.4, width / (height || 1) || 1.6));
@@ -241,7 +246,16 @@
 				}
 			}
 		}
+		let moved = 0;
+		dirs.forEach((d, i) => (moved = Math.max(moved, Math.abs(d.x - px[i]), Math.abs(d.y - py[i]))));
+		return moved;
 	}
+
+	// Redrawing is the expensive part, so it only happens when something changed. `layout` counts changes to
+	// where orgs sit; `calm` counts frames the tree has been still, and past a few the physics rests too.
+	let layout = 0;
+	let calm = 0;
+	let quietDrawn = false;
 
 	// People on screen, by index.
 	interface Person {
@@ -393,6 +407,7 @@
 			if (src && !photos.has(p)) {
 				const im = new Image();
 				im.decoding = 'async';
+				im.onload = () => (quietDrawn = false);
 				im.src = img(src);
 				photos.set(p, im);
 			}
@@ -406,7 +421,14 @@
 			day = next;
 			if (day >= lastDay) playing = false;
 		}
-		simulate(3);
+		if (calm < 30) {
+			// The pulls and the no-overlap rule leave a jiggle well under a pixel that never quite stops, so
+			// anything below a sixth of a pixel counts as still.
+			if (simulate(3) * cam.scale > 0.15) {
+				calm = 0;
+				layout++;
+			} else calm++;
+		}
 		if (showing.length) {
 			for (const sh of showing) sh.age += dt;
 			showing = showing.filter((sh) => sh.age <= SHOW_SECONDS);
@@ -418,6 +440,7 @@
 
 		// Fade and move people, drop the ones gone quiet.
 		const ease = 1 - Math.exp(-dt * 3);
+		let stirring = false;
 		for (const [p, w] of people) {
 			const quiet = day - w.last > IDLE_DAYS;
 			w.alpha = Math.max(0, Math.min(1, w.alpha + (quiet ? -dt * 1.5 : dt * 3)));
@@ -426,12 +449,19 @@
 				continue;
 			}
 			const [ox, oy] = orgPos(w.org);
-			w.x += (ox + Math.cos(w.angle) * 12 - w.x) * ease;
-			w.y += (oy + Math.sin(w.angle) * 12 - w.y) * ease;
+			const dx = (ox + Math.cos(w.angle) * 12 - w.x) * ease;
+			const dy = (oy + Math.sin(w.angle) * 12 - w.y) * ease;
+			w.x += dx;
+			w.y += dy;
+			if (Math.abs(dx) + Math.abs(dy) > 0.01 || (w.alpha > 0 && w.alpha < 1)) stirring = true;
 		}
 		const cool = Math.exp(-dt * 2);
-		for (let i = 0; i < orgHeat.length; i++) if (orgHeat[i] > 0.01) orgHeat[i] *= cool;
-		else orgHeat[i] = 0;
+		let glowing = false;
+		for (let i = 0; i < orgHeat.length; i++)
+			if (orgHeat[i] > 0.01) {
+				orgHeat[i] *= cool;
+				glowing = true;
+			} else orgHeat[i] = 0;
 		for (const b of beams) b.life -= dt * 2;
 		beams = beams.filter((b) => b.life > 0);
 		for (const s of sparks) s.t += dt * 1.2;
@@ -452,64 +482,107 @@
 		const scale = Math.min(3, (width - pad * 2) / Math.max(1, x1 - x0), (height - pad * 2) / Math.max(1, y1 - y0));
 		const target = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, scale };
 		const k = snapCamera ? 1 : 1 - Math.exp(-dt * 1.5);
-		cam = { x: cam.x + (target.x - cam.x) * k, y: cam.y + (target.y - cam.y) * k, scale: cam.scale + (target.scale - cam.scale) * k };
+		const next = { x: cam.x + (target.x - cam.x) * k, y: cam.y + (target.y - cam.y) * k, scale: cam.scale + (target.scale - cam.scale) * k };
+		// Panning less than a twentieth of a pixel isn't worth a redraw.
+		const panning = Math.abs(next.x - cam.x) * next.scale > 0.05 || Math.abs(next.y - cam.y) * next.scale > 0.05 || Math.abs(next.scale / cam.scale - 1) > 0.0002;
+		if (panning || snapCamera) cam = next;
 		snapCamera = false;
 
+		// Nothing moving, glowing or flying: draw once and then rest until something changes.
+		const resized = `${width}x${height}` !== drawnSize;
+		drawnSize = `${width}x${height}`;
+		const busy = resized || playing || panning || calm < 30 || stirring || glowing || beams.length || sparks.length || showing.length || headlines.length;
+		if (!busy && quietDrawn) return;
+		quietDrawn = !busy;
 		draw();
 		shownOrgs = dirs.reduce((n, d) => n + d.files.length, 0);
 		shownPeople = people.size;
 	}
 
-	function draw() {
-		const ctx = canvas.getContext('2d');
-		if (!ctx || !width || !height) return;
-		const dpr = window.devicePixelRatio || 1;
-		if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
-			canvas.width = Math.round(width * dpr);
-			canvas.height = Math.round(height * dpr);
-		}
-		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-		ctx.fillStyle = STAGE;
-		ctx.fillRect(0, 0, width, height);
-		const sx = (x: number) => (x - cam.x) * cam.scale + width / 2;
-		const sy = (y: number) => (y - cam.y) * cam.scale + height / 2;
-		const dot = Math.max(1.2, 1.8 * cam.scale);
+	let tree: HTMLCanvasElement | null = null;
+	let treeKey = '';
+	let treeAt = 0;
+	let drawnSize = '';
 
+	function drawTree(c: CanvasRenderingContext2D, sx: (x: number) => number, sy: (y: number) => number, dot: number) {
+		c.fillStyle = STAGE;
+		c.fillRect(0, 0, width, height);
 		// Branches.
-		ctx.lineWidth = 1;
-		ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-		ctx.beginPath();
+		c.lineWidth = 1;
+		c.strokeStyle = 'rgba(255,255,255,0.14)';
+		c.beginPath();
 		for (const d of dirs) {
 			if (!d.parent) continue;
-			ctx.moveTo(sx(d.parent.x), sy(d.parent.y));
-			ctx.lineTo(sx(d.x), sy(d.y));
+			c.moveTo(sx(d.parent.x), sy(d.parent.y));
+			c.lineTo(sx(d.x), sy(d.y));
 		}
-		ctx.stroke();
+		c.stroke();
 
 		// Where branches meet: HCB, each category, and faintly each country, so every line ends on something.
 		for (const d of dirs) {
 			const r = d.depth === 0 ? 4 : d.depth === 1 ? 3.5 : 1.5;
-			ctx.globalAlpha = d.depth === 2 ? 0.5 : 1;
-			ctx.fillStyle = d.depth === 0 ? '#ffffff' : d.color;
-			ctx.beginPath();
-			ctx.arc(sx(d.x), sy(d.y), r, 0, Math.PI * 2);
-			ctx.fill();
+			c.globalAlpha = d.depth === 2 ? 0.5 : 1;
+			c.fillStyle = d.depth === 0 ? '#ffffff' : d.color;
+			c.beginPath();
+			c.arc(sx(d.x), sy(d.y), r, 0, Math.PI * 2);
+			c.fill();
 		}
-		ctx.globalAlpha = 1;
+		c.globalAlpha = 1;
 
-		// Orgs, one path per color.
+		// Orgs, one path per color. Up to a couple of pixels a square looks just like a circle and is far
+		// cheaper to draw.
+		const round = dot > 2.2;
 		const byColor = new Map<string, number[]>();
 		for (const d of dirs) if (d.files.length) byColor.set(d.color, [...(byColor.get(d.color) ?? []), ...d.files]);
 		for (const [color, orgs] of byColor) {
-			ctx.fillStyle = color;
-			ctx.beginPath();
+			c.fillStyle = color;
+			c.beginPath();
 			for (const o of orgs) {
 				const [x, y] = orgPos(o);
-				ctx.moveTo(sx(x) + dot, sy(y));
-				ctx.arc(sx(x), sy(y), dot, 0, Math.PI * 2);
+				if (round) {
+					c.moveTo(sx(x) + dot, sy(y));
+					c.arc(sx(x), sy(y), dot, 0, Math.PI * 2);
+				} else c.rect(sx(x) - dot, sy(y) - dot, dot * 2, dot * 2);
 			}
-			ctx.fill();
+			c.fill();
 		}
+
+	}
+
+	function draw() {
+		const ctx = canvas.getContext('2d');
+		if (!ctx || !width || !height) return;
+		// Dots a couple of pixels wide don't gain from a full retina canvas, and pixels are most of the cost.
+		const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+		if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+			canvas.width = Math.round(width * dpr);
+			canvas.height = Math.round(height * dpr);
+		}
+		const sx = (x: number) => (x - cam.x) * cam.scale + width / 2;
+		const sy = (y: number) => (y - cam.y) * cam.scale + height / 2;
+		const dot = Math.max(1.2, 1.8 * cam.scale);
+
+		// The tree itself (branches and thousands of org dots) only changes when the layout or camera does, so it's
+		// drawn onto its own canvas and copied in; everything that moves goes on top.
+		const key = `${layout}|${cam.x}|${cam.y}|${cam.scale}|${canvas.width}|${canvas.height}`;
+		tree ??= document.createElement('canvas');
+		// While playing, the tree drifts slowly enough that 15 redraws a second look the same as 30.
+		const now = performance.now();
+		const sized = tree.width === canvas.width && tree.height === canvas.height;
+		if (key !== treeKey && (!playing || !sized || now - treeAt > 66)) {
+			treeKey = key;
+			treeAt = now;
+			if (tree.width !== canvas.width || tree.height !== canvas.height) {
+				tree.width = canvas.width;
+				tree.height = canvas.height;
+			}
+			const tctx = tree.getContext('2d')!;
+			tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			drawTree(tctx, sx, sy, dot);
+		}
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.drawImage(tree, 0, 0);
+		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
 		// Beams from people to where they spent.
 		ctx.lineWidth = 1;
@@ -688,6 +761,9 @@
 		let prev = performance.now();
 		let stars = 0;
 		const loop = (now: number) => {
+			raf = requestAnimationFrame(loop);
+			// 30 frames a second is plenty for drifting dots and halves the drawing on fast screens.
+			if (now - prev < 30) return;
 			const dt = Math.min(0.1, (now - prev) / 1000);
 			prev = now;
 			stars -= dt;
@@ -696,7 +772,6 @@
 				stars = 0.5;
 			}
 			frame(dt);
-			raf = requestAnimationFrame(loop);
 		};
 		raf = requestAnimationFrame(loop);
 		const onFull = () => (big = document.fullscreenElement === stage);
