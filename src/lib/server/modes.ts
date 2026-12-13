@@ -4,6 +4,7 @@ import { sql } from './db';
 import type { SearchMode } from '../search/modes';
 import { modeFilters, type AmountRange, type ModeFilter, type OtherMode } from '../search/query';
 import { searchRecords, type RecordHit } from './record-hits';
+import { creatorOfO } from './orgs';
 import { feedSelect, feedVisible, kindIs, type FeedRow } from './feed';
 import type { ActivityGroup } from '../activity';
 
@@ -80,7 +81,7 @@ const inRange = (column: Fragment, r: AmountRange) =>
 			: sql`${column} <= ${r.max}`;
 
 // Repeating one of these matches any of the values, like status:active status:frozen.
-const ANY_OF = new Set(['category', 'country', 'continent', 'status', 'type', 'org', 'user', 'kind']);
+const ANY_OF = new Set(['category', 'country', 'continent', 'status', 'type', 'org', 'user', 'kind', 'creator']);
 
 /** All the filters together. A left out (-key:) filter also keeps rows with nothing there. */
 function combine(filters: ModeFilter[], cond: (f: ModeFilter) => Fragment): Fragment {
@@ -114,6 +115,22 @@ function orgFilter(f: ModeFilter): Fragment {
 			return inRange(sql`o.balance_cents`, f.range!);
 		case 'raised':
 			return inRange(sql`o.total_raised_cents`, f.range!);
+		case 'creator': {
+			const named = () =>
+				v.startsWith('usr_') ? sql`u.id = ${f.value}` : f.exact ? sql`lower(u.full_name) = ${v}` : sql`u.full_name ilike ${like(v)}`;
+			// Only orgs the person sent any invite to can be theirs, so their creators are the only ones worked out.
+			// offset 0 keeps Postgres from working out every org's creator first.
+			return sql`o.id in (
+				select o.id from (
+					select distinct a.org_id from activities a join users u on u.id = a.user_id
+					where a.key = 'organizer_position_invite.create' and ${named()}
+					offset 0
+				) c
+				join orgs o on o.id = c.org_id
+				join users u on u.id = ${creatorOfO()}
+				where ${named()}
+			)`;
+		}
 		default:
 			return inRange(sql`o.txn_total`, f.range!);
 	}

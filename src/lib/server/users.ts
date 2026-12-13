@@ -1,5 +1,6 @@
 // One person on HCB: who they are, their organizations and how much they spent.
 import { sql } from './db.ts';
+import { creatorOfO } from './orgs.ts';
 
 export interface UserRow {
 	id: string;
@@ -14,20 +15,14 @@ export async function findUser(id: string): Promise<UserRow | null> {
 	return user ?? null;
 }
 
-/** Orgs they're on the team of, and orgs they made, picked the same way as orgCreator. */
+/** Orgs they're on the team of, and orgs they made. */
 export async function userOrgs(userId: string) {
 	return [
 		...(await sql<{ slug: string; name: string; logo: string | null; stale: boolean; member: boolean; created: boolean }[]>`
 			select o.slug, o.name, o.logo, o.stale, m.user_id is not null as member, coalesce(c.user_id = ${userId}, false) as created
 			from orgs o
 			left join org_members m on m.org_id = o.id and m.user_id = ${userId}
-			left join lateral (
-				select a.user_id from activities a
-				where a.org_id = o.id and a.key = 'organizer_position_invite.create' and a.user_id is not null
-					and a.created_at between o.created_at - interval '5 seconds' and o.created_at + interval '10 minutes'
-				order by abs(extract(epoch from a.created_at - o.created_at)), a.created_at
-				limit 1
-			) c on true
+			cross join lateral (select ${creatorOfO()} as user_id) c
 			where o.id in (
 				select org_id from org_members where user_id = ${userId}
 				union
