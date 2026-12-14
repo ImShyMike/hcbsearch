@@ -857,11 +857,14 @@
 		if (playing) showSpeed();
 		let raf = 0;
 		let prev = performance.now();
+		let due = prev;
 		let stars = 0;
 		const loop = (now: number) => {
 			raf = requestAnimationFrame(loop);
-			// 30 frames a second is plenty for drifting dots and halves the drawing on fast screens.
-			if (now - prev < 30) return;
+			// 24 frames a second is plenty for drifting dots. Frames go by a schedule rather than the time since the
+			// last one, so a 60Hz screen alternates gaps of two and three and still averages 24, not 20.
+			if (now < due - 4) return;
+			due = Math.max(due, now - 50) + 1000 / 24;
 			const dt = Math.min(0.1, (now - prev) / 1000);
 			prev = now;
 			stars -= dt;
