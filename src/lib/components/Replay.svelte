@@ -11,7 +11,7 @@
 	import { count } from '#lib/format.ts';
 	import { img } from '#lib/image.ts';
 	import type { Replay } from '#lib/server/replay.ts';
-	import { Batch, DOT, LINE, ReplayGl, dot as glDot, line as glLine, rgb } from '#lib/replayGl.ts';
+	import { Batch, DOT, LINE, ReplayGl, SPRITE, dot as glDot, line as glLine, rgb } from '#lib/replayGl.ts';
 
 	let { data }: { data: Replay } = $props();
 
@@ -594,6 +594,7 @@
 	const glTreeDots = new Batch(DOT);
 	const glBeams = new Batch(LINE);
 	const glDots = new Batch(DOT);
+	const glSprites = new Batch(SPRITE);
 	let treeAt = 0;
 	let treeCam = { x: 0, y: 0, scale: 1 };
 	let drawnSize = '';
@@ -665,15 +666,18 @@
 				quietDrawn = false;
 			});
 		if (gl) {
+			// Labels and photos go to the GPU too, so the 2D canvas stays blank and is only used to measure text.
 			drawGl(gl, dpr, dot);
-			ctx.setTransform(1, 0, 0, 1, 0, 0);
-			ctx.clearRect(0, 0, canvas.width, canvas.height);
-			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-		} else drawMoving(ctx, sx, sy, dot, dpr);
-		drawOverlay(ctx, sx, sy);
+			glSprites.reset();
+			drawOverlay(ctx, sx, sy, gl, dpr);
+			gl.render({ x: cam.x, y: cam.y, scale: cam.scale, width, height, dpr, dot }, glBeams, glDots, glSprites);
+		} else {
+			drawMoving(ctx, sx, sy, dot, dpr);
+			drawOverlay(ctx, sx, sy);
+		}
 	}
 
-	/** Hands the tree (when it changed) and this frame's moving bits to the GPU. */
+	/** Hands the tree (when it changed) to the GPU and fills this frame's moving bits. */
 	function drawGl(g: ReplayGl, dpr: number, dot: number) {
 		if (glLayout !== layout) {
 			glLayout = layout;
@@ -720,7 +724,6 @@
 			if (stars.has(p) && photos.get(p)?.complete && photos.get(p)!.naturalWidth) continue;
 			glDot(glDots, w.x, w.y, 2.2, pale, w.alpha * 0.85);
 		}
-		g.render({ x: cam.x, y: cam.y, scale: cam.scale, width, height, dpr, dot }, glBeams, glDots);
 	}
 
 	/** The 2D way: the cached tree, then beams, glows, sparks and people over it. */
@@ -804,27 +807,35 @@
 		ctx.globalAlpha = 1;
 	}
 
-	/** Photos of the busiest people, then labels: few enough that 2D draws them fine either way. */
-	function drawOverlay(ctx: CanvasRenderingContext2D, sx: (x: number) => number, sy: (y: number) => number) {
+	/** Photos of the busiest people, then labels. With the GPU they become pictures painted once and reused. */
+	function drawOverlay(ctx: CanvasRenderingContext2D, sx: (x: number) => number, sy: (y: number) => number, g?: ReplayGl, dpr = 1) {
 		const size = 18;
+		const photo = (c: CanvasRenderingContext2D, im: HTMLImageElement, x: number, y: number) => {
+			c.save();
+			c.beginPath();
+			c.arc(x, y, size / 2, 0, Math.PI * 2);
+			c.clip();
+			c.drawImage(im, x - size / 2, y - size / 2, size, size);
+			c.restore();
+			c.strokeStyle = '#D7BAFF';
+			c.lineWidth = 1.5;
+			c.beginPath();
+			c.arc(x, y, size / 2, 0, Math.PI * 2);
+			c.stroke();
+		};
 		for (const p of starring) {
 			const w = people.get(p);
 			const im = photos.get(p);
 			if (!w || !im?.complete || !im.naturalWidth) continue;
 			const x = sx(w.x);
 			const y = sy(w.y);
+			if (g) {
+				const box = size + 2;
+				g.sprite(glSprites, `p${p}`, box, box, x - box / 2, y - box / 2, w.alpha, dpr, (c) => photo(c, im, box / 2, box / 2));
+				continue;
+			}
 			ctx.globalAlpha = w.alpha;
-			ctx.save();
-			ctx.beginPath();
-			ctx.arc(x, y, size / 2, 0, Math.PI * 2);
-			ctx.clip();
-			ctx.drawImage(im, x - size / 2, y - size / 2, size, size);
-			ctx.restore();
-			ctx.strokeStyle = '#D7BAFF';
-			ctx.lineWidth = 1.5;
-			ctx.beginPath();
-			ctx.arc(x, y, size / 2, 0, Math.PI * 2);
-			ctx.stroke();
+			photo(ctx, im, x, y);
 		}
 		ctx.globalAlpha = 1;
 
@@ -833,6 +844,23 @@
 		ctx.lineWidth = 3;
 		ctx.strokeStyle = STAGE;
 		const label = (text: string, x: number, y: number, font: string, color: string) => {
+			if (g) {
+				ctx.font = font;
+				// The outline reaches 1.5px past the letters; the box leaves room for it and for descenders.
+				const w = ctx.measureText(text).width + 6;
+				const h = Number(/(\d+)px/.exec(font)?.[1] ?? 12) + 8;
+				const left = ctx.textAlign === 'center' ? x - w / 2 : x - 3;
+				g.sprite(glSprites, `${font}|${color}|${text}`, w, h, left, y - h / 2, ctx.globalAlpha, dpr, (c) => {
+					c.font = font;
+					c.textBaseline = 'middle';
+					c.lineWidth = 3;
+					c.strokeStyle = STAGE;
+					c.strokeText(text, 3, h / 2);
+					c.fillStyle = color;
+					c.fillText(text, 3, h / 2);
+				});
+				return;
+			}
 			ctx.font = font;
 			ctx.strokeText(text, x, y);
 			ctx.fillStyle = color;

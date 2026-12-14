@@ -65,6 +65,9 @@ export function line(b: Batch, x0: number, y0: number, x1: number, y1: number, c
 	d[i + 7] = a;
 }
 
+/** A picture from the atlas: x, y, width, height in CSS pixels on screen, u0, v0, u1, v1, alpha. */
+export const SPRITE = 9;
+
 export interface View {
 	x: number;
 	y: number;
@@ -142,17 +145,53 @@ void main() {
 	o = vec4(c.rgb * a, a);
 }`;
 
+// Labels and photos: rectangles of the atlas texture, placed in screen pixels.
+const SPRITE_VS = `${HEAD}
+layout(location = 0) in vec2 corner;
+layout(location = 1) in vec4 rect;
+layout(location = 2) in vec4 uv;
+layout(location = 3) in float alpha;
+out vec2 t;
+out float a;
+void main() {
+	vec2 k = corner * 0.5 + 0.5;
+	gl_Position = clip(rect.xy + k * rect.zw);
+	t = mix(uv.xy, uv.zw, k);
+	a = alpha;
+}`;
+const SPRITE_FS = `${HEAD}
+uniform sampler2D atlas;
+in vec2 t;
+in float a;
+out vec4 o;
+void main() {
+	o = texture(atlas, t) * a;
+}`;
+
+const ATLAS = 2048;
+
 type Program = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> };
 type Layer = { vao: WebGLVertexArrayObject; buf: WebGLBuffer; n: number; prog: Program; stride: number };
 
 export class ReplayGl {
+	// Pictures painted so far, by key: where they sit in the atlas and their size in CSS pixels. Filled row by
+	// row; when it runs out, everything is dropped and repainted as it's needed again.
+	private placed = new Map<string, [number, number, number, number, number, number]>();
+	private rowX = 0;
+	private rowY = 0;
+	private rowH = 0;
+	private atlasDpr = 0;
+	private scratch = document.createElement('canvas');
+
 	private constructor(
 		private gl: WebGL2RenderingContext,
 		private bg: [number, number, number],
+		private atlas: WebGLTexture,
 		private treeLines: Layer,
 		private treeDots: Layer,
 		private beams: Layer,
 		private dots: Layer,
+		private sprites: Layer,
 	) {}
 
 	/** Null when the browser has no WebGL2, or only a slow software one. */
@@ -189,7 +228,8 @@ export class ReplayGl {
 		};
 		const dotProg = program(DOT_VS, DOT_FS);
 		const lineProg = program(LINE_VS, LINE_FS);
-		if (!dotProg || !lineProg) return null;
+		const spriteProg = program(SPRITE_VS, SPRITE_FS);
+		if (!dotProg || !lineProg || !spriteProg) return null;
 
 		const quad = (pts: number[]) => {
 			const b = gl.createBuffer();
@@ -223,7 +263,16 @@ export class ReplayGl {
 		const lineLayer = () => layer(lineProg, lineCorners, [4, 4]);
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-		return new ReplayGl(gl, rgb(background), lineLayer(), dotLayer(), lineLayer(), dotLayer());
+		const atlas = gl.createTexture();
+		gl.bindTexture(gl.TEXTURE_2D, atlas);
+		gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, ATLAS, ATLAS);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+		const spriteLayer = layer(spriteProg, dotCorners, [4, 4, 1]);
+		return new ReplayGl(gl, rgb(background), atlas, lineLayer(), dotLayer(), lineLayer(), dotLayer(), spriteLayer);
 	}
 
 	private upload(l: Layer, b: Batch) {
@@ -239,8 +288,60 @@ export class ReplayGl {
 		this.upload(this.treeDots, dots);
 	}
 
-	/** Draws the tree, then beams under the moving dots. */
-	render(v: View, beams: Batch, dots: Batch) {
+	/**
+	 * Adds a picture w by h CSS pixels with its top left at x, y. The first time a key shows up, paint draws it
+	 * once (scaled for the screen) into the atlas; after that it's reused as is.
+	 */
+	sprite(b: Batch, key: string, w: number, h: number, x: number, y: number, alpha: number, dpr: number, paint: (c: CanvasRenderingContext2D) => void) {
+		if (dpr !== this.atlasDpr) {
+			this.atlasDpr = dpr;
+			this.placed.clear();
+			this.rowX = this.rowY = this.rowH = 0;
+		}
+		let at = this.placed.get(key);
+		if (!at) {
+			const pw = Math.ceil(w * dpr);
+			const ph = Math.ceil(h * dpr);
+			if (pw > ATLAS || ph > ATLAS) return;
+			if (this.rowX + pw > ATLAS) {
+				this.rowX = 0;
+				this.rowY += this.rowH + 1;
+				this.rowH = 0;
+			}
+			if (this.rowY + ph > ATLAS) {
+				this.placed.clear();
+				this.rowX = this.rowY = this.rowH = 0;
+			}
+			const c = this.scratch;
+			c.width = pw;
+			c.height = ph;
+			const ctx = c.getContext('2d')!;
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			paint(ctx);
+			const gl = this.gl;
+			gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+			gl.texSubImage2D(gl.TEXTURE_2D, 0, this.rowX, this.rowY, gl.RGBA, gl.UNSIGNED_BYTE, c);
+			at = [this.rowX / ATLAS, this.rowY / ATLAS, (this.rowX + pw) / ATLAS, (this.rowY + ph) / ATLAS, pw / dpr, ph / dpr];
+			this.placed.set(key, at);
+			this.rowX += pw + 1;
+			this.rowH = Math.max(this.rowH, ph);
+		}
+		const i = b.next();
+		const d = b.data;
+		// On whole device pixels, so the picture lands one to one and stays sharp.
+		d[i] = Math.round(x * dpr) / dpr;
+		d[i + 1] = Math.round(y * dpr) / dpr;
+		d[i + 2] = at[4];
+		d[i + 3] = at[5];
+		d[i + 4] = at[0];
+		d[i + 5] = at[1];
+		d[i + 6] = at[2];
+		d[i + 7] = at[3];
+		d[i + 8] = alpha;
+	}
+
+	/** Draws the tree, then beams, the moving dots and the pictures on top. */
+	render(v: View, beams: Batch, dots: Batch, sprites: Batch) {
 		const gl = this.gl;
 		const w = Math.round(v.width * v.dpr);
 		const h = Math.round(v.height * v.dpr);
@@ -251,11 +352,13 @@ export class ReplayGl {
 		}
 		this.upload(this.beams, beams);
 		this.upload(this.dots, dots);
+		this.upload(this.sprites, sprites);
 		gl.viewport(0, 0, w, h);
 		gl.clearColor(this.bg[0], this.bg[1], this.bg[2], 1);
 		gl.clear(gl.COLOR_BUFFER_BIT);
 		let used: Program | null = null;
-		for (const l of [this.treeLines, this.treeDots, this.beams, this.dots]) {
+		gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+		for (const l of [this.treeLines, this.treeDots, this.beams, this.dots, this.sprites]) {
 			if (!l.n) continue;
 			if (used !== l.prog) {
 				used = l.prog;
