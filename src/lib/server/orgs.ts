@@ -131,11 +131,20 @@ export async function findParents(text: string, limit = 8) {
 	];
 }
 
-/** The org this one is part of, and its own sub-organizations. */
+/**
+ * The orgs this one is part of (the top one first) and its own sub-organizations. HCB lets sub-orgs have
+ * sub-orgs, so the parents walk up more than one step. The depth cap only keeps a loop in the links from
+ * going forever.
+ */
 export async function orgFamily(orgId: string) {
-	const [[parent], children] = await Promise.all([
+	const [ancestors, children] = await Promise.all([
 		sql<{ slug: string; name: string }[]>`
-			select o.slug, o.name from org_parents p join orgs o on o.id = p.parent_id where p.id = ${orgId}
+			with recursive up as (
+				select p.parent_id as id, 1 as depth from org_parents p where p.id = ${orgId}
+				union all
+				select p.parent_id, up.depth + 1 from up join org_parents p on p.id = up.id where up.depth < 10
+			)
+			select o.slug, o.name from up join orgs o on o.id = up.id order by up.depth desc
 		`,
 		// Tags are the parent's own labels for its sub-organizations.
 		sql<{ slug: string; name: string; logo: string | null; tags: string[] }[]>`
@@ -143,7 +152,7 @@ export async function orgFamily(orgId: string) {
 			where p.parent_id = ${orgId} and not o.stale order by o.name
 		`
 	]);
-	return { parent: parent ?? null, children: [...children] };
+	return { parent: ancestors.at(-1) ?? null, ancestors: [...ancestors], children: [...children] };
 }
 
 /** Transactions on the org's ledger, not counting removed ones. */

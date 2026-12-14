@@ -59,7 +59,7 @@
 
 	const crumbs = $derived([
 		{ href: '/?mode=orgs', label: 'Organizations' },
-		...(data.parent ? [{ href: `/org/${data.parent.slug}`, label: data.parent.name }] : [])
+		...data.ancestors.map((a) => ({ href: `/org/${a.slug}`, label: a.name }))
 	]);
 	const spent = $derived(
 		org.total_raised_cents !== null && org.balance_cents !== null && org.total_raised_cents >= org.balance_cents
