@@ -148,6 +148,7 @@
 		dir.r = FILE_GAP * Math.sqrt(dir.files.length) + 8;
 		orgDir[o] = dir;
 		calm = 0;
+		settle = 0;
 		layout++;
 	}
 
@@ -258,8 +259,13 @@
 
 	// Redrawing is the expensive part, so it only happens when something changed. `layout` counts changes to
 	// where orgs sit; `calm` counts frames the tree has been still, and past a few the physics rests too.
+	// A big tree can wobble back and forth between the pulls and the no-overlap rule for good, so `settle`
+	// counts frames since an org last joined, and past SETTLE_FRAMES the physics rests anyway.
 	let layout = 0;
 	let calm = 0;
+	let settle = 0;
+	const SETTLE_FRAMES = 150;
+	const settling = () => calm < 30 && settle < SETTLE_FRAMES;
 	let quietDrawn = false;
 
 	// People on screen, by index.
@@ -497,7 +503,8 @@
 			day = next;
 			if (day >= lastDay) playing = false;
 		}
-		if (calm < 30) {
+		if (settling()) {
+			settle++;
 			// The pulls and the no-overlap rule leave a jiggle well under a pixel that never quite stops, so
 			// anything below a sixth of a pixel counts as still.
 			if (simulate(3) * cam.scale > 0.15) {
@@ -567,7 +574,7 @@
 		// Nothing moving, glowing or flying: draw once and then rest until something changes.
 		const resized = `${width}x${height}` !== drawnSize;
 		drawnSize = `${width}x${height}`;
-		const busy = resized || playing || panning || calm < 30 || stirring || glowing || beams.length || sparks.length || showing.length || headlines.length;
+		const busy = resized || playing || panning || settling() || stirring || glowing || beams.length || sparks.length || showing.length || headlines.length;
 		if (!busy && quietDrawn) return;
 		quietDrawn = !busy;
 		draw();
