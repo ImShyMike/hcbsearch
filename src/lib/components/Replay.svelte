@@ -11,6 +11,7 @@
 	import { count } from '#lib/format.ts';
 	import { img } from '#lib/image.ts';
 	import type { Replay } from '#lib/server/replay.ts';
+	import { Batch, DOT, LINE, ReplayGl, dot as glDot, line as glLine, rgb } from '#lib/replayGl.ts';
 
 	let { data }: { data: Replay } = $props();
 
@@ -584,6 +585,15 @@
 
 	let tree: HTMLCanvasElement | null = null;
 	let treeKey = '';
+	// The GPU draws the tree and everything moving when it can; the 2D canvas on top then only holds labels and
+	// photos. Without WebGL2, or after the GPU drops it, the 2D canvas draws it all.
+	let glCanvas: HTMLCanvasElement;
+	let gl: ReplayGl | null | undefined;
+	let glLayout = -1;
+	const glTreeLines = new Batch(LINE);
+	const glTreeDots = new Batch(DOT);
+	const glBeams = new Batch(LINE);
+	const glDots = new Batch(DOT);
 	let treeAt = 0;
 	let treeCam = { x: 0, y: 0, scale: 1 };
 	let drawnSize = '';
@@ -648,6 +658,73 @@
 
 		// The tree itself (branches and thousands of org dots) only changes when the layout or camera does, so it's
 		// drawn onto its own canvas and copied in; everything that moves goes on top.
+		if (gl === undefined)
+			gl = ReplayGl.create(glCanvas, STAGE, () => {
+				gl = null;
+				treeKey = '';
+				quietDrawn = false;
+			});
+		if (gl) {
+			drawGl(gl, dpr, dot);
+			ctx.setTransform(1, 0, 0, 1, 0, 0);
+			ctx.clearRect(0, 0, canvas.width, canvas.height);
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+		} else drawMoving(ctx, sx, sy, dot, dpr);
+		drawOverlay(ctx, sx, sy);
+	}
+
+	/** Hands the tree (when it changed) and this frame's moving bits to the GPU. */
+	function drawGl(g: ReplayGl, dpr: number, dot: number) {
+		if (glLayout !== layout) {
+			glLayout = layout;
+			glTreeLines.reset();
+			glTreeDots.reset();
+			const branch = rgb('#ffffff');
+			for (const d of dirs) if (d.parent) glLine(glTreeLines, d.parent.x, d.parent.y, d.x, d.y, branch, 0.14);
+			for (const d of dirs) glDot(glTreeDots, d.x, d.y, d.depth === 0 ? 4 : d.depth === 1 ? 3.5 : 1.5, rgb(d.depth === 0 ? '#ffffff' : d.color), d.depth === 2 ? 0.5 : 1);
+			for (const d of dirs) {
+				const c = rgb(d.color);
+				for (const o of d.files) {
+					const [x, y] = orgPos(o);
+					glDot(glTreeDots, x, y, 0, c, 1);
+				}
+			}
+			g.setTree(glTreeLines, glTreeDots);
+		}
+		glBeams.reset();
+		for (const b of beams) {
+			const w = people.get(b.p);
+			if (!w || !orgDir[b.o]) continue;
+			const [ox, oy] = orgPos(b.o);
+			glLine(glBeams, w.x, w.y, ox, oy, rgb(orgDir[b.o]!.color), Math.max(0, b.life) * 0.55 * w.alpha);
+		}
+		glDots.reset();
+		const white = rgb('#ffffff');
+		for (let o = 0; o < orgHeat.length; o++) {
+			const h = orgHeat[o];
+			if (h < 0.05 || !orgDir[o]) continue;
+			const [x, y] = orgPos(o);
+			glDot(glDots, x, y, dot + 2.5 * h, white, h);
+		}
+		const lilac = rgb('#D7BAFF');
+		for (const s of sparks) {
+			if (!orgDir[s.a] || !orgDir[s.b]) continue;
+			const [ax, ay] = orgPos(s.a);
+			const [bx, by] = orgPos(s.b);
+			const e = s.t * s.t * (3 - 2 * s.t);
+			glDot(glDots, ax + (bx - ax) * e, ay + (by - ay) * e, s.size, lilac, Math.sin(s.t * Math.PI));
+		}
+		const stars = new Set(starring);
+		const pale = rgb('#ece6f5');
+		for (const [p, w] of people) {
+			if (stars.has(p) && photos.get(p)?.complete && photos.get(p)!.naturalWidth) continue;
+			glDot(glDots, w.x, w.y, 2.2, pale, w.alpha * 0.85);
+		}
+		g.render({ x: cam.x, y: cam.y, scale: cam.scale, width, height, dpr, dot }, glBeams, glDots);
+	}
+
+	/** The 2D way: the cached tree, then beams, glows, sparks and people over it. */
+	function drawMoving(ctx: CanvasRenderingContext2D, sx: (x: number) => number, sy: (y: number) => number, dot: number, dpr: number) {
 		const key = `${layout}|${cam.x}|${cam.y}|${cam.scale}|${canvas.width}|${canvas.height}`;
 		tree ??= document.createElement('canvas');
 		// While playing a big tree that's barely drifting, 15 redraws a second look the same as 30. Early on, or
@@ -725,6 +802,10 @@
 			ctx.fill();
 		}
 		ctx.globalAlpha = 1;
+	}
+
+	/** Photos of the busiest people, then labels: few enough that 2D draws them fine either way. */
+	function drawOverlay(ctx: CanvasRenderingContext2D, sx: (x: number) => number, sy: (y: number) => number) {
 		const size = 18;
 		for (const p of starring) {
 			const w = people.get(p);
@@ -908,6 +989,7 @@
 <div class="stage" class:big bind:this={stage}>
 	<div class="screen" bind:clientWidth={width} bind:clientHeight={height}>
 		<div role="img" aria-label="Replay of HCB organizations and the people spending at them">
+			<canvas class="gl" bind:this={glCanvas} style:width="{width}px" style:height="{height}px"></canvas>
 			<canvas bind:this={canvas} style:width="{width}px" style:height="{height}px"></canvas>
 		</div>
 		<div class="hud" aria-live="off">
@@ -1001,6 +1083,12 @@
 	}
 	canvas {
 		display: block;
+		position: relative;
+	}
+	canvas.gl {
+		position: absolute;
+		top: 0;
+		left: 0;
 	}
 	.hud {
 		position: absolute;
