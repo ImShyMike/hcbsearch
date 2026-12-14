@@ -626,42 +626,6 @@
 
 	}
 
-	/**
-	 * Shapes that share a color and opacity go into one path, drawn with one call: each canvas call costs far
-	 * more than the shape in it. Opacity is rounded to sixteenths so similar ones land together.
-	 */
-	function batch() {
-		const groups = new Map<string, Path2D>();
-		return {
-			add(color: string, alpha: number) {
-				const a = Math.round(Math.min(1, alpha) * 16);
-				if (a <= 0) return null;
-				const key = `${a}|${color}`;
-				let path = groups.get(key);
-				if (!path) groups.set(key, (path = new Path2D()));
-				return path;
-			},
-			draw(c: CanvasRenderingContext2D, how: 'fill' | 'stroke') {
-				for (const [key, path] of groups) {
-					const [a, color] = key.split('|');
-					c.globalAlpha = Number(a) / 16;
-					if (how === 'fill') {
-						c.fillStyle = color;
-						c.fill(path);
-					} else {
-						c.strokeStyle = color;
-						c.stroke(path);
-					}
-				}
-				c.globalAlpha = 1;
-			}
-		};
-	}
-	const dotAt = (path: Path2D | null, x: number, y: number, r: number) => {
-		path?.moveTo(x + r, y);
-		path?.arc(x, y, r, 0, Math.PI * 2);
-	};
-
 	function draw() {
 		const ctx = canvas.getContext('2d');
 		if (!ctx || !width || !height) return;
@@ -703,47 +667,57 @@
 
 		// Beams from people to where they spent.
 		ctx.lineWidth = 1;
-		const lines = batch();
 		for (const b of beams) {
 			const w = people.get(b.p);
 			if (!w || !orgDir[b.o]) continue;
-			const path = lines.add(orgDir[b.o]!.color, Math.max(0, b.life) * 0.55 * w.alpha);
-			if (!path) continue;
 			const [ox, oy] = orgPos(b.o);
-			path.moveTo(sx(w.x), sy(w.y));
-			path.lineTo(sx(ox), sy(oy));
+			ctx.globalAlpha = Math.max(0, b.life) * 0.55 * w.alpha;
+			ctx.strokeStyle = orgDir[b.o]!.color;
+			ctx.beginPath();
+			ctx.moveTo(sx(w.x), sy(w.y));
+			ctx.lineTo(sx(ox), sy(oy));
+			ctx.stroke();
 		}
-		lines.draw(ctx, 'stroke');
+		ctx.globalAlpha = 1;
 
 		// Orgs that just saw money glow.
-		const dots = batch();
 		for (let o = 0; o < orgHeat.length; o++) {
 			const h = orgHeat[o];
 			if (h < 0.05 || !orgDir[o]) continue;
 			const [x, y] = orgPos(o);
-			dotAt(dots.add('#ffffff', h), sx(x), sy(y), dot + 2.5 * h);
+			ctx.globalAlpha = h;
+			ctx.fillStyle = '#ffffff';
+			ctx.beginPath();
+			ctx.arc(sx(x), sy(y), dot + 2.5 * h, 0, Math.PI * 2);
+			ctx.fill();
 		}
+		ctx.globalAlpha = 1;
 
 		// Money moved between orgs.
-		dots.draw(ctx, 'fill');
-		const moved = batch();
+		ctx.fillStyle = '#D7BAFF';
 		for (const s of sparks) {
 			if (!orgDir[s.a] || !orgDir[s.b]) continue;
 			const [ax, ay] = orgPos(s.a);
 			const [bx, by] = orgPos(s.b);
 			const e = s.t * s.t * (3 - 2 * s.t);
-			dotAt(moved.add('#D7BAFF', Math.sin(s.t * Math.PI)), sx(ax + (bx - ax) * e), sy(ay + (by - ay) * e), s.size);
+			ctx.globalAlpha = Math.sin(s.t * Math.PI);
+			ctx.beginPath();
+			ctx.arc(sx(ax + (bx - ax) * e), sy(ay + (by - ay) * e), s.size, 0, Math.PI * 2);
+			ctx.fill();
 		}
-		moved.draw(ctx, 'fill');
+		ctx.globalAlpha = 1;
 
 		// People: dots, then photos for the busiest.
 		const stars = new Set(starring);
-		const folks = batch();
+		ctx.fillStyle = '#ece6f5';
 		for (const [p, w] of people) {
 			if (stars.has(p) && photos.get(p)?.complete && photos.get(p)!.naturalWidth) continue;
-			dotAt(folks.add('#ece6f5', w.alpha * 0.85), sx(w.x), sy(w.y), 2.2);
+			ctx.globalAlpha = w.alpha * 0.85;
+			ctx.beginPath();
+			ctx.arc(sx(w.x), sy(w.y), 2.2, 0, Math.PI * 2);
+			ctx.fill();
 		}
-		folks.draw(ctx, 'fill');
+		ctx.globalAlpha = 1;
 		const size = 18;
 		for (const p of starring) {
 			const w = people.get(p);
