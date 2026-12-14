@@ -81,7 +81,7 @@ const inRange = (column: Fragment, r: AmountRange) =>
 			: sql`${column} <= ${r.max}`;
 
 // Repeating one of these matches any of the values, like status:active status:frozen.
-const ANY_OF = new Set(['category', 'country', 'continent', 'status', 'type', 'org', 'user', 'kind', 'creator']);
+const ANY_OF = new Set(['category', 'country', 'continent', 'status', 'type', 'org', 'user', 'kind', 'creator', 'parent']);
 
 /** All the filters together. A left out (-key:) filter also keeps rows with nothing there. */
 function combine(filters: ModeFilter[], cond: (f: ModeFilter) => Fragment): Fragment {
@@ -115,6 +115,9 @@ function orgFilter(f: ModeFilter): Fragment {
 			return inRange(sql`o.balance_cents`, f.range!);
 		case 'raised':
 			return inRange(sql`o.total_raised_cents`, f.range!);
+		case 'parent':
+			if (['none', 'unknown'].includes(v)) return sql`o.id not in (select p.id from org_parents p)`;
+			return sql`o.id in (select p.id from org_parents p join orgs x on x.id = p.parent_id where ${orgIs(f.value)})`;
 		case 'creator': {
 			const named = () =>
 				v.startsWith('usr_') ? sql`u.id = ${f.value}` : f.exact ? sql`lower(u.full_name) = ${v}` : sql`u.full_name ilike ${like(v)}`;

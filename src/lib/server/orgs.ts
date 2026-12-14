@@ -116,6 +116,21 @@ export async function findCreators(text: string, limit = 8) {
 	];
 }
 
+export type ParentHit = { slug: string; name: string; logo: string | null; children: number };
+
+/** Orgs with sub-organizations, by name or slug, for the parent: filter. */
+export async function findParents(text: string, limit = 8) {
+	const like = `%${text.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
+	return [
+		...(await sql<ParentHit[]>`
+			select o.slug, o.name, o.logo, count(*)::int as children
+			from org_parents p join orgs o on o.id = p.parent_id join orgs c on c.id = p.id and not c.stale
+			where o.name ilike ${like} or o.slug ilike ${like}
+			group by o.id order by children desc, o.name limit ${limit}
+		`)
+	];
+}
+
 /** The org this one is part of, and its own sub-organizations. */
 export async function orgFamily(orgId: string) {
 	const [[parent], children] = await Promise.all([

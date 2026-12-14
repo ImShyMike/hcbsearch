@@ -221,6 +221,20 @@
 		}));
 	}
 
+	/** Orgs with sub-organizations, for parent:, by slug so the filter finds that exact org. */
+	async function parentItems(f: { neg: string; partial: string; at: number }): Promise<Suggestion[]> {
+		controller?.abort();
+		controller = new AbortController();
+		const res = await fetch(`/api/parents?v=${encodeURIComponent(f.partial)}`, { signal: controller.signal });
+		const found: { slug: string; name: string; logo: string | null; children: number }[] = (await res.json()).parents;
+		return found.map((o) => ({
+			label: o.name,
+			detail: `${count(o.children)} ${o.children === 1 ? 'sub-org' : 'sub-orgs'}`,
+			avatar: { src: o.logo, kind: 'org' as const },
+			...putToken(f.at, `${f.neg}parent:${o.slug}`)
+		}));
+	}
+
 	/**
 	 * People who made orgs, for creator:. The whole name goes in quotes so creator:"Alex Ren" isn't everyone
 	 * with Alex in their name, and the usr_ ID when someone else who made orgs has the same name.
@@ -303,10 +317,12 @@
 					}
 				]);
 			}
-			if ((!NAMED[key] && key !== 'creator') || p.length < 2) return show([]);
+			if ((!NAMED[key] && key !== 'creator' && key !== 'parent') || p.length < 2) return show([]);
 			timer = setTimeout(async () => {
 				try {
-					show([{ title: `${key}:`, items: key === 'creator' ? await creatorItems(f) : await namedItems(key as 'org' | 'user', f) }]);
+					const items =
+						key === 'creator' ? await creatorItems(f) : key === 'parent' ? await parentItems(f) : await namedItems(key as 'org' | 'user', f);
+					show([{ title: `${key}:`, items }]);
 				} catch (e) {
 					if ((e as Error).name !== 'AbortError') show([]);
 				}

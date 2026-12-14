@@ -166,6 +166,7 @@ export const FILTERS: Record<SearchMode, FilterSpec[]> = {
 			hint: 'Continent, or none',
 			values: plain(['North America', 'Europe', 'Asia', 'Africa', 'Oceania', 'South America', 'none'])
 		},
+		{ key: 'parent', example: 'parent:ysws', hint: "Sub-orgs of an organization, by its slug or name. none for ones that aren't a sub-org" },
 		{ key: 'creator', example: 'creator:"alex ren"', hint: 'Who made it, by name or usr_ ID. In quotes, the whole name' },
 		{ key: 'balance', example: 'balance:>1000', hint: 'Balance in dollars', examples: ['>1000', '<100', '100..1000'] },
 		{ key: 'raised', example: 'raised:10000..', hint: 'Total raised in dollars', examples: ['>10000', '1000..10000'] },

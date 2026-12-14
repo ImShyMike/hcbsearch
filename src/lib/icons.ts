@@ -35,6 +35,7 @@ import CircleDot from '@lucide/svelte/icons/circle-dot';
 import DollarSign from '@lucide/svelte/icons/dollar-sign';
 import Flag from '@lucide/svelte/icons/flag';
 import Folder from '@lucide/svelte/icons/folder';
+import FolderTree from '@lucide/svelte/icons/folder-tree';
 import Handshake from '@lucide/svelte/icons/handshake';
 import Paperclip from '@lucide/svelte/icons/paperclip';
 import Shapes from '@lucide/svelte/icons/shapes';
@@ -155,6 +156,7 @@ export const FILTER_ICONS: Record<string, Icon> = {
 	'grant-status': Gift,
 	country: Flag,
 	continent: Globe,
+	parent: FolderTree,
 	creator: UserStar,
 	balance: Wallet,
 	raised: TrendingUp,

@@ -237,7 +237,7 @@ export function dateSpanDays(q: string): number | null {
 
 /** The filters each of the other search modes takes. */
 export const MODE_FILTERS = {
-	orgs: ['is', 'category', 'country', 'continent', 'creator', 'balance', 'raised', 'transactions'],
+	orgs: ['is', 'category', 'country', 'continent', 'parent', 'creator', 'balance', 'raised', 'transactions'],
 	users: ['org'],
 	cards: ['status', 'type'],
 	grants: ['status', 'amount'],
