@@ -307,16 +307,42 @@
 	<ActivityList rows={data.activity.rows} show={['user', 'txn']} />
 	{@render pager(data.activity)}
 {:else if data.tab === 'suborgs'}
-	<ul class="names">
-		{#each data.children as c (c.slug)}
-			<li>
-				<a href="/org/{c.slug}">
-					{#if c.logo}<img class="logo" src={img(c.logo)} alt="" width="24" height="24" loading="lazy" />{:else}<span class="logo" aria-hidden="true">{c.name.charAt(0)}</span>{/if}{c.name}
-				</a>
-				{#if c.tags.length}<span class="tags">{c.tags.join(', ')}</span>{/if}
-			</li>
-		{/each}
-	</ul>
+	{@const nested = data.children.some((c) => c.subs > 0)}
+	<p class="muted">
+		{count(data.tree.orgs)} sub-orgs{nested ? ', counting their own sub-orgs,' : ''} hold {money(data.tree.balance_cents)} and have raised {money(data.tree.raised_cents)}.
+	</p>
+	<div class="scroll">
+		<table class="subs">
+			<thead>
+				<tr>
+					<th>Organization</th>
+					<th>Tags</th>
+					<th class="num">Team</th>
+					<th class="num">Balance</th>
+					<th class="num">Raised</th>
+					{#if nested}<th class="num">Sub-org balance</th>{/if}
+				</tr>
+			</thead>
+			<tbody>
+				{#each data.children as c (c.slug)}
+					<tr>
+						<td>
+							<a class="org" href="/org/{c.slug}">
+								{#if c.logo}<img class="logo" src={img(c.logo)} alt="" width="24" height="24" loading="lazy" />{:else}<span class="logo" aria-hidden="true">{c.name.charAt(0)}</span>{/if}{c.name}
+							</a>
+						</td>
+						<td class="muted">{c.tags.join(', ')}</td>
+						<td class="num">{count(c.team)}</td>
+						<td class="num">{c.balance_cents === null ? '' : money(c.balance_cents)}</td>
+						<td class="num">{c.total_raised_cents === null ? '' : money(c.total_raised_cents)}</td>
+						{#if nested}
+							<td class="num" title={c.subs ? `${count(c.subs)} sub-orgs` : undefined}>{c.subs ? money(c.sub_balance_cents) : ''}</td>
+						{/if}
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
 {:else if data.tab === 'records'}
 	<p class="muted">Payments that were canceled, rejected or returned, so they never reached the ledger.</p>
 	<RecordTable rows={data.failed.rows} />
@@ -468,33 +494,29 @@
 		break-inside: avoid;
 		border-bottom: 1px solid var(--border);
 	}
-	.names li:has(.badge),
-	.names li:has(.tags) {
+	.names li:has(.badge) {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem;
 	}
-	.names .tags {
-		flex-shrink: 0;
-		color: var(--muted);
-		font-size: var(--fs-sm);
-	}
-	.names a {
+	.names a,
+	.subs .org {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
 		min-width: 0;
 	}
-	.names img {
+	.names img,
+	.subs img {
 		flex-shrink: 0;
 		border-radius: 50%;
 		object-fit: cover;
 	}
-	.names .logo {
+	.subs .logo {
 		border-radius: 5px;
 	}
-	.names span.logo {
+	.subs span.logo {
 		display: grid;
 		place-items: center;
 		flex-shrink: 0;
@@ -505,5 +527,11 @@
 		color: var(--muted);
 		font-size: var(--fs-xs);
 		font-weight: 600;
+	}
+	.subs td {
+		vertical-align: middle;
+	}
+	.subs .org {
+		white-space: nowrap;
 	}
 </style>
