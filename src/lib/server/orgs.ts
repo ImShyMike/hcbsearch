@@ -131,26 +131,13 @@ export async function findParents(text: string, limit = 8) {
 	];
 }
 
-export type SubOrg = {
-	slug: string;
-	name: string;
-	logo: string | null;
-	tags: string[];
-	team: number;
-	balance_cents: number | null;
-	total_raised_cents: number | null;
-	/** Its own sub-orgs, and their money, all the way down. */
-	subs: number;
-	sub_balance_cents: number;
-};
-
 /**
- * The orgs this one is part of (the top one first), its own sub-organizations, and what its whole tree of
- * sub-orgs holds. HCB lets sub-orgs have sub-orgs, so both walk more than one step. The depth cap only
- * keeps a loop in the links from going forever.
+ * The orgs this one is part of (the top one first) and its own sub-organizations. HCB lets sub-orgs have
+ * sub-orgs, so the parents walk up more than one step. The depth cap only keeps a loop in the links from
+ * going forever.
  */
 export async function orgFamily(orgId: string) {
-	const [ancestors, children, [tree]] = await Promise.all([
+	const [ancestors, children] = await Promise.all([
 		sql<{ slug: string; name: string }[]>`
 			with recursive up as (
 				select p.parent_id as id, 1 as depth from org_parents p where p.id = ${orgId}
@@ -160,35 +147,44 @@ export async function orgFamily(orgId: string) {
 			select o.slug, o.name from up join orgs o on o.id = up.id order by up.depth desc
 		`,
 		// Tags are the parent's own labels for its sub-organizations.
-		sql<SubOrg[]>`
-			with recursive down as (
-				select p.id, p.id as top, 1 as depth from org_parents p where p.parent_id = ${orgId}
-				union all
-				select p.id, down.top, down.depth + 1 from down join org_parents p on p.parent_id = down.id where down.depth < 10
-			),
-			below as (
-				select d.top, count(*)::int as subs, coalesce(sum(o.balance_cents), 0) as sub_balance_cents
-				from down d join orgs o on o.id = d.id and not o.stale
-				where d.depth > 1 group by d.top
-			)
-			select o.slug, o.name, o.logo, p.tags, o.balance_cents::float8 as balance_cents, o.total_raised_cents::float8 as total_raised_cents,
-				(select count(*)::int from org_members m where m.org_id = o.id) as team,
-				coalesce(b.subs, 0) as subs, coalesce(b.sub_balance_cents, 0)::float8 as sub_balance_cents
-			from org_parents p join orgs o on o.id = p.id left join below b on b.top = o.id
+		sql<{ slug: string; name: string; logo: string | null; tags: string[] }[]>`
+			select o.slug, o.name, o.logo, p.tags from org_parents p join orgs o on o.id = p.id
 			where p.parent_id = ${orgId} and not o.stale order by o.name
-		`,
-		sql<{ orgs: number; balance_cents: number; raised_cents: number }[]>`
-			with recursive down as (
-				select p.id, 1 as depth from org_parents p where p.parent_id = ${orgId}
-				union all
-				select p.id, down.depth + 1 from down join org_parents p on p.parent_id = down.id where down.depth < 10
-			)
-			select count(*)::int as orgs, coalesce(sum(o.balance_cents), 0)::float8 as balance_cents,
-				coalesce(sum(o.total_raised_cents), 0)::float8 as raised_cents
-			from (select distinct id from down) d join orgs o on o.id = d.id and not o.stale
 		`
 	]);
-	return { parent: ancestors.at(-1) ?? null, ancestors: [...ancestors], children: [...children], tree };
+	return { parent: ancestors.at(-1) ?? null, ancestors: [...ancestors], children: [...children] };
+}
+
+export type SubOrg = {
+	id: string;
+	slug: string;
+	name: string;
+	logo: string | null;
+	parent: string;
+	tags: string[];
+	team: number;
+	balance_cents: number | null;
+	total_raised_cents: number | null;
+};
+
+/** Every sub-org under this one, all the way down, each with the org it's directly under. */
+export async function orgSubTree(orgId: string) {
+	return [
+		...(await sql<SubOrg[]>`
+			with recursive down as (
+				select p.id, p.parent_id, p.tags, 1 as depth, array[p.id] as path
+				from org_parents p join orgs o on o.id = p.id and not o.stale where p.parent_id = ${orgId}
+				union all
+				select p.id, p.parent_id, p.tags, down.depth + 1, down.path || p.id
+				from down join org_parents p on p.parent_id = down.id join orgs o on o.id = p.id and not o.stale
+				where down.depth < 10 and not p.id = any(down.path)
+			)
+			select o.id, o.slug, o.name, o.logo, d.parent_id as parent, d.tags,
+				o.balance_cents::float8 as balance_cents, o.total_raised_cents::float8 as total_raised_cents,
+				(select count(*)::int from org_members m where m.org_id = o.id) as team
+			from down d join orgs o on o.id = d.id
+		`)
+	];
 }
 
 /** Transactions on the org's ledger, not counting removed ones. */

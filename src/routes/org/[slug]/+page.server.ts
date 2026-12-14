@@ -2,7 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.ts';
 import { activityPage, cardPage, failedPage, grantPage, orgDonorCount, orgDonors, orgInvoices, orgSponsors, paymentPage } from '#lib/server/records.ts';
 import { pageOf, readParams, search } from '#lib/server/search.ts';
-import { findOrg, orgCashflow, orgCreator, orgFamily, orgMembers, orgMonthlyDonors, orgTxnCount } from '#lib/server/orgs.ts';
+import { findOrg, orgCashflow, orgCreator, orgFamily, orgMembers, orgMonthlyDonors, orgSubTree, orgTxnCount } from '#lib/server/orgs.ts';
 import { daily, flows, merchantSpend, yearParam } from '#lib/server/viz.ts';
 import type { PageServerLoad } from './$types';
 
@@ -26,9 +26,10 @@ export const load: PageServerLoad = async ({ params, url }) => {
 	const atPage = at && !url.searchParams.has('page') ? await pageOf(query, [sql`t.org_id = ${org.id}`], at) : null;
 	if (atPage) query.page = atPage;
 
-	const [members, creator, result, cards, failed, grants, payments, activity, family, txns, periods, monthly, sponsors, invoices, donorCount, donors, charts] = await Promise.all([
+	const [members, creator, subTree, result, cards, failed, grants, payments, activity, family, txns, periods, monthly, sponsors, invoices, donorCount, donors, charts] = await Promise.all([
 		orgMembers(org.id),
 		orgCreator(org.id),
+		tab === 'suborgs' ? orgSubTree(org.id) : [],
 		tab === 'transactions' ? search(query, [sql`t.org_id = ${org.id}`]) : null,
 		cardPage(sql`r.org_id = ${org.id}`, pageFor('cards')),
 		failedPage(org.id, pageFor('records')),
@@ -58,6 +59,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		...donors,
 		members,
 		creator,
+		subTree,
 		result,
 		cards,
 		failed,
