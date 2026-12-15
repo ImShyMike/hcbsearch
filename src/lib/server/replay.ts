@@ -19,6 +19,8 @@ export interface Replay {
 	events: { dd: number[]; p: number[]; o: number[] };
 	/** Org a moved c dollars to org b, `dd` days after the row before (the first counts from `start`). */
 	transfers: { dd: number[]; a: number[]; b: number[]; c: number[] };
+	/** Org o's balance reached level l, `dd` days after the row before: 0 is empty, then one level per doubling from $1. */
+	sizes: { dd: number[]; o: number[]; l: number[] };
 	/** Big moments found in the data: a name shown beside the orgs it's about, from day `d` (from `start`). */
 	moments: { d: number; text: string; orgs: number[] }[];
 	/** Moments for all of HCB, from its own announcements. */
@@ -185,7 +187,7 @@ function findMoments(
 const PHOTO_DAYS = 8;
 
 async function build(): Promise<string> {
-	const [events, transfers, firsts, funding] = await Promise.all([
+	const [events, transfers, firsts, funding, levels] = await Promise.all([
 		// Card grant spending only lives in HCB's activity feed, so those rows count too.
 		sql<{ d: string; user_id: string; org_id: string }[]>`
 			select distinct to_char(t.date, 'YYYY-MM-DD') as d, t.user_id, t.org_id from transactions t
@@ -213,6 +215,21 @@ async function build(): Promise<string> {
 			from transactions t
 			where t.source = 'ledger' and ${COUNTED} and t.amount_cents > 0 and t.date is not null
 			order by t.org_id, t.date, t.id
+		`,
+		// Each org's running balance, only on the days it crosses a doubling.
+		sql<{ d: string; org_id: string; l: number }[]>`
+			with daily as (
+				select t.org_id, t.date, sum(t.amount_cents) as cents from transactions t
+				where t.source = 'ledger' and t.date is not null and ${COUNTED}
+				group by 1, 2
+			), lvl as (
+				select org_id, date, case when bal < 100 then 0 else floor(log(2, bal / 100.0))::int + 1 end as l
+				from (select org_id, date, sum(cents) over (partition by org_id order by date) as bal from daily) r
+			)
+			select to_char(date, 'YYYY-MM-DD') as d, org_id, l from (
+				select *, lag(l) over (partition by org_id order by date) as prev from lvl
+			) x where prev is distinct from l
+			order by date
 		`
 	]);
 
@@ -374,6 +391,7 @@ async function build(): Promise<string> {
 		people,
 		events: { dd: [], p: [], o: [] },
 		transfers: { dd: [], a: [], b: [], c: [] },
+		sizes: { dd: [], o: [], l: [] },
 		moments: [],
 		news: HISTORY.map((h) => ({ d: dayOf(h.date), text: h.text }))
 	};
@@ -415,6 +433,16 @@ async function build(): Promise<string> {
 		born[b] = Math.min(born[b], d);
 	}
 	orgs.born.push(...born);
+	last = 0;
+	for (const v of levels) {
+		const o = orgAt.get(v.org_id);
+		if (o === undefined) continue;
+		const d = dayOf(v.d);
+		out.sizes.dd.push(d - last);
+		out.sizes.o.push(o);
+		out.sizes.l.push(v.l);
+		last = d;
+	}
 	const seen = firstOrgOf.map((o, p) => [o, p]).filter(([o]) => o >= 0);
 	const fundedBy = Array<string | null>(orgs.name.length).fill(null);
 	const fundedOn = Array<number>(orgs.name.length).fill(0);

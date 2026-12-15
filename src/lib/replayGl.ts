@@ -36,7 +36,7 @@ export function rgb(hex: string): [number, number, number] {
 	return c;
 }
 
-/** A dot: x, y, radius in CSS pixels (0 means the org dot size), r, g, b, alpha. */
+/** A dot: x, y, radius in CSS pixels (0 means the org dot size, below 0 that many times it), r, g, b, alpha. */
 export const DOT = 7;
 export function dot(b: Batch, x: number, y: number, r: number, c: [number, number, number], a: number) {
 	const i = b.next();
@@ -104,7 +104,7 @@ out vec2 v;
 out float r;
 out vec4 c;
 void main() {
-	r = rad > 0.0 ? rad : orgDot;
+	r = rad > 0.0 ? rad : rad < 0.0 ? -rad * orgDot : orgDot;
 	v = corner * (r + 1.0 / dpr);
 	gl_Position = clip(screen(pos) + v);
 	c = col;

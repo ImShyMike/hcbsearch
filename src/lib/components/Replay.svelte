@@ -43,6 +43,7 @@
 	const PHOTOS = 60; // the busiest people on screen show their photo
 	const NAMES = 6; // and the busiest few their name
 	const FILE_GAP = 5; // world units between orgs in a branch's cluster
+	const ORG_R = 1.8; // an org dot's radius in world units, at normal size
 	const STAGE = '#161519';
 
 	// Unpacking: days from gaps, and the day each org first shows up.
@@ -53,6 +54,7 @@
 	// Read once: a replay doesn't change under itself.
 	const ev = untrack(() => ({ d: absolute(data.events.dd), p: data.events.p, o: data.events.o }));
 	const tr = untrack(() => ({ d: absolute(data.transfers.dd), a: data.transfers.a, b: data.transfers.b, c: data.transfers.c }));
+	const sz = untrack(() => ({ d: absolute(data.sizes.dd), o: data.sizes.o, l: data.sizes.l }));
 	const lastDay = Math.max(ev.d.at(-1) ?? 0, tr.d.at(-1) ?? 0);
 	const t0 = untrack(() => Date.parse(`${data.start}T00:00:00Z`));
 	const dateOf = (day: number) => new Date(t0 + Math.floor(day) * 86_400_000);
@@ -102,6 +104,9 @@
 	let orgDx: Float64Array;
 	let orgDy: Float64Array;
 	let orgHeat: Float32Array;
+	let orgLevel: Uint8Array;
+	/** How much bigger than usual an org's dot is: a $1k balance is normal, and it doubles every 16 times more. */
+	const orgScale = (o: number) => (orgLevel[o] ? Math.min(8, Math.max(0.5, 2 ** ((orgLevel[o] - 10) / 4))) : 0.5);
 
 	function resetTree() {
 		root = { parent: null, x: 0, y: 0, vx: 0, vy: 0, files: [], r: 30, label: 'HCB', color: '#ffffff', depth: 0 };
@@ -112,6 +117,7 @@
 		orgDx = new Float64Array(data.orgs.name.length);
 		orgDy = new Float64Array(data.orgs.name.length);
 		orgHeat = new Float32Array(data.orgs.name.length);
+		orgLevel = new Uint8Array(data.orgs.name.length);
 	}
 
 	function dirFor(o: number): Dir {
@@ -150,19 +156,27 @@
 		if (orgDir[o]) return;
 		const dir = dirFor(o);
 		orgSlot[o] = dir.files.length;
-		const k = orgSlot[o];
-		const r = FILE_GAP * Math.sqrt(k + 0.5);
-		orgDx[o] = Math.cos(k * GOLDEN) * r;
-		orgDy[o] = Math.sin(k * GOLDEN) * r;
 		dir.files.push(o);
-		dir.r = FILE_GAP * Math.sqrt(dir.files.length) + 8;
 		orgDir[o] = dir;
+		respace(dir);
 		calm = 0;
 		settle = 0;
 		layout++;
 	}
 
 	const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+	/** Lays a cluster's orgs on a spiral, each taking room for its dot's size, and sizes the cluster to fit. */
+	function respace(dir: Dir) {
+		let area = 0;
+		dir.files.forEach((o, k) => {
+			const w = ((ORG_R * orgScale(o) + FILE_GAP - ORG_R) / FILE_GAP) ** 2;
+			const r = FILE_GAP * Math.sqrt(area + w / 2);
+			area += w;
+			orgDx[o] = Math.cos(k * GOLDEN) * r;
+			orgDy[o] = Math.sin(k * GOLDEN) * r;
+		});
+		dir.r = FILE_GAP * Math.sqrt(area) + 8;
+	}
 	function orgPos(o: number): [number, number] {
 		const dir = orgDir[o]!;
 		return [dir.x + orgDx[o], dir.y + orgDy[o]];
@@ -337,6 +351,7 @@
 	let shownPeople = $state(0);
 	let evAt = 0;
 	let trAt = 0;
+	let szAt = 0;
 	// Orgs appear the first day money moves there, in that order.
 	const born = untrack(() => data.orgs.born ?? []);
 	const bornOrder = born.map((_, o) => o).sort((a, b) => born[a] - born[b]);
@@ -430,6 +445,8 @@
 		sparks = [];
 		evAt = firstAfter(ev.d, day);
 		trAt = firstAfter(tr.d, day);
+		szAt = firstAfter(sz.d, day);
+		for (let i = 0; i < szAt; i++) orgLevel[sz.o[i]] = sz.l[i];
 		momentAt = firstAfter(momentDays, day);
 		newsAt = firstAfter(newsDays, day);
 		showing = [];
@@ -460,6 +477,18 @@
 		}
 		if (beams.length > 1500) beams.splice(0, beams.length - 1500);
 		if (sparks.length > 400) sparks.splice(0, sparks.length - 400);
+		if (szAt < sz.d.length && sz.d[szAt] <= to) {
+			const grew = new Set<Dir>();
+			while (szAt < sz.d.length && sz.d[szAt] <= to) {
+				orgLevel[sz.o[szAt]] = sz.l[szAt];
+				const dir = orgDir[sz.o[szAt]];
+				if (dir) grew.add(dir);
+				szAt++;
+			}
+			for (const dir of grew) respace(dir);
+			settle = 0;
+			layout++;
+		}
 		while (bornAt < bornOrder.length && bornDays[bornAt] <= to) {
 			place(bornOrder[bornAt]);
 			orgHeat[bornOrder[bornAt]] = 0.7;
@@ -648,7 +677,6 @@
 
 		// Orgs, one path per color. Up to a couple of pixels a square looks just like a circle and is far
 		// cheaper to draw.
-		const round = dot > 2.2;
 		const byColor = new Map<string, number[]>();
 		for (const d of dirs) if (d.files.length) byColor.set(d.color, [...(byColor.get(d.color) ?? []), ...d.files]);
 		for (const [color, orgs] of byColor) {
@@ -656,10 +684,11 @@
 			c.beginPath();
 			for (const o of orgs) {
 				const [x, y] = orgPos(o);
-				if (round) {
-					c.moveTo(sx(x) + dot, sy(y));
-					c.arc(sx(x), sy(y), dot, 0, Math.PI * 2);
-				} else c.rect(sx(x) - dot, sy(y) - dot, dot * 2, dot * 2);
+				const r = dot * orgScale(o);
+				if (r > 2.2) {
+					c.moveTo(sx(x) + r, sy(y));
+					c.arc(sx(x), sy(y), r, 0, Math.PI * 2);
+				} else c.rect(sx(x) - r, sy(y) - r, r * 2, r * 2);
 			}
 			c.fill();
 		}
@@ -677,7 +706,7 @@
 		}
 		const sx = (x: number) => (x - cam.x) * cam.scale + width / 2;
 		const sy = (y: number) => (y - cam.y) * cam.scale + height / 2;
-		const dot = Math.max(1.2, 1.8 * cam.scale);
+		const dot = Math.max(1.2, ORG_R * cam.scale);
 
 		// The tree itself (branches and thousands of org dots) only changes when the layout or camera does, so it's
 		// drawn onto its own canvas and copied in; everything that moves goes on top.
@@ -712,7 +741,7 @@
 				const c = rgb(d.color);
 				for (const o of d.files) {
 					const [x, y] = orgPos(o);
-					glDot(glTreeDots, x, y, 0, c, 1);
+					glDot(glTreeDots, x, y, -orgScale(o), c, 1);
 				}
 			}
 			g.setTree(glTreeLines, glTreeDots);
