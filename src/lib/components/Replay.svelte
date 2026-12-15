@@ -191,8 +191,8 @@
 			d.x += (Math.cos(a) * far * kx - d.x) * 0.1;
 			d.y += (Math.sin(a) * far * ky - d.y) * 0.1;
 		}
-		// Pairs are checked in order of x, and a cluster stops looking once the next one is further right than
-		// anything could reach.
+		// Overlaps are checked in order of x, and a cluster stops looking once the next one is further right
+		// than anything could touch it.
 		let maxR = 0;
 		for (const d of dirs) maxR = Math.max(maxR, d.r);
 		const byX = dirs.slice();
@@ -208,13 +208,10 @@
 				d.vy += (ty - d.y) * 0.02 - d.y * 0.015 * (wide - 1);
 			}
 			// HCB and the categories stay put; branches get pushed off them and off each other.
-			byX.sort((a, b) => a.x - b.x);
-			for (let i = 0; i < byX.length; i++) {
-				const a = byX[i];
-				const reach = (a.r + maxR + 14) * 2;
-				for (let j = i + 1; j < byX.length; j++) {
-					const b = byX[j];
-					if (b.x - a.x > reach) break;
+			for (let i = 0; i < dirs.length; i++) {
+				const a = dirs[i];
+				for (let j = i + 1; j < dirs.length; j++) {
+					const b = dirs[j];
 					if (a.depth <= 1 && b.depth <= 1) continue;
 					const dx = a.x - b.x;
 					const dy = a.y - b.y;
