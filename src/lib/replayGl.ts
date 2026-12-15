@@ -145,6 +145,17 @@ void main() {
 	o = vec4(c.rgb * a, a);
 }`;
 
+/** Clears a texture on the GPU, so the browser doesn't zero it itself on the first upload. */
+function clearTexture(gl: WebGL2RenderingContext, tex: WebGLTexture) {
+	const fb = gl.createFramebuffer();
+	gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+	gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+	gl.clearColor(0, 0, 0, 0);
+	gl.clear(gl.COLOR_BUFFER_BIT);
+	gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+	gl.deleteFramebuffer(fb);
+}
+
 // Labels and photos: rectangles of the atlas texture, placed in screen pixels.
 const SPRITE_VS = `${HEAD}
 layout(location = 0) in vec2 corner;
@@ -266,21 +277,21 @@ export class ReplayGl {
 		const atlas = gl.createTexture();
 		gl.bindTexture(gl.TEXTURE_2D, atlas);
 		gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, ATLAS, ATLAS);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-		// Cleared on the GPU now, so the first upload doesn't make the browser zero the whole thing itself.
-		const fb = gl.createFramebuffer();
-		gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-		gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, atlas, 0);
-		gl.clearColor(0, 0, 0, 0);
-		gl.clear(gl.COLOR_BUFFER_BIT);
-		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-		gl.deleteFramebuffer(fb);
+		clearTexture(gl, atlas);
 		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
 		const spriteLayer = layer(spriteProg, dotCorners, [4, 4, 1]);
 		return new ReplayGl(gl, rgb(background), atlas, lineLayer(), dotLayer(), lineLayer(), dotLayer(), spriteLayer);
+	}
+
+	/** Starts the atlas over. The gaps between pictures have to be see-through again, since edges blend into them. */
+	private resetAtlas() {
+		this.placed.clear();
+		this.rowX = this.rowY = this.rowH = 0;
+		clearTexture(this.gl, this.atlas);
 	}
 
 	private upload(l: Layer, b: Batch) {
@@ -303,8 +314,7 @@ export class ReplayGl {
 	sprite(b: Batch, key: string, w: number, h: number, x: number, y: number, alpha: number, dpr: number, paint: (c: CanvasRenderingContext2D) => void) {
 		if (dpr !== this.atlasDpr) {
 			this.atlasDpr = dpr;
-			this.placed.clear();
-			this.rowX = this.rowY = this.rowH = 0;
+			this.resetAtlas();
 		}
 		let at = this.placed.get(key);
 		if (!at) {
@@ -316,10 +326,7 @@ export class ReplayGl {
 				this.rowY += this.rowH + 1;
 				this.rowH = 0;
 			}
-			if (this.rowY + ph > ATLAS) {
-				this.placed.clear();
-				this.rowX = this.rowY = this.rowH = 0;
-			}
+			if (this.rowY + ph > ATLAS) this.resetAtlas();
 			const c = this.scratch;
 			c.width = pw;
 			c.height = ph;
@@ -336,9 +343,8 @@ export class ReplayGl {
 		}
 		const i = b.next();
 		const d = b.data;
-		// On whole device pixels, so the picture lands one to one and stays sharp.
-		d[i] = Math.round(x * dpr) / dpr;
-		d[i + 1] = Math.round(y * dpr) / dpr;
+		d[i] = x;
+		d[i + 1] = y;
 		d[i + 2] = at[4];
 		d[i + 3] = at[5];
 		d[i + 4] = at[0];
