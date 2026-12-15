@@ -98,6 +98,9 @@
 	let dirByKey = new Map<string, Dir>();
 	let orgDir: (Dir | null)[] = [];
 	let orgSlot: number[] = [];
+	// Where each org sits relative to its cluster's middle, worked out once when it joins.
+	let orgDx: Float64Array;
+	let orgDy: Float64Array;
 	let orgHeat: Float32Array;
 
 	function resetTree() {
@@ -106,6 +109,8 @@
 		dirByKey = new Map();
 		orgDir = Array(data.orgs.name.length).fill(null);
 		orgSlot = Array(data.orgs.name.length).fill(0);
+		orgDx = new Float64Array(data.orgs.name.length);
+		orgDy = new Float64Array(data.orgs.name.length);
 		orgHeat = new Float32Array(data.orgs.name.length);
 	}
 
@@ -145,6 +150,10 @@
 		if (orgDir[o]) return;
 		const dir = dirFor(o);
 		orgSlot[o] = dir.files.length;
+		const k = orgSlot[o];
+		const r = FILE_GAP * Math.sqrt(k + 0.5);
+		orgDx[o] = Math.cos(k * GOLDEN) * r;
+		orgDy[o] = Math.sin(k * GOLDEN) * r;
 		dir.files.push(o);
 		dir.r = FILE_GAP * Math.sqrt(dir.files.length) + 8;
 		orgDir[o] = dir;
@@ -156,9 +165,7 @@
 	const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 	function orgPos(o: number): [number, number] {
 		const dir = orgDir[o]!;
-		const k = orgSlot[o];
-		const r = FILE_GAP * Math.sqrt(k + 0.5);
-		return [dir.x + Math.cos(k * GOLDEN) * r, dir.y + Math.sin(k * GOLDEN) * r];
+		return [dir.x + orgDx[o], dir.y + orgDy[o]];
 	}
 
 	// Categories sit on fixed spokes around HCB, as far out as their countries need; countries fan out past their
@@ -184,6 +191,11 @@
 			d.x += (Math.cos(a) * far * kx - d.x) * 0.1;
 			d.y += (Math.sin(a) * far * ky - d.y) * 0.1;
 		}
+		// Pairs are checked in order of x, and a cluster stops looking once the next one is further right than
+		// anything could reach.
+		let maxR = 0;
+		for (const d of dirs) maxR = Math.max(maxR, d.r);
+		const byX = dirs.slice();
 		for (let s = 0; s < steps; s++) {
 			for (const d of dirs) {
 				if (d.depth !== 2) continue;
@@ -196,10 +208,13 @@
 				d.vy += (ty - d.y) * 0.02 - d.y * 0.015 * (wide - 1);
 			}
 			// HCB and the categories stay put; branches get pushed off them and off each other.
-			for (let i = 0; i < dirs.length; i++) {
-				const a = dirs[i];
-				for (let j = i + 1; j < dirs.length; j++) {
-					const b = dirs[j];
+			byX.sort((a, b) => a.x - b.x);
+			for (let i = 0; i < byX.length; i++) {
+				const a = byX[i];
+				const reach = (a.r + maxR + 14) * 2;
+				for (let j = i + 1; j < byX.length; j++) {
+					const b = byX[j];
+					if (b.x - a.x > reach) break;
 					if (a.depth <= 1 && b.depth <= 1) continue;
 					const dx = a.x - b.x;
 					const dy = a.y - b.y;
@@ -227,10 +242,14 @@
 			// Then a hard rule: no two clusters overlap, whatever pulls on them. Moved apart by however much they
 			// overlap, all of it on the one that can move.
 			for (let pass = 0; pass < 2; pass++) {
-				for (let i = 0; i < dirs.length; i++) {
-					const a = dirs[i];
-					for (let j = i + 1; j < dirs.length; j++) {
-						const b = dirs[j];
+				byX.sort((a, b) => a.x - b.x);
+				for (let i = 0; i < byX.length; i++) {
+					const a = byX[i];
+					// Some slack, since clusters move while this pass runs.
+					const reach = a.r + maxR + 10 + 25;
+					for (let j = i + 1; j < byX.length; j++) {
+						const b = byX[j];
+						if (b.x - a.x > reach) break;
 						const fa = a.depth <= 1;
 						const fb = b.depth <= 1;
 						if (fa && fb) continue;
@@ -278,6 +297,9 @@
 		score: number;
 		seen: number;
 		angle: number;
+		/** Where it hovers next to its org, from the angle. */
+		ax: number;
+		ay: number;
 		alpha: number;
 	}
 	let people = new Map<number, Person>();
@@ -292,7 +314,8 @@
 		let who = people.get(p);
 		if (!who) {
 			const a = Math.random() * Math.PI * 2;
-			who = { x: ox + Math.cos(a) * 80, y: oy + Math.sin(a) * 80, org: o, last: day, score: 0, seen: day, angle: (p * 2.399) % (Math.PI * 2), alpha: 0 };
+			const angle = (p * 2.399) % (Math.PI * 2);
+			who = { x: ox + Math.cos(a) * 80, y: oy + Math.sin(a) * 80, org: o, last: day, score: 0, seen: day, angle, ax: Math.cos(angle) * 12, ay: Math.sin(angle) * 12, alpha: 0 };
 			people.set(p, who);
 		}
 		who.score = who.score * Math.exp(-(day - who.seen) / 14) + 1;
@@ -525,16 +548,17 @@
 		// Fade and move people, drop the ones gone quiet.
 		const ease = 1 - Math.exp(-dt * 3);
 		let stirring = false;
+		const today = day;
 		for (const [p, w] of people) {
-			const quiet = day - w.last > IDLE_DAYS;
+			const quiet = today - w.last > IDLE_DAYS;
 			w.alpha = Math.max(0, Math.min(1, w.alpha + (quiet ? -dt * 1.5 : dt * 3)));
 			if (quiet && w.alpha === 0) {
 				people.delete(p);
 				continue;
 			}
-			const [ox, oy] = orgPos(w.org);
-			const dx = (ox + Math.cos(w.angle) * 12 - w.x) * ease;
-			const dy = (oy + Math.sin(w.angle) * 12 - w.y) * ease;
+			const dir = orgDir[w.org]!;
+			const dx = (dir.x + orgDx[w.org] + w.ax - w.x) * ease;
+			const dy = (dir.y + orgDy[w.org] + w.ay - w.y) * ease;
 			w.x += dx;
 			w.y += dy;
 			if (Math.abs(dx) + Math.abs(dy) > 0.01 || (w.alpha > 0 && w.alpha < 1)) stirring = true;
@@ -590,6 +614,7 @@
 	let glCanvas: HTMLCanvasElement;
 	let gl: ReplayGl | null | undefined;
 	let glLayout = -1;
+	const textWidths = new Map<string, number>();
 	const glTreeLines = new Batch(LINE);
 	const glTreeDots = new Batch(DOT);
 	const glBeams = new Batch(LINE);
@@ -843,11 +868,28 @@
 		ctx.textBaseline = 'middle';
 		ctx.lineWidth = 3;
 		ctx.strokeStyle = STAGE;
+		// Reading or setting ctx.font makes the browser parse or print the whole font, so it's only set when it
+		// changes and the current one is kept here.
+		let cur = '';
+		const useFont = (f: string) => {
+			if (f === cur) return;
+			cur = f;
+			ctx.font = f;
+		};
+		const measure = (text: string) => {
+			const key = `${cur}|${text}`;
+			let w = textWidths.get(key);
+			if (w === undefined) {
+				w = ctx.measureText(text).width;
+				textWidths.set(key, w);
+			}
+			return w;
+		};
 		const label = (text: string, x: number, y: number, font: string, color: string) => {
 			if (g) {
-				ctx.font = font;
+				useFont(font);
 				// The outline reaches 1.5px past the letters; the box leaves room for it and for descenders.
-				const w = ctx.measureText(text).width + 6;
+				const w = measure(text) + 6;
 				const h = Number(/(\d+)px/.exec(font)?.[1] ?? 12) + 8;
 				const left = ctx.textAlign === 'center' ? x - w / 2 : x - 3;
 				g.sprite(glSprites, `${font}|${color}|${text}`, w, h, left, y - h / 2, ctx.globalAlpha, dpr, (c) => {
@@ -861,7 +903,7 @@
 				});
 				return;
 			}
-			ctx.font = font;
+			useFont(font);
 			ctx.strokeText(text, x, y);
 			ctx.fillStyle = color;
 			ctx.fillText(text, x, y);
@@ -894,8 +936,8 @@
 			const reach = dist[Math.floor((dist.length - 1) * 0.8)] * cam.scale;
 			let x = sx(cx);
 			let y = sy(cy) - reach - 12;
-			ctx.font = '700 15px system-ui, sans-serif';
-			const w = ctx.measureText(moments[sh.m].text).width;
+			useFont('700 15px system-ui, sans-serif');
+			const w = measure(moments[sh.m].text);
 			// Kept on the stage: below the cluster when there's no room above.
 			if (y < 18) y = sy(cy) + reach + 20;
 			y = Math.max(18, Math.min(height - 12, y));
@@ -910,7 +952,7 @@
 			// Always shown, even over another label: it's what's happening right now.
 			taken.push([x - w / 2, y - 9, x + w / 2, y + 9]);
 			ctx.globalAlpha = Math.min(1, sh.age * 3, (SHOW_SECONDS - sh.age) / 1.5);
-			label(moments[sh.m].text, x, y, ctx.font, '#D7BAFF');
+			label(moments[sh.m].text, x, y, cur, '#D7BAFF');
 		}
 		ctx.globalAlpha = 1;
 		label('HCB', sx(0), sy(0) - 14, '700 14px system-ui, sans-serif', '#ffffff');
@@ -919,9 +961,9 @@
 			// Right above its own junction dot.
 			const x = sx(d.x);
 			const y = sy(d.y) - 13;
-			ctx.font = '600 13px system-ui, sans-serif';
-			const w = ctx.measureText(d.label).width;
-			if (free(x - w / 2, y - 8, w, 16)) label(d.label, x, y, ctx.font, '#ffffff');
+			useFont('600 13px system-ui, sans-serif');
+			const w = measure(d.label);
+			if (free(x - w / 2, y - 8, w, 16)) label(d.label, x, y, cur, '#ffffff');
 		}
 		// Bigger clusters pick their spot first. A big cluster's name sits in its middle, where it can't be
 		// mistaken for a neighbor's; a small one's goes under it, or above it, and is skipped when both are taken.
@@ -932,14 +974,14 @@
 			if (d.depth !== 2 || d.files.length < (program ? 8 : 25) || d.r * cam.scale < (program ? 10 : 18)) continue;
 			const x = sx(d.x);
 			const r = d.r * cam.scale;
-			ctx.font = '11px system-ui, sans-serif';
+			useFont('11px system-ui, sans-serif');
 			const big = r >= 30;
-			if (big) ctx.font = '600 12px system-ui, sans-serif';
-			const wide = ctx.measureText(d.label).width;
+			if (big) useFont('600 12px system-ui, sans-serif');
+			const wide = measure(d.label);
 			const spot = (big ? [0, 16, -16] : [r + 8, -r - 8])
 				.map((dy) => sy(d.y) + dy)
 				.find((y) => y > 12 && y < height - 8 && free(x - wide / 2, y - 7, wide, 14));
-			if (spot !== undefined) label(d.label, x, spot, ctx.font, big ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.6)');
+			if (spot !== undefined) label(d.label, x, spot, cur, big ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.6)');
 		}
 		ctx.textAlign = 'left';
 		let named = 0;
@@ -949,11 +991,11 @@
 			if (!w || w.alpha < 0.5) continue;
 			const x = sx(w.x) + 13;
 			const y = sy(w.y);
-			ctx.font = '12px system-ui, sans-serif';
+			useFont('12px system-ui, sans-serif');
 			const name = data.people.name[p];
-			if (!free(x, y - 8, ctx.measureText(name).width, 16)) continue;
+			if (!free(x, y - 8, measure(name), 16)) continue;
 			ctx.globalAlpha = w.alpha;
-			label(name, x, y, ctx.font, '#ece6f5');
+			label(name, x, y, cur, '#ece6f5');
 			named++;
 		}
 		ctx.globalAlpha = 1;
