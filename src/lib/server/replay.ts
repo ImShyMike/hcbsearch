@@ -240,7 +240,9 @@ async function build(): Promise<string> {
 				case when o.category is distinct from 'hack_club_hq' and exists (
 					select 1 from org_parents x join orgs p on p.id = x.parent_id
 					where x.id = o.id and p.category = 'hack_club_hq'
-				) then 'satellite_event' else o.category end as category
+				) then 'satellite_event'
+				when o.category = 'nonprofit' and o.name ~* '\\m(frc|ftc|fll)\\M|robotic|^(team\\s*)?#?\\d{1,5}(\\s|$)' then 'robotics_team'
+				else o.category end as category
 			from orgs o where o.id = any(${orgIds})
 		`,
 		sql<{ id: string; full_name: string | null; photo: string | null }[]>`select id, full_name, photo from users where id = any(${userIds})`,
