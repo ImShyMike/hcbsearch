@@ -14,7 +14,16 @@ Start with search when you don't know what kind of thing the user means. search_
 Answers and most rows have url fields that link to the page here, for citing.`;
 
 function build(ctx: McpRequestContext) {
-	const server = new McpServer({ name: 'hcb-search', title: 'HCB Search', version: '1.0.0' }, { instructions: INSTRUCTIONS });
+	const server = new McpServer(
+		{ name: 'hcb-search', title: 'HCB Search', version: '1.0.0' },
+		{
+			instructions: INSTRUCTIONS,
+			capabilities: {
+				tools: { listChanged: false },
+				resources: { listChanged: false }
+			}
+		}
+	);
 	const origin = process.env.ORIGIN ?? (ctx.requestInfo ? new URL(ctx.requestInfo.url).origin : '');
 	const k = kit(server, origin);
 	registerFind(k);
