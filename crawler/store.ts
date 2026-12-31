@@ -1,5 +1,6 @@
 import type { Fragment, TransactionSql } from 'postgres';
 import { sql } from '../src/lib/server/db';
+import { changed, whenChanged } from './changes';
 import type { CardGrantRow, GrantItemRow, PaymentRow } from './html';
 import { pairByTime, pairGrantsToCards } from './match';
 import {
@@ -54,7 +55,7 @@ export async function upsertUsers(users: ApiUser[]) {
 export async function upsertOrgs(orgs: ApiOrg[], listed = true) {
 	const rows = dedupe(orgs).map((o) => orgRow(o, listed));
 	if (!rows.length) return;
-	await retryDeadlock(() => sql`
+	const stored = await retryDeadlock(() => sql<{ renamed: boolean }[]>`
 		insert into orgs ${sql(rows)}
 		on conflict (id) do update set
 			slug = excluded.slug,
@@ -74,7 +75,9 @@ export async function upsertOrgs(orgs: ApiOrg[], listed = true) {
 			listed = excluded.listed,
 			last_seen_at = now(),
 			stale = false
+		returning old.name is distinct from new.name as renamed
 	`);
+	changed('orgs', stored.some((o) => o.renamed));
 
 	await upsertUsers(orgs.flatMap((o) => o.users ?? []));
 	const members = orgs.flatMap((o) => (o.users ?? []).map((u) => ({ org_id: o.id, user_id: u.id })))
@@ -91,7 +94,7 @@ export async function upsertTransactions(txns: ApiTransaction[], ledgerOrgId: st
 	if (!txns.length) return;
 	await upsertUsers(txns.flatMap(transactionUsers));
 	const rows = dedupe(txns.map((t) => transactionRow(t, ledgerOrgId)));
-	await retryDeadlock(() => sql`
+	const stored = await retryDeadlock(() => sql<{ differs: boolean }[]>`
 		insert into transactions ${sql(rows)}
 		on conflict (id) do update set
 			org_id = excluded.org_id,
@@ -131,7 +134,13 @@ export async function upsertTransactions(txns: ApiTransaction[], ledgerOrgId: st
 			source = 'ledger',
 			deleted_at = null,
 			last_seen_at = now()
+		-- What the re-checks read (see changes.ts). A new row differs from its empty old one.
+		returning (old.id, old.org_id, old.date, old.amount_cents, old.memo, old.type, old.pending, old.user_id, old.card_id,
+				old.linked_id, old.source, old.deleted_at)
+			is distinct from (new.id, new.org_id, new.date, new.amount_cents, new.memo, new.type, new.pending, new.user_id, new.card_id,
+				new.linked_id, new.source, new.deleted_at) as differs
 	`);
+	changed('ledger', stored.some((t) => t.differs));
 	await applyActivityTimes(rows.map((r) => r.id));
 }
 
@@ -163,20 +172,22 @@ async function refreshOrgsFromFeed(items: ApiActivity[]) {
 		const o = a.organization as ApiOrg | null | undefined;
 		if (o?.id && o.slug && o.balances) latest.set(o.id, o);
 	}
-	let changed = 0;
+	let updated = 0;
 	for (const o of latest.values()) {
 		const r = orgRow(o);
-		const res = await retryDeadlock(() => sql`
+		const res = await retryDeadlock(() => sql<{ renamed: boolean }[]>`
 			update orgs set name = ${r.name}, category = ${r.category}, website = ${r.website}, logo = ${r.logo},
 				transparent = ${r.transparent}, demo_mode = ${r.demo_mode}, frozen = ${r.frozen},
 				balance_cents = ${r.balance_cents}, fee_balance_cents = ${r.fee_balance_cents},
 				incoming_balance_cents = ${r.incoming_balance_cents}, total_raised_cents = ${r.total_raised_cents},
 				raw = ${sql.json(r.raw as never)}
 			where id = ${r.id} and raw is distinct from ${sql.json(r.raw as never)}::jsonb
+			returning old.name is distinct from new.name as renamed
 		`);
-		changed += res.count;
+		changed('orgs', res.some((o) => o.renamed));
+		updated += res.count;
 	}
-	return changed;
+	return updated;
 }
 
 /**
@@ -187,7 +198,12 @@ export async function upsertActivities(items: ApiActivity[]) {
 	const rows = dedupe(items.filter((a) => a?.id && a.key && a.created_at)).map(activityRow);
 	// Only full user objects: a bare id would blank the stored name.
 	await upsertUsers(items.map((a) => a.user).filter((u): u is ApiUser => Boolean(u?.id && u.full_name !== undefined)));
-	if (rows.length) await retryDeadlock(() => sql`insert into activities ${sql(rows)} on conflict (id) do nothing`);
+	if (rows.length) {
+		const added = await retryDeadlock(
+			() => sql<{ key: string }[]>`insert into activities ${sql(rows)} on conflict (id) do nothing returning key`
+		);
+		changed('feed', added.some((a) => a.key === 'raw_pending_stripe_transaction.create'));
+	}
 	// Balances are a bonus here: a failure mustn't hold up the feed.
 	const orgs = await refreshOrgsFromFeed(items).catch((err) => {
 		console.warn(`org refresh from the feed: ${err}`);
@@ -235,6 +251,7 @@ export async function promoteFeedTransactions(limit = 2000) {
 		}))
 	);
 	const res = await retryDeadlock(() => sql`insert into transactions ${sql(rows)} on conflict (id) do nothing`);
+	changed('ledger', res.count);
 	return res.count;
 }
 
@@ -340,7 +357,7 @@ export async function upsertObjects(items: ApiObject[], orgId: string, endpoint:
 	const rows = dedupe(items.filter((o) => o?.id)).map((o) => objectRow(o, orgId, endpoint));
 	if (!rows.length) return 0;
 	await upsertUsers(items.flatMap(objectUsers).filter((u) => u.full_name !== undefined));
-	await retryDeadlock(() => sql`
+	const stored = await retryDeadlock(() => sql<{ card: boolean }[]>`
 		insert into objects ${sql(rows)}
 		on conflict (id, org_id) do update set
 			kind = excluded.kind,
@@ -355,7 +372,10 @@ export async function upsertObjects(items: ApiObject[], orgId: string, endpoint:
 			raw = excluded.raw,
 			last_seen_at = now(),
 			deleted_at = null
+		returning new.kind = 'card' and (old.id, old.user_id, old.happened_at, old.deleted_at)
+			is distinct from (new.id, new.user_id, new.happened_at, new.deleted_at) as card
 	`);
+	changed('cards', stored.some((o) => o.card));
 	const others = [...new Set(rows.map((r) => r.other_org_id).filter((id): id is string => Boolean(id)))].sort();
 	if (others.length) {
 		await retryDeadlock(() => sql`
@@ -904,10 +924,14 @@ export async function linkGrantCards() {
 		where t.card_id = g.card_id and t.org_id = g.org_id and t.source = 'feed' and t.card_grant_id is distinct from g.id
 	`;
 	// Grants whose card changed or that lost swipes pair their rows again.
-	const changed = new Set([...wrong, ...cards, ...left].map((g) => g.id));
-	for (const id of changed) await matchGrantItems(id);
-	return { cards: cards.count, wrongCards: wrong.count, swipes: swipes.count, left: left.count, rematched: changed.size };
+	const rematch = new Set([...wrong, ...cards, ...left].map((g) => g.id));
+	for (const id of rematch) await matchGrantItems(id);
+	changed('grants', rematch.size + swipes.count);
+	return { cards: cards.count, wrongCards: wrong.count, swipes: swipes.count, left: left.count, rematched: rematch.size };
 }
+
+/** linkGrantCards for the worker, which asks after every round of grant pages and card lookups. */
+export const relinkGrantCards = whenChanged(['ledger', 'cards', 'grants'], linkGrantCards);
 
 /**
  * Which cards are grant cards (see pairGrantsToCards). Grants whose card is

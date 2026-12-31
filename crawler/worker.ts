@@ -38,6 +38,7 @@
 // can't both crawl.
 
 import { sql } from '../src/lib/server/db';
+import { changed, whenChanged } from './changes';
 import { refreshMerchantIcons } from './yellow-pages';
 import { HttpError, MAX_REQUESTS, ShapeError, getOne, getPage, limiter, sleep, startRequestLog } from './hcb';
 import { activityShape, cardChargeShape, transactionShape } from './shapes';
@@ -56,11 +57,11 @@ import {
 	crawlSubOrgs,
 	discover,
 	enqueue,
-	linkGrantCards,
 	linkGrantReturns,
 	linkTransfers,
 	pool,
 	refreshUnlistedOrgs,
+	relinkGrantCards,
 	type JobKind
 } from './tasks';
 
@@ -110,13 +111,89 @@ let stopping = false;
 let running = false;
 /** Set while the worker runs: let go of the lock's connection, and write out the last request counts. */
 let release: (() => Promise<void>) | null = null;
-let needsLink = false;
 /** Jobs this process has claimed and not finished, so a stop can hand back exactly these. */
 const runningJobs = new Set<number>();
 
 function log(msg: string) {
 	console.log(`[worker ${new Date().toISOString().slice(11, 19)}] ${msg}`);
 }
+
+// ---------------------------------------------------------------- re-checks
+
+// These read whole tables, so they only run when something they read changed (see changes.ts).
+
+const link = whenChanged(['ledger', 'grants', 'orgs'], async () => {
+	const sides = await linkTransfers();
+	// Naming private orgs goes by which transfers have both sides.
+	changed('ledger', sides);
+	return `${sides} transfer sides linked, ${await linkGrantReturns()} canceled grants paired with their return`;
+});
+
+const feedTransactions = whenChanged(['feed', 'ledger', 'grants', 'orgs'], async () => {
+	let added = 0;
+	for (let i = 0; i < 25; i++) {
+		const n = await promoteFeedTransactions(2000);
+		added += n;
+		if (n < 2000) break;
+	}
+	const dups = await markLedgerDups();
+	const unsettled = await markNeverSettled();
+	return `${added} feed transactions added, ${dups} duplicate flags changed, ${unsettled} never-settled flags changed`;
+});
+
+let privateOrgs = 0;
+const nameOrgs = whenChanged(['ledger', 'orgs'], namePrivateOrgs);
+
+let grantCards = { paired: 0, unclear: 0 };
+const pairCards = whenChanged(['ledger', 'cards', 'grants'], pairGrantCards);
+
+// Some pages are due again after a while, so these also look every hour.
+const fetchedAll = { maxAge: HOUR, settled: (r: { paused: boolean; orgs: number }) => !r.paused && !r.orgs };
+const payments = whenChanged(['ledger'], () => crawlPayments(20), fetchedAll);
+const cardGrants = whenChanged(['ledger'], () => crawlCardGrants(30), fetchedAll);
+
+/** Feed swipes to look up the card of, or whether they settled. */
+const swipesToLookUp = whenChanged(
+	['ledger', 'grants'],
+	async (early: boolean, all: boolean) => {
+		const unclear = sql`exists (
+			select 1 from transactions l
+			where l.org_id = f.org_id and l.source = 'ledger' and l.user_id = f.user_id and l.type = 'card_charge'
+		)`;
+		// Swipes matched to a grant's spending page all get looked up too: the match goes by amount,
+		// merchant and time, and people on the same trip make identical swipes. The first one per grant
+		// goes first, to learn the grant's card. Unmatched swipes in orgs whose grant pages aren't all
+		// fetched yet wait: those pages will explain most of them for free.
+		const pending = sql`(
+			select org_id from card_grants where spending_fetched_at is null and balance_cents < amount_cents
+			union
+			select o.id from orgs o where o.card_grants_fetched_at is null and not o.stale
+				and exists (select 1 from transactions t where t.org_id = o.id and t.source = 'ledger' and t.type = 'card_grant')
+		)`;
+		// Swipes in an org with grant spending pages still to fetch wait for them, since those pages
+		// explain the same swipes.
+		const needed = sql`f.org_id not in ${pending}`;
+		return sql<{ id: string; charge: string | null }[]>`
+			select f.id, f.raw -> 'card_charge' ->> 'id' as charge from transactions f
+			where f.source = 'feed' and f.type = 'card_charge' and (
+				-- Swipes from the feed since it was read with expand=card_charge already name their card.
+				(f.card_checked_at is null and f.card_id is null and ${needed} and (${all} or ${unclear}))
+				-- Shown swipes still pending after a week: asked whether they settled, then every 3 days while
+				-- HCB says pending. Declined ones get hidden.
+				or (f.pending and not f.never_settled and not f.ledger_dup and f.date < now() - interval '7 days'
+					and f.raw -> 'card_charge' ->> 'id' is not null
+					and (f.charge_state is null or (f.charge_state = 'pending' and f.card_checked_at < now() - interval '3 days')))
+			)
+			-- Stuck pending swipes show up wrong, so they go first. A grant's first looked-up swipe gives
+			-- every other swipe on its card the grant.
+			order by (f.pending and f.date < now() - interval '7 days') desc, (f.card_grant_id is not null and not exists (
+				select 1 from card_grants g where g.id = f.card_grant_id and g.card_id is not null
+			)) desc, case when f.card_grant_id is null and f.card_id is null then ${unclear} end desc nulls last, f.date desc nulls last
+			limit ${early ? (all ? 260 : 40) : Number(process.env.FEED_CARD_LOOKUPS ?? 240)}
+		`;
+	},
+	{ maxAge: HOUR, settled: (rows) => !rows.length }
+);
 
 // ---------------------------------------------------------------- schedules
 
@@ -279,8 +356,10 @@ const schedules: Schedule[] = [
 			const n = await queuedJobs();
 			const lookups = n <= BUSY_QUEUE && !(await firstPassesRunning());
 			const r = await discover(Number(process.env.DISCOVER_TRANSFERS ?? 60), lookups);
-			const p = await namePrivateOrgs();
-			return `${r.transfersChecked} transfers looked up, ${r.newRefs} new org ids, ${r.orgsAdded} unlisted orgs added, ${p.orgs} private orgs known by name`;
+			// Lookups say which names are private.
+			changed('ledger', r.transfersChecked);
+			privateOrgs = (await nameOrgs())?.orgs ?? privateOrgs;
+			return `${r.transfersChecked} transfers looked up, ${r.newRefs} new org ids, ${r.orgsAdded} unlisted orgs added, ${privateOrgs} private orgs known by name`;
 		}
 	},
 	{
@@ -358,15 +437,7 @@ const schedules: Schedule[] = [
 		name: 'feed-txns',
 		every: 2 * MIN,
 		async run() {
-			let added = 0;
-			for (let i = 0; i < 25; i++) {
-				const n = await promoteFeedTransactions(2000);
-				added += n;
-				if (n < 2000) break;
-			}
-			const dups = await markLedgerDups();
-			const unsettled = await markNeverSettled();
-			return `${added} feed transactions added, ${dups} duplicate flags changed, ${unsettled} never-settled flags changed`;
+			return (await feedTransactions()) ?? 'nothing new';
 		}
 	},
 	{
@@ -383,41 +454,7 @@ const schedules: Schedule[] = [
 			const n = await queuedJobs();
 			if (!early && n > BUSY_QUEUE) return `waiting, ${n} jobs queued`;
 			const all = !early || n < 50;
-			const unclear = sql`exists (
-				select 1 from transactions l
-				where l.org_id = f.org_id and l.source = 'ledger' and l.user_id = f.user_id and l.type = 'card_charge'
-			)`;
-			// Swipes matched to a grant's spending page all get looked up too: the match goes by amount,
-			// merchant and time, and people on the same trip make identical swipes. The first one per grant
-			// goes first, to learn the grant's card. Unmatched swipes in orgs whose grant pages aren't all
-			// fetched yet wait: those pages will explain most of them for free.
-			const pending = sql`(
-				select org_id from card_grants where spending_fetched_at is null and balance_cents < amount_cents
-				union
-				select o.id from orgs o where o.card_grants_fetched_at is null and not o.stale
-					and exists (select 1 from transactions t where t.org_id = o.id and t.source = 'ledger' and t.type = 'card_grant')
-			)`;
-			// Swipes in an org with grant spending pages still to fetch wait for them, since those pages
-			// explain the same swipes.
-			const needed = sql`f.org_id not in ${pending}`;
-			const rows = await sql<{ id: string; charge: string | null }[]>`
-				select f.id, f.raw -> 'card_charge' ->> 'id' as charge from transactions f
-				where f.source = 'feed' and f.type = 'card_charge' and (
-					-- Swipes from the feed since it was read with expand=card_charge already name their card.
-					(f.card_checked_at is null and f.card_id is null and ${needed} and (${all} or ${unclear}))
-					-- Shown swipes still pending after a week: asked whether they settled, then every 3 days while
-					-- HCB says pending. Declined ones get hidden.
-					or (f.pending and not f.never_settled and not f.ledger_dup and f.date < now() - interval '7 days'
-						and f.raw -> 'card_charge' ->> 'id' is not null
-						and (f.charge_state is null or (f.charge_state = 'pending' and f.card_checked_at < now() - interval '3 days')))
-				)
-				-- Stuck pending swipes show up wrong, so they go first. A grant's first looked-up swipe gives
-				-- every other swipe on its card the grant.
-				order by (f.pending and f.date < now() - interval '7 days') desc, (f.card_grant_id is not null and not exists (
-					select 1 from card_grants g where g.id = f.card_grant_id and g.card_id is not null
-				)) desc, case when f.card_grant_id is null and f.card_id is null then ${unclear} end desc nulls last, f.date desc nulls last
-				limit ${early ? (all ? 260 : 40) : Number(process.env.FEED_CARD_LOOKUPS ?? 240)}
-			`;
+			const rows = (await swipesToLookUp(early, all)) ?? [];
 			let found = 0;
 			// One odd response counts as checked; most of a run being off means HCB changed the endpoint,
 			// so nothing is marked and the error stands.
@@ -454,10 +491,11 @@ const schedules: Schedule[] = [
 					where id = ${id}
 				`;
 			}
-			if (rows.length) await markLedgerDups();
 			if (rows.length) {
-				const g = await linkGrantCards();
-				return `${rows.length} card charges looked up, ${found} cards found, ${g.swipes} swipes joined their grant, ${g.left} left one`;
+				changed('ledger');
+				await markLedgerDups();
+				const g = await relinkGrantCards();
+				return `${rows.length} card charges looked up, ${found} cards found, ${g?.swipes ?? 0} swipes joined their grant, ${g?.left ?? 0} left one`;
 			}
 			return all ? 'all looked up for now (swipes in orgs with grant pages left to fetch wait for those)' : 'unclear ones done, the rest wait for a quiet queue';
 		}
@@ -486,7 +524,8 @@ const schedules: Schedule[] = [
 		name: 'payments',
 		every: 5 * MIN,
 		async run() {
-			const r = await crawlPayments(20);
+			const r = await payments();
+			if (!r) return 'all fetched';
 			if (r.paused) return 'paused: too many pages failed to parse, see /status';
 			if (!r.orgs) return 'all fetched';
 			return `${r.orgs} orgs, ${r.rows} payments, ${r.matched} matched, ${r.named} recipients filled in, ${r.denied} need a login${r.failed ? `, ${r.failed} failed to parse` : ''}`;
@@ -496,11 +535,11 @@ const schedules: Schedule[] = [
 		name: 'card-grants',
 		every: 5 * MIN,
 		async run() {
-			const r = await crawlCardGrants(30);
-			if (r.paused) return 'paused: too many pages failed to parse, see /status';
-			const g = await pairGrantCards();
-			const paired = `, ${g.paired} grant cards matched, ${g.unclear} more of unclear grants`;
-			if (!r.orgs) return `all fetched${paired}`;
+			const r = await cardGrants();
+			if (r?.paused) return 'paused: too many pages failed to parse, see /status';
+			grantCards = (await pairCards()) ?? grantCards;
+			const paired = `, ${grantCards.paired} grant cards matched, ${grantCards.unclear} more of unclear grants`;
+			if (!r?.orgs) return `all fetched${paired}`;
 			return `${r.orgs} orgs, ${r.grants} grants, ${r.funded} paired with funding rows, ${r.denied} need a login${r.failed ? `, ${r.failed} failed to parse` : ''}${paired}`;
 		}
 	},
@@ -527,10 +566,7 @@ const schedules: Schedule[] = [
 		name: 'link',
 		every: 2 * MIN,
 		async run() {
-			if (!needsLink) return 'nothing new';
-			needsLink = false;
-			const sides = await linkTransfers();
-			return `${sides} transfer sides linked, ${await linkGrantReturns()} canceled grants paired with their return`;
+			return (await link()) ?? 'nothing new';
 		}
 	}
 ];
@@ -644,7 +680,6 @@ async function runJob(job: Job) {
 			log(`recent ${org.slug}: ${r.txns} rows in ${r.pages} pages`);
 		}
 		await sql`delete from jobs where id = ${job.id}`;
-		needsLink = true;
 	} catch (err) {
 		// Cut off by a stop: stopWorker already handed the job back.
 		if (stopping) return;

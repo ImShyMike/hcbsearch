@@ -1,6 +1,7 @@
 // Every crawl operation, used by both the worker and the CLI.
 
 import { sql } from '../src/lib/server/db';
+import { changed, whenChanged } from './changes';
 import { EXPAND, HttpError, ShapeError, checkColumns, getHtml, getPage, getOne, getText, limiter } from './hcb';
 import { CSV_COLUMNS, directoryOrgShape, objectShape, orgShape, transactionShape, transferShape } from './shapes';
 import { TemplateError, cardGrantRows, grantItemRows, paymentRows, type CardGrantRow, type GrantItemRow, type PaymentRow } from './html';
@@ -17,6 +18,7 @@ import {
 	linkGrantCards,
 	linkGrantReturns,
 	linkTransfers,
+	relinkGrantCards,
 	retryDeadlock,
 	storeCardGrants,
 	storeExportRows,
@@ -164,6 +166,7 @@ export async function crawlOrgFull(org: OrgRef) {
 				where org_id = ${org.id} and source = 'ledger' and last_seen_at < ${run.started_at} and deleted_at is null
 			`;
 			deleted = res.count;
+			changed('ledger', deleted);
 		}
 		await sql`
 			update crawl_runs set finished_at = now(), pages = ${pages}, rows_fetched = ${rows},
@@ -269,6 +272,7 @@ export async function crawlOrgObjects(org: OrgRef) {
 					and last_seen_at < ${started} and deleted_at is null
 			`;
 			deleted += res.count;
+			changed('cards', objectKind(endpoint) === 'card' && res.count);
 		}
 	});
 	await sql`update orgs set objects_crawled_at = now() where id = ${org.id}`;
@@ -277,19 +281,21 @@ export async function crawlOrgObjects(org: OrgRef) {
 
 // ---------------------------------------------------------------- discovery
 
+const noteLedgerOrgs = whenChanged(['ledger'], () => sql`
+	insert into org_refs (id, source)
+	select distinct raw -> 'organization' ->> 'id', 'ledger'
+	from transactions
+	where source = 'ledger' and raw -> 'organization' ->> 'id' <> org_id
+	on conflict do nothing
+`);
+
 /**
  * Finds orgs we don't have yet: ids named by rows on other ledgers, and the
  * other side of unpaired transfers (one lookup per transfer, `limit` per run).
  * Then fetches each new id; transparent ones become unlisted orgs.
  */
 export async function discover(limit = 60, lookupTransfers = true) {
-	await sql`
-		insert into org_refs (id, source)
-		select distinct raw -> 'organization' ->> 'id', 'ledger'
-		from transactions
-		where source = 'ledger' and raw -> 'organization' ->> 'id' <> org_id
-		on conflict do nothing
-	`;
+	await noteLedgerOrgs();
 
 	// Transfers whose memo names an org we don't have go first (and more of them), since their answer
 	// decides whether that name gets a page: one per name without a page yet, then the rest.
@@ -670,6 +676,7 @@ export async function crawlCardGrants(limit = 10) {
 		}
 		await sql`update orgs set card_grants_fetched_at = now() where id = ${o.id}`;
 	});
+	changed('grants', orgs.length);
 	return totals;
 }
 
@@ -725,8 +732,9 @@ export async function crawlGrantSpending(limit = 60) {
 		totals.charges += r.charges;
 		totals.matched += r.matched;
 	});
-	const linked = await linkGrantCards();
-	return { ...totals, ...linked };
+	changed('grants', grants.length);
+	const linked = await relinkGrantCards();
+	return { ...totals, cards: 0, swipes: 0, left: 0, ...linked };
 }
 
 // ---------------------------------------------------------------- jobs
@@ -745,7 +753,7 @@ export async function enqueue(kind: JobKind, orgId: string, priority: number, si
 	`;
 }
 
-export { linkGrantCards, linkGrantReturns, linkTransfers, limiter };
+export { linkGrantCards, relinkGrantCards, linkGrantReturns, linkTransfers, limiter };
 
 // ---------------------------------------------------------------- gate 1
 
