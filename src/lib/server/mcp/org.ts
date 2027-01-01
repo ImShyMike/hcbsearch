@@ -51,7 +51,7 @@ export function registerOrg(k: Kit) {
 	k.tool(
 		'get_org',
 		'Get an organization',
-		'An organization\'s figures (balance, total raised, transactions), description, the message it wrote on HCB (Markdown), parent and sub-organizations, team size, donor counts and when its data was last checked. Pass its slug, ID, link or exact name.',
+		'An organization\'s figures (balance, total raised, transactions), description, the message it wrote on HCB (Markdown), parent and sub-organizations, team size, donor counts and when its data was last checked. Pass its slug, ID, link or exact name. If it has no_longer_public, the organization went private and these figures are an old copy from balance_checked_at. Say both when you use them.',
 		z.object({ org: ORG }),
 		async ({ org: arg }) => {
 			const org = await orgArg(arg);

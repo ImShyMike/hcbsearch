@@ -210,7 +210,7 @@ export function registerFind(k: Kit) {
 	k.tool(
 		'search_orgs',
 		'Search organizations',
-		'Finds organizations by name, slug or description, or lists them by category, country, frozen funds, whether HCB\'s directory lists them, or ranges of balance, money raised and transactions. Sorted by best name match when there\'s a query, else by the chosen sort.',
+		'Finds organizations by name, slug or description, or lists them by category, country, frozen funds, whether HCB\'s directory lists them, or ranges of balance, money raised and transactions. Sorted by best name match when there\'s a query, else by the chosen sort. Only lists organizations that are public on HCB now. One that went private is missing here, so if none of the names is exactly the one asked about, try get_org with that name before answering. Never answer with a similarly named organization as if it were the same one.',
 		z.object({
 			query: z
 				.string()
@@ -243,7 +243,7 @@ export function registerFind(k: Kit) {
 				name: sql`o.name`
 			}[sort];
 			const rank = q ? sql`(o.slug = ${q.toLowerCase()} or lower(o.name) = ${q.toLowerCase()}) desc, (o.name ilike ${like(q)}) desc,` : sql``;
-			const [rows, [{ total }], privates] = await Promise.all([
+			const [rows, [{ total }], privates, gone] = await Promise.all([
 				sql<{ slug: string; name: string; category: string | null; country: string | null; balance: number | null; raised: number | null; txns: number | null; last: Date | null; frozen: boolean; listed: boolean }[]>`
 					select o.slug, o.name, o.category, o.country, o.balance_cents::float8 as balance, o.total_raised_cents::float8 as raised,
 						o.txn_total as txns, o.last_activity_at as last, coalesce(o.frozen, false) as frozen, o.listed
@@ -253,9 +253,11 @@ export function registerFind(k: Kit) {
 				`,
 				sql<{ total: number }[]>`select count(*)::int as total from orgs o where ${where}`,
 				// Organizations with transparency mode off, known from their transfers: by name, or all of them with is:private.
-				privateRows(q, filters, page, page_size)
+				privateRows(q, filters, page, page_size),
+				q ? wentPrivate(q) : null
 			]);
 			return {
+				...(gone ? { went_private: `"${gone}" is private on HCB now.` } : {}),
 				total,
 				page,
 				pages: Math.max(1, Math.ceil(total / page_size)),
@@ -369,6 +371,17 @@ function privateRows(q: string, filters: Parameters<typeof privateFilters>[0], p
 		select slug, name, transfers from private_orgs where ${name} order by transfers desc, name
 		limit ${only ? size : 5} offset ${only ? (page - 1) * size : 0}
 	`;
+}
+
+/** The name of an org that went private, when `q` is exactly its name or slug and no public org has either. */
+async function wentPrivate(q: string) {
+	const exact = sql`(o.slug = ${q.toLowerCase()} or lower(o.name) = ${q.toLowerCase()})`;
+	const [org] = await sql<{ name: string }[]>`
+		select o.name from orgs o where o.stale and ${exact}
+			and not exists (select 1 from orgs o where not o.stale and ${exact})
+		limit 1
+	`;
+	return org?.name ?? null;
 }
 
 /** The path here for an ID or link, or null. */

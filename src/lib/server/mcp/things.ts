@@ -161,11 +161,11 @@ export function registerThings(k: Kit) {
 	k.tool(
 		'get_private_org',
 		'A private organization',
-		'An organization with transparency mode off on HCB, so its finances aren\'t public, known here only from transfers with public organizations. By the slug in its page link (search finds these by name): what it received from and sent to public organizations, per month or week, and which ones.',
+		'An organization with transparency mode off on HCB, so its finances aren\'t public, known here only from transfers with public organizations: what it received from and sent to them, per month or week, and which ones. Only takes a private_slug from search or search_orgs, never a guessed name or an HCB slug.',
 		z.object({ slug: z.string().trim().min(1).max(200).describe('As in /private/<slug>') }),
 		async ({ slug }) => {
 			const p = await privateOrg(slug.replace(/^.*\/private\//, ''));
-			if (!p) throw new Miss(`No private organization "${slug}" here. Find it by name with search.`);
+			if (!p) throw new Miss(`No private organization "${slug}" here. If it used to be public, get_org may have an old copy. Otherwise say it's private and its balance isn't public.`);
 			return {
 				name: p.org.name,
 				slug: p.org.slug,
